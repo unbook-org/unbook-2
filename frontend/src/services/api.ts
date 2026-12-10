@@ -97,3 +97,50 @@ export function listarProfessores(
   return requisitar<Pagina<ProfessorListItem>>(`/catalog/professores?${parametros}`, sinal);
 }
 
+export interface AutocompleteMateriaItem extends MateriaResumo {
+  creditos?: number | null;
+  total_turmas?: number;
+  destaque?: string | null;
+}
+
+export interface AutocompleteProfessorItem extends ProfessorListItem {
+  destaque?: string | null;
+}
+
+export interface RespostaAutocomplete<T = AutocompleteMateriaItem | AutocompleteProfessorItem> {
+  items: T[];
+  disciplinas?: AutocompleteMateriaItem[];
+  docentes?: AutocompleteProfessorItem[];
+  total_estimado: number;
+  total_disciplinas?: number;
+  total_docentes?: number;
+  tempo_ms: number;
+  sugestao_tab: string | null;
+  fonte: 'meilisearch' | 'postgres';
+}
+
+export function buscarAutocomplete<T = AutocompleteMateriaItem>(
+  {
+    termo,
+    tipo,
+    departamentoId,
+    limit = 5,
+  }: {
+    termo: string;
+    tipo: 'todos' | 'disciplinas' | 'docentes';
+    departamentoId?: string | null;
+    limit?: number;
+  },
+  sinal?: AbortSignal,
+) {
+  const parametros = new URLSearchParams({
+    termo,
+    tipo,
+    limit: String(limit),
+  });
+  if (departamentoId) {
+    parametros.set('departamento', departamentoId);
+  }
+  return requisitar<RespostaAutocomplete<T>>(`/catalog/autocomplete?${parametros}`, sinal);
+}
+

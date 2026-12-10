@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  Platform,
   useWindowDimensions,
 } from 'react-native';
 import {
@@ -117,7 +116,7 @@ export function MuralMinhocaoSection() {
 
                   {/* Papel do Post-it */}
                   <View style={[styles.postitPaper, { backgroundColor: item.bgColor }]}>
-                    <Text style={styles.postitText}>"{item.text}"</Text>
+                    <Text style={styles.postitText}>&ldquo;{item.text}&rdquo;</Text>
                     <Text style={styles.postitAuthor}>— {item.author}</Text>
                   </View>
                 </View>

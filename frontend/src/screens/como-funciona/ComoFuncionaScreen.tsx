@@ -1,5 +1,5 @@
-import React from 'react';
-import { SafeAreaView, ScrollView, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { Animated, SafeAreaView, StyleSheet } from 'react-native';
 import { theme } from '../../constants/theme';
 import { Navbar } from '../../components/Navbar';
 import { NewsBanner } from '../../components/NewsBanner';
@@ -8,6 +8,7 @@ import { VidaUniversitariaStyles } from '../../components/vida-universitaria';
 import {
   ComoFuncionaHeroSection,
   ModulosSection,
+  AvaliacoesSincerasSection,
   FluxoAnonimatoSection,
   GuiaRecursosSection,
   FaqComoFuncionaSection,
@@ -15,6 +16,7 @@ import {
 
 interface ComoFuncionaScreenProps {
   onNavigateHome: () => void;
+  onNavigateGrade?: () => void;
   onNavigateSobre: () => void;
   onNavigateComoAjudar: () => void;
   onNavigateExplore?: () => void;
@@ -22,31 +24,46 @@ interface ComoFuncionaScreenProps {
 
 export function ComoFuncionaScreen({
   onNavigateHome,
+  onNavigateGrade,
   onNavigateSobre,
   onNavigateComoAjudar,
   onNavigateExplore,
 }: ComoFuncionaScreenProps) {
+  const [scrollY] = useState(() => new Animated.Value(0));
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <VidaUniversitariaStyles />
-      <ScrollView
+      <Animated.ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          { useNativeDriver: false }
+        )}
       >
         <NewsBanner />
         <Navbar
           onPressLogo={onNavigateHome}
           onPressExplore={onNavigateExplore || onNavigateHome}
+          onPressSchedule={onNavigateGrade}
           onPressAbout={onNavigateSobre}
           onPressHowItWorks={() => {}}
           onPressDonate={onNavigateComoAjudar}
         />
 
+        {/* Hero da Sala de Aula da UnB em Perspectiva de Ponto de Fuga com Lousa Verde e Migalha */}
         <ComoFuncionaHeroSection
           onPressExplore={onNavigateExplore || onNavigateHome}
+          scrollY={scrollY}
         />
+        
+        {/* Avaliações sinceras: Texto à esquerda e Fan Stacked Cards à direita */}
+        <AvaliacoesSincerasSection />
 
+        {/* Estrutura do Ecossistema */}
         <ModulosSection
           onSelectModulo={(modId) => {
             if (modId === 'catalogo' || modId === 'busca') {
@@ -56,6 +73,7 @@ export function ComoFuncionaScreen({
             }
           }}
         />
+
 
         <FluxoAnonimatoSection />
 
@@ -70,7 +88,7 @@ export function ComoFuncionaScreen({
           onPressHowItWorks={() => {}}
           onPressDonate={onNavigateComoAjudar}
         />
-      </ScrollView>
+      </Animated.ScrollView>
     </SafeAreaView>
   );
 }
@@ -87,4 +105,3 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
 });
-

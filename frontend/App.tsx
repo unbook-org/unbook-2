@@ -7,6 +7,7 @@ import { ProfessorScreen } from "./src/screens/professor/ProfessorScreen";
 import { SobreScreen } from "./src/screens/sobre/SobreScreen";
 import { ComoFuncionaScreen } from "./src/screens/como-funciona/ComoFuncionaScreen";
 import { ComoAjudarScreen } from "./src/screens/como-ajudar/ComoAjudarScreen";
+import { GradeScreen } from "./src/screens/grade/GradeScreen";
 import { nivelDaApi, NIVEL_PADRAO, type NivelEnsino } from "./src/utils/nivelEnsino";
 
 interface MateriaSelecionada {
@@ -16,6 +17,7 @@ interface MateriaSelecionada {
 
 export type TipoTela =
   | "home"
+  | "grade"
   | "sobre"
   | "como-funciona"
   | "como-ajudar"
@@ -54,6 +56,11 @@ function lerRotaAtual(): EstadoRota {
 
   const params = new URLSearchParams(window.location.search);
   const nivelParam = nivelDaApi(params.get("nivel")) ?? NIVEL_PADRAO;
+
+  // Rota de Grade / Criador de Grades: /grade, /grades, /montar-grade
+  if (pathname.match(/^\/(grade|grades|montar-grade)\/?$/i)) {
+    return { tipo: "grade", materia: null, professorIdentifier: null };
+  }
 
   // Rota de Sobre: /sobre
   if (pathname.match(/^\/sobre\/?$/i)) {
@@ -196,6 +203,14 @@ export default function App() {
     atualizarUrlNavegador("/");
   }, []);
 
+  const navegarParaGrade = useCallback(() => {
+    setTelaAtiva("grade");
+    setProfessorIdentifier(null);
+    setOrigemProfessorNome(undefined);
+    setMateria(null);
+    atualizarUrlNavegador("/grade");
+  }, []);
+
   const navegarParaSobre = useCallback(() => {
     setTelaAtiva("sobre");
     setProfessorIdentifier(null);
@@ -254,15 +269,28 @@ export default function App() {
         <HomeScreen
           onSelectMateria={selecionarMateria}
           onSelectProfessor={selecionarProfessor}
+          onNavigateGrade={navegarParaGrade}
           onNavigateSobre={navegarParaSobre}
           onNavigateComoFunciona={navegarParaComoFunciona}
           onNavigateComoAjudar={navegarParaComoAjudar}
         />
       </View>
 
+      {telaAtiva === "grade" && (
+        <GradeScreen
+          onNavigateHome={voltarParaHome}
+          onNavigateSobre={navegarParaSobre}
+          onNavigateComoFunciona={navegarParaComoFunciona}
+          onNavigateComoAjudar={navegarParaComoAjudar}
+          onNavigateExplore={voltarParaHome}
+          onSelectMateria={(codigo) => selecionarMateria(codigo)}
+        />
+      )}
+
       {telaAtiva === "sobre" && (
         <SobreScreen
           onNavigateHome={voltarParaHome}
+          onNavigateGrade={navegarParaGrade}
           onNavigateComoFunciona={navegarParaComoFunciona}
           onNavigateComoAjudar={navegarParaComoAjudar}
           onNavigateExplore={voltarParaHome}
@@ -272,6 +300,7 @@ export default function App() {
       {telaAtiva === "como-funciona" && (
         <ComoFuncionaScreen
           onNavigateHome={voltarParaHome}
+          onNavigateGrade={navegarParaGrade}
           onNavigateSobre={navegarParaSobre}
           onNavigateComoAjudar={navegarParaComoAjudar}
           onNavigateExplore={voltarParaHome}
@@ -281,6 +310,7 @@ export default function App() {
       {telaAtiva === "como-ajudar" && (
         <ComoAjudarScreen
           onNavigateHome={voltarParaHome}
+          onNavigateGrade={navegarParaGrade}
           onNavigateSobre={navegarParaSobre}
           onNavigateComoFunciona={navegarParaComoFunciona}
           onNavigateExplore={voltarParaHome}

@@ -1,591 +1,560 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  Animated,
+  Platform,
   View,
   Text,
   StyleSheet,
-  Platform,
   useWindowDimensions,
 } from 'react-native';
+import { theme } from '../../../constants/theme';
 import Svg, {
   Path,
   Rect,
   Defs,
+  LinearGradient,
+  Stop,
   Pattern,
+  G,
+  Line,
 } from 'react-native-svg';
 import {
   FONTE_MANUSCRITA,
-  MigalhaClass,
-  vu,
+  MigalhaClassPaths,
 } from '../../../components/vida-universitaria';
+import { BancadasPerspectiva, CorredorDegraus } from './SalaAulaPerspectiva';
 
 interface ComoFuncionaHeroSectionProps {
   onPressExplore?: () => void;
+  scrollY?: Animated.Value;
 }
 
 export function ComoFuncionaHeroSection({
-  onPressExplore,
+  scrollY,
 }: ComoFuncionaHeroSectionProps) {
-  const { width } = useWindowDimensions();
-  const isMobile = width < 900;
+  const { width, height } = useWindowDimensions();
+  const isMobile = width < 768;
+  const isTablet = width >= 768 && width < 1024;
+  const [fallbackScrollY] = useState(() => new Animated.Value(0));
+  const activeScrollY = scrollY ?? fallbackScrollY;
+
+  // Altura responsiva que preenche toda a tela (hero completo)
+  const sceneHeight = isMobile
+    ? Math.max(Math.round(height * 0.88), 580)
+    : isTablet
+    ? Math.max(Math.round(height * 0.9), 680)
+    : Math.max(Math.round(height * 0.94), 760);
+
+  // Coordenadas exatas da lousa verde no SVG (viewBox 1440 x 850) após preserveAspectRatio="xMidYMid slice"
+  const svgScale = Math.max(width / 1440, sceneHeight / 850);
+  const cropY = (850 * svgScale - sceneHeight) / 2;
+  const boardHeightPx = 230 * svgScale;
+  const boardCenterPx = 193 * svgScale - cropY;
+
+  // Garante que a lousa preencha 100% da tela no início e fique perfeitamente centralizada
+  const minScaleToFill = (sceneHeight / Math.max(boardHeightPx, 1)) * 1.12;
+  const initialScale = Math.max(isMobile ? 2.2 : isTablet ? 2.6 : 2.9, minScaleToFill);
+  const initialTranslateY = Math.round((sceneHeight / 2 - boardCenterPx) * initialScale);
+
+  // Distância de scroll maior para um zoom-out bem mais suave e cinematográfico
+  const zoomDistance = isMobile ? 540 : isTablet ? 700 : 880;
+
+  // Curva suave (ease-in-out) com leve pausa inicial no quadro e acomodação no final
+  const inputStops = [
+    0,
+    zoomDistance * 0.08,
+    zoomDistance * 0.22,
+    zoomDistance * 0.42,
+    zoomDistance * 0.62,
+    zoomDistance * 0.80,
+    zoomDistance * 0.93,
+    zoomDistance,
+  ];
+  const easedProgress = [0, 0.02, 0.14, 0.38, 0.66, 0.88, 0.98, 1];
+
+  const cameraScale = activeScrollY.interpolate({
+    inputRange: inputStops,
+    outputRange: easedProgress.map((p) => initialScale - (initialScale - 1) * p),
+    extrapolate: 'clamp',
+  });
+
+  const cameraTranslateY = activeScrollY.interpolate({
+    inputRange: inputStops,
+    outputRange: easedProgress.map((p) => initialTranslateY * (1 - p)),
+    extrapolate: 'clamp',
+  });
+
+  // Texto do quadro fica nítido e bem proporcionado no zoom inicial (scale 1)
+  // e acompanha o quadro encolhendo suavemente até encaixar no centro da lousa
+  const finalTextScale = Math.min(
+    isMobile ? 0.54 : 0.5,
+    (boardHeightPx * 0.76) / (isMobile ? 140 : 185)
+  );
+  const initialTextOffsetY = isMobile ? -28 : -44;
+  const finalTextOffsetY = boardCenterPx - sceneHeight / 2 - (isMobile ? 6 : 10);
+
+  const textScale = activeScrollY.interpolate({
+    inputRange: inputStops,
+    outputRange: easedProgress.map((p) => 1 - (1 - finalTextScale) * p),
+    extrapolate: 'clamp',
+  });
+
+  const textTranslateY = activeScrollY.interpolate({
+    inputRange: inputStops,
+    outputRange: easedProgress.map(
+      (p) => initialTextOffsetY + (finalTextOffsetY - initialTextOffsetY) * p
+    ),
+    extrapolate: 'clamp',
+  });
+
+  const pinTranslateY = activeScrollY.interpolate({
+    inputRange: [0, zoomDistance],
+    outputRange: [0, zoomDistance],
+    extrapolate: 'clamp',
+  });
+
+  const scrollCueOpacity = activeScrollY.interpolate({
+    inputRange: [0, zoomDistance * 0.22],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
 
   return (
-    <View style={styles.sectionWrapper}>
-      {/* Textura de parede de tijolinhos aparentes da UnB (PAT/ICC) */}
-      <View style={styles.brickBackground} pointerEvents="none">
-        <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+    <View style={[styles.sectionWrapper, { height: sceneHeight + zoomDistance }]}>
+      <Animated.View
+        style={[
+          styles.sceneContainer,
+          { height: sceneHeight },
+          Platform.OS === 'web'
+            ? (styles.stickyWeb as object)
+            : { transform: [{ translateY: pinTranslateY }] },
+        ]}
+      >
+        <Animated.View
+          style={[
+            styles.cameraLayer,
+            {
+              transform: [
+                { translateY: cameraTranslateY },
+                { scale: cameraScale },
+              ],
+            },
+          ]}
+        >
+        {/* ============================================================== */}
+        {/* SVG DA SALA EM PERSPECTIVA UNB - WIDESCREEN TOTAL (1440 x 850) */}
+        {/* ============================================================== */}
+        <Svg
+          width="100%"
+          height="100%"
+          viewBox="0 0 1440 850"
+          preserveAspectRatio="xMidYMid slice"
+          style={styles.sceneSvg}
+        >
           <Defs>
-            <Pattern id="unbBrickPattern" width={72} height={28} patternUnits="userSpaceOnUse">
-              <Rect width={72} height={28} fill="#7A3626" />
-              <Rect x="1" y="1" width="34" height="12" fill="#8E412E" rx="1" />
-              <Rect x="37" y="1" width="34" height="12" fill="#9C4733" rx="1" />
-              <Rect x="-17" y="15" width="34" height="12" fill="#843B29" rx="1" />
-              <Rect x="19" y="15" width="34" height="12" fill="#924330" rx="1" />
-              <Rect x="55" y="15" width="34" height="12" fill="#883D2B" rx="1" />
+            {/* Padrão de tijolinhos aparentes clássicos da UnB (tons terrosos quentes + argamassa clara) */}
+            <Pattern
+              id="unbBrickWall"
+              width="56"
+              height="22"
+              patternUnits="userSpaceOnUse"
+            >
+              <Rect width="56" height="22" fill="#CFC8BC" />
+              {/* Tijolos da fiada 1 */}
+              <Rect x="1" y="1.5" width="25.5" height="8.8" fill="#A9704C" rx="0.6" />
+              <Rect x="28.5" y="1.5" width="26" height="8.8" fill="#B57B56" rx="0.6" />
+              {/* Tijolos da fiada 2 (deslocada) */}
+              <Rect x="-12" y="12.2" width="25.5" height="8.8" fill="#9E6644" rx="0.6" />
+              <Rect x="15.5" y="12.2" width="26" height="8.8" fill="#B07652" rx="0.6" />
+              <Rect x="43.5" y="12.2" width="25.5" height="8.8" fill="#A46B48" rx="0.6" />
             </Pattern>
+
+            {/* Gradiente da madeira dos tampos das bancadas (Faia / Mel claro UnB) */}
+            <LinearGradient id="woodTopGradient" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0%" stopColor="#F9E2BE" />
+              <Stop offset="40%" stopColor="#F0CE97" />
+              <Stop offset="100%" stopColor="#E2BD82" />
+            </LinearGradient>
+
+            {/* Gradiente do chanfro frontal da madeira */}
+            <LinearGradient id="woodFrontEdge" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0%" stopColor="#D8A567" />
+              <Stop offset="100%" stopColor="#BE894B" />
+            </LinearGradient>
+
+            {/* Gradiente do painel frontal de modéstia (saiote sob a mesa) */}
+            <LinearGradient id="modestyPanelGrad" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0%" stopColor="#D29F6C" />
+              <Stop offset="100%" stopColor="#B37F4C" />
+            </LinearGradient>
+
+            {/* Gradiente dos tubos de aço brancos icônicos da UnB */}
+            <LinearGradient id="whiteTubeGrad" x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0%" stopColor="#E2E8F0" />
+              <Stop offset="40%" stopColor="#FFFFFF" />
+              <Stop offset="100%" stopColor="#CBD5E1" />
+            </LinearGradient>
           </Defs>
-          <Rect width="100%" height="100%" fill="url(#unbBrickPattern)" />
-          <Rect width="100%" height="100%" fill="#1F1F1F" opacity={0.32} />
+
+          {/* ============================================================ */}
+          {/* 1. PAREDE DO FUNDO DE TIJOLINHOS UNB (SEM TETO, COMO NA FOTO) */}
+          {/* ============================================================ */}
+          <Rect x="140" y="0" width="1160" height="358" fill="url(#unbBrickWall)" />
+
+          {/* Tela de projeção enrolada acima do quadro (detalhe clássico do ICC) */}
+          <Rect
+            x="575"
+            y="0"
+            width="290"
+            height="48"
+            fill="#F4F2EC"
+            stroke="#C7C1B5"
+            strokeWidth="1.8"
+          />
+
+          {/* ============================================================ */}
+          {/* 2. PAREDES LATERAIS ANGULADAS EM PERSPECTIVA                 */}
+          {/* ============================================================ */}
+          {/* Parede lateral esquerda angulada */}
+          <Path
+            d="M 0 0 L 140 0 L 140 358 L 0 430 Z"
+            fill="url(#unbBrickWall)"
+          />
+          <Path
+            d="M 0 0 L 140 0 L 140 358 L 0 430 Z"
+            fill="#1F1F1F"
+            opacity={0.14}
+          />
+          <Line x1="140" y1="0" x2="140" y2="358" stroke="#5A3925" strokeWidth="2.5" />
+
+          {/* Parede lateral direita angulada */}
+          <Path
+            d="M 1440 0 L 1300 0 L 1300 358 L 1440 430 Z"
+            fill="url(#unbBrickWall)"
+          />
+          <Path
+            d="M 1440 0 L 1300 0 L 1300 358 L 1440 430 Z"
+            fill="#1F1F1F"
+            opacity={0.14}
+          />
+          <Line x1="1300" y1="0" x2="1300" y2="358" stroke="#5A3925" strokeWidth="2.5" />
+
+          {/* ============================================================ */}
+          {/* 3. PISO DO ANFITEATRO COM PONTO DE FUGA E DEGRAUS DE CONCRETO */}
+          {/* ============================================================ */}
+          <Path
+            d="M 0 430 L 140 358 L 1300 358 L 1440 430 L 1440 850 L 0 850 Z"
+            fill="#E2E6E2"
+          />
+          {/* Rodapé / eletroduto metálico acompanhando a perspectiva das paredes */}
+          <Path
+            d="M 0 430 L 140 358 L 1300 358 L 1440 430"
+            fill="none"
+            stroke="#59625D"
+            strokeWidth="3.2"
+          />
+          <Path
+            d="M 0 416 L 140 347 L 1300 347 L 1440 416"
+            fill="none"
+            stroke="#8B918D"
+            strokeWidth="2"
+          />
+
+          {/* Corredor central com degraus em perspectiva */}
+          <CorredorDegraus />
+
+          {/* ============================================================ */}
+          {/* 3B. ELEMENTOS DE CENÁRIO DA UNB (VENTILAÇÃO, CONDUÍTES, CADEIRA) */}
+          {/* ============================================================ */}
+          {/* Grelhas de ventilação metálicas abaixo do quadro (foto 2) */}
+          <G>
+            <Rect x="235" y="330" width="145" height="22" rx="2" fill="#B8C0BC" stroke="#4D5551" strokeWidth="1.6" />
+            <Line x1="245" y1="335" x2="370" y2="335" stroke="#6D7671" strokeWidth="1.4" />
+            <Line x1="245" y1="341" x2="370" y2="341" stroke="#6D7671" strokeWidth="1.4" />
+            <Line x1="245" y1="347" x2="370" y2="347" stroke="#6D7671" strokeWidth="1.4" />
+
+            <Rect x="1060" y="330" width="145" height="22" rx="2" fill="#B8C0BC" stroke="#4D5551" strokeWidth="1.6" />
+            <Line x1="1070" y1="335" x2="1195" y2="335" stroke="#6D7671" strokeWidth="1.4" />
+            <Line x1="1070" y1="341" x2="1195" y2="341" stroke="#6D7671" strokeWidth="1.4" />
+            <Line x1="1070" y1="347" x2="1195" y2="347" stroke="#6D7671" strokeWidth="1.4" />
+          </G>
+
+          {/* Eletrodutos e caixa de interruptores na parede direita (foto 2) */}
+          <G>
+            <Line x1="1348" y1="0" x2="1348" y2="380" stroke="#636B67" strokeWidth="4" />
+            <Line x1="1364" y1="0" x2="1364" y2="388" stroke="#7A827E" strokeWidth="3.5" />
+            <Rect x="1338" y="218" width="22" height="16" rx="2" fill="#8C9490" stroke="#2C1E14" strokeWidth="1.4" />
+          </G>
+
+          {/* ============================================================ */}
+          {/* 4. O GRANDE QUADRO VERDE (LIMPO E CLÁSSICO)                  */}
+          {/* ============================================================ */}
+          {/* Caixa metálica do suporte de tela/projetor acima do quadro */}
+          <Rect
+            x="510"
+            y="53"
+            width="420"
+            height="13"
+            rx="3"
+            fill="#475569"
+            stroke="#1F1F1F"
+            strokeWidth="2.2"
+          />
+
+          {/* Moldura de madeira maciça */}
+          <Rect
+            x="210"
+            y="66"
+            width="1020"
+            height="254"
+            rx="5"
+            fill="#D4A373"
+            stroke="#2C1E14"
+            strokeWidth="3.4"
+          />
+          {/* Bisel interno de madeira */}
+          <Rect
+            x="219"
+            y="74"
+            width="1002"
+            height="238"
+            rx="3.5"
+            fill="#C29162"
+          />
+
+          {/* Superfície da Lousa Verde Escolar */}
+          <Rect
+            x="223"
+            y="78"
+            width="994"
+            height="230"
+            rx="2.5"
+            fill="#2E6B4F"
+            stroke="#1B4332"
+            strokeWidth="2.5"
+          />
+
+          {/* Calha de giz (Chalk tray) ao longo da borda inferior */}
+          <Rect
+            x="205"
+            y="316"
+            width="1030"
+            height="12"
+            rx="2.5"
+            fill="#C29162"
+            stroke="#2C1E14"
+            strokeWidth="2.4"
+          />
+          {/* Apagador de madeira + giz na calha */}
+          <Rect x="680" y="309" width="42" height="9" rx="2" fill="#8B5A2B" stroke="#2C1E14" strokeWidth="1.4" />
+          <Rect x="1120" y="319" width="22" height="5" rx="1.5" fill="#FFFFFF" stroke="#2C1E14" strokeWidth="0.8" />
+          <Rect x="1150" y="319" width="22" height="5" rx="1.5" fill="#FDF0A6" stroke="#2C1E14" strokeWidth="0.8" />
+
+          {/* ============================================================ */}
+          {/* 5. MESA DO PROFESSOR CENTRALIZADA + MASCOTE MIGALHA          */}
+          {/* ============================================================ */}
+          <G>
+            {/* Cadeira do professor atrás da mesa */}
+            <Rect x="698" y="346" width="44" height="24" rx="4" fill="#D4A373" stroke="#2C1E14" strokeWidth="2" />
+            <Line x1="706" y1="370" x2="706" y2="416" stroke="#2C1E14" strokeWidth="2.4" />
+            <Line x1="734" y1="370" x2="734" y2="416" stroke="#2C1E14" strokeWidth="2.4" />
+
+            {/* Pernas metálicas da mesa do professor */}
+            <Rect x="646" y="392" width="8" height="50" fill="#2C1E14" />
+            <Rect x="786" y="392" width="8" height="50" fill="#2C1E14" />
+            {/* Painel frontal da mesa */}
+            <Rect x="648" y="388" width="144" height="32" fill="url(#modestyPanelGrad)" stroke="#2C1E14" strokeWidth="2.2" />
+            {/* Tampo da mesa do professor */}
+            <Path
+              d="M 636 374 L 804 374 L 796 390 L 644 390 Z"
+              fill="url(#woodTopGradient)"
+              stroke="#2C1E14"
+              strokeWidth="2.4"
+            />
+            {/* Papéis e caderno sobre a mesa do professor */}
+            <Rect x="664" y="376" width="28" height="10" rx="1.5" fill="#FFFFFF" stroke="#2C1E14" strokeWidth="1.2" />
+            <Rect x="748" y="376" width="22" height="10" rx="1.5" fill={theme.colors.warning} stroke="#2C1E14" strokeWidth="1.2" />
+          </G>
+
+          {/* Mascote Migalha oficial reduzido ao lado da mesa apontando para o quadro */}
+          <G transform="translate(808, 306) scale(0.056)">
+            <MigalhaClassPaths />
+          </G>
+
+          {/* 6. BANCADAS EM PERSPECTIVA (1 PONTO DE FUGA, COMO NAS FOTOS) */}
+          <BancadasPerspectiva />
         </Svg>
-      </View>
+        </Animated.View>
 
-      <View style={styles.mainContainer}>
         {/* ============================================================== */}
-        {/* ÁREA DA SALA DE AULA: LOUSA GRANDE ATRÁS DA MESA E DO POMBO    */}
+        {/* TEXTO CENTRALIZADO NO QUADRO (NÍTIDO NO ZOOM E ACOMPANHA A LOUSA) */}
         {/* ============================================================== */}
-        <View style={styles.stageContainer}>
-          {/* ============================================================ */}
-          {/* 1. O GRANDE QUADRO VERDE DE LOUSA (TAMANHO ORIGINAL / AMPLO) */}
-          {/* ============================================================ */}
-          <View style={styles.blackboardFrame} {...vu('board-enter')}>
-            {/* Parafusos nos quatro cantos da moldura */}
-            <View style={[styles.cornerScrew, styles.screwTL]} />
-            <View style={[styles.cornerScrew, styles.screwTR]} />
-            <View style={[styles.cornerScrew, styles.screwBL]} />
-            <View style={[styles.cornerScrew, styles.screwBR]} />
-
-            {/* Superfície Verde Escolar da Lousa */}
-            <View style={styles.blackboardSurface}>
-              {/* Manchas sutis de apagador e pó de giz */}
-              <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
-                <Path
-                  d="M 30 50 Q 280 30 560 60 Q 820 80 1080 40"
-                  stroke="#FFFFFF"
-                  strokeWidth="28"
-                  strokeLinecap="round"
-                  opacity={0.04}
-                  fill="none"
-                />
-                <Path
-                  d="M 60 140 Q 360 160 700 130 Q 920 120 1100 150"
-                  stroke="#FFFFFF"
-                  strokeWidth="34"
-                  strokeLinecap="round"
-                  opacity={0.035}
-                  fill="none"
-                />
-              </Svg>
-
-              {/* Tag superior de giz */}
-              <View style={styles.chalkHeader}>
-                <View style={styles.chalkBadge}>
-                  <Text style={styles.chalkBadgeText}>
-                    AULA MAGNA • ARQUITETURA DO SISTEMA
-                  </Text>
-                </View>
-
-                {/* Título de Giz */}
-                <Text style={styles.chalkTitle}>
-                  Como o UnBook funciona{'\n'}
-                  <Text style={styles.chalkTitleHighlight}>
-                    por trás das telas?
-                  </Text>
-                </Text>
-
-                <Text style={styles.chalkHandwriting}>
-                  O que está nesta lousa não cai na prova, mas salva o seu semestre!
-                </Text>
-              </View>
-
-              {/* Rabiscos de giz nos cantos da lousa */}
-              <View style={styles.chalkDoodlesRow} pointerEvents="none">
-                <Text style={styles.chalkDoodleText}>
-                  f(matrícula) = sem_estresse
-                </Text>
-                <Text style={styles.chalkDoodleTextCenter}>
-                  lim(perrengue → 0) = UnBook
-                </Text>
-                <Text style={styles.chalkDoodleTextRight}>
-                  100% Código Aberto • Sem fins comerciais
-                </Text>
-              </View>
-
-              {/* Calha de giz (Chalk shelf) com pedaços de giz e apagador */}
-              <View style={styles.chalkTray}>
-                <View style={styles.chalkPieces}>
-                  <View style={[styles.chalkStick, { backgroundColor: '#FFFFFF', width: 28 }]} />
-                  <View style={[styles.chalkStick, { backgroundColor: '#FDF0A6', width: 22 }]} />
-                  <View style={[styles.chalkStick, { backgroundColor: '#92B7FE', width: 34 }]} />
-                  <View style={[styles.chalkStick, { backgroundColor: '#FFB8B8', width: 18 }]} />
-                </View>
-
-                {/* Apagador clássico de madeira com feltro */}
-                <View style={styles.eraserBlock}>
-                  <View style={styles.eraserWood} />
-                  <View style={styles.eraserFelt} />
-                </View>
-              </View>
+        <Animated.View
+          style={[
+            styles.blackboardContentOverlay,
+            {
+              transform: [
+                { translateY: textTranslateY },
+                { scale: textScale },
+              ],
+            },
+          ]}
+          pointerEvents="box-none"
+        >
+          <View style={styles.chalkTextContainer}>
+            {/* Badge superior da lousa */}
+            <View style={styles.chalkBadge}>
+              <Text style={styles.chalkBadgeText}>
+                COMO FUNCIONA O UNBOOK
+              </Text>
             </View>
+
+            {/* Título principal */}
+            <Text style={[styles.chalkTitle, isMobile && styles.chalkTitleMobile]}>
+              Como o UnBook funciona{' '}
+              <Text style={styles.chalkTitleHighlight}>
+                por trás das telas?
+              </Text>
+            </Text>
+
+            {/* Subtítulo equilibrado */}
+            <Text style={[styles.chalkSubtitle, isMobile && styles.chalkSubtitleMobile]}>
+              Transparência, anonimato e dados reais da UnB em um só lugar.
+            </Text>
           </View>
+        </Animated.View>
 
-          {/* ============================================================ */}
-          {/* 2. CANTO DIREITO INFERIOR: MIGALHA COLORIDO E MESA NA FRENTE */}
-          {/* ============================================================ */}
-          <View
-            style={[styles.teacherForegroundStation, isMobile && styles.teacherStationMobile]}
-            {...vu('migalha-enter')}
-          >
-            {/* Mascote Migalha Colorido (SVG oficializado com cores do UnBook) */}
-            <View style={styles.migalhaWrapper}>
-              <MigalhaClass
-                width={isMobile ? 200 : 275}
-                style={styles.migalhaSvg}
-              />
-            </View>
-
-            {/* Mesa Grande do Professor no Canto Direito */}
-            <View style={styles.largeTeacherDesk}>
-              {/* Tampo grosso de madeira com provas e café */}
-              <View style={styles.deskTableTop}>
-                {/* Pilha de provas corrigidas com carimbo SS */}
-                <View style={styles.examPile}>
-                  <View style={[styles.examPaper, { top: 0, left: 0 }]} />
-                  <View style={[styles.examPaper, { top: -3, left: 3 }]} />
-                  <View style={[styles.examPaper, { top: -6, left: -2 }]}>
-                    <Text style={styles.gradeStamp}>SS</Text>
-                  </View>
-                </View>
-
-                {/* Caixa de giz sobre a mesa */}
-                <View style={styles.chalkBoxOnDesk}>
-                  <View style={styles.chalkMiniWhite} />
-                  <View style={styles.chalkMiniYellow} />
-                  <View style={styles.chalkMiniBlue} />
-                </View>
-
-                {/* Caneca oficial da UnB com café quente e fumacinha */}
-                <View style={styles.unbMug}>
-                  <View style={styles.mugHandle} />
-                  <Text style={styles.unbMugText}>UnB</Text>
-                  <View style={styles.steamContainer} pointerEvents="none">
-                    <Svg width={14} height={10} viewBox="0 0 14 10">
-                      <Path d="M 4 8 Q 2 4 5 1 M 9 9 Q 12 5 8 1" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" fill="none" opacity={0.65} />
-                    </Svg>
-                  </View>
-                </View>
-              </View>
-
-              {/* Painel frontal de madeira escura com gaveteiro */}
-              <View style={styles.deskFrontPanel}>
-                <View style={styles.deskWoodGrain} />
-                <View style={styles.deskDrawerRow}>
-                  <View style={styles.drawerHandle} />
-                  <View style={styles.drawerHandle} />
-                </View>
-              </View>
-
-              {/* Pés tubulares reforçados de aço preto */}
-              <View style={styles.deskLegsRow}>
-                <View style={styles.deskLegColumn} />
-                <View style={styles.deskLegColumn} />
-              </View>
-            </View>
+        {/* Indicador sutil de scroll enquanto a câmera está com zoom no quadro */}
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.scrollCueWrapper, { opacity: scrollCueOpacity }]}
+        >
+          <View style={styles.scrollCuePill}>
+            <Text style={styles.scrollCueText}>
+              Role para explorar a sala ↓
+            </Text>
           </View>
-        </View>
-      </View>
+        </Animated.View>
+      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   sectionWrapper: {
-    backgroundColor: '#843B29',
+    backgroundColor: theme.colors.white,
+    width: '100%',
     position: 'relative',
-    overflow: 'hidden',
-    paddingTop: 36,
-    paddingBottom: 28,
     borderBottomWidth: 3,
-    borderColor: '#1F1F1F',
+    borderColor: theme.colors.dark,
   },
-  brickBackground: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 1,
-  },
-  mainContainer: {
-    maxWidth: 1200,
+  sceneContainer: {
     width: '100%',
-    marginHorizontal: 'auto',
-    paddingHorizontal: 20,
-    zIndex: 3,
-    position: 'relative',
-  },
-
-  /* Contêiner de camadas do palco */
-  stageContainer: {
-    position: 'relative',
-    width: '100%',
-    marginBottom: 10,
-  },
-
-  /* Moldura de madeira maciça da Lousa Escolar (Tamanho amplo e original) */
-  blackboardFrame: {
-    width: '100%',
-    height: "500px",
-    backgroundColor: '#6A4123',
-    borderRadius: 14,
-    borderWidth: 3.5,
-    borderColor: '#1F1F1F',
-    padding: 12,
-    position: 'relative',
-    zIndex: 2,
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 8, height: 8 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 8,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '8px 8px 0px #1F1F1F',
-        } as any)
-      : {}),
-  },
-  cornerScrew: {
-    position: 'absolute',
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#E5DFC5',
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    zIndex: 10,
-  },
-  screwTL: { top: 6, left: 6 },
-  screwTR: { top: 6, right: 6 },
-  screwBL: { bottom: 6, left: 6 },
-  screwBR: { bottom: 6, right: 6 },
-
-  /* Superfície da Lousa Verde Escolar */
-  blackboardSurface: {
-    backgroundColor: '#1C4634',
-    borderRadius: 8,
-    borderWidth: 2,
-    height: "100%",
-    borderColor: '#123023',
-    paddingVertical: 38,
-    paddingHorizontal: 36,
-    justifyContent: 'space-around',
     position: 'relative',
     overflow: 'hidden',
+    backgroundColor: theme.colors.white,
   },
-  chalkHeader: {
+  stickyWeb: {
+    position: 'sticky' as 'relative',
+    top: 0,
+  },
+  cameraLayer: {
+    width: '100%',
+    height: '100%',
+    position: 'relative',
+    ...(Platform.OS === 'web' ? ({ willChange: 'transform' } as object) : {}),
+  },
+  scrollCueWrapper: {
+    position: 'absolute',
+    bottom: theme.spacing.lg,
+    left: 0,
+    right: 0,
     alignItems: 'center',
-    marginBottom: 20,
+    zIndex: 20,
+  },
+  scrollCuePill: {
+    backgroundColor: 'rgba(20, 50, 38, 0.88)',
+    borderWidth: 1.5,
+    borderColor: '#FDF0A6',
+    borderRadius: theme.borderRadius.full,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.xs + 2,
+  },
+  scrollCueText: {
+    fontSize: theme.typography.fontSizes.xs,
+    fontWeight: theme.typography.fontWeights.bold,
+    color: '#FDF0A6',
+    letterSpacing: 0.6,
+  },
+  sceneSvg: {
+    width: '100%',
+    height: '100%',
+  },
+
+  /* Conteúdo centralizado na tela no zoom inicial e acompanhando a lousa no zoom-out */
+  blackboardContentOverlay: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: theme.spacing.lg,
+    zIndex: 10,
+    ...(Platform.OS === 'web' ? ({ willChange: 'transform' } as object) : {}),
+  },
+  chalkTextContainer: {
+    alignItems: 'center',
+    maxWidth: 640,
   },
   chalkBadge: {
     borderWidth: 1.5,
     borderColor: 'rgba(253, 240, 166, 0.85)',
-    borderRadius: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    marginBottom: 14,
-    backgroundColor: 'rgba(28, 70, 52, 0.8)',
+    borderRadius: theme.borderRadius.full,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    marginBottom: 16,
+    backgroundColor: 'rgba(20, 50, 38, 0.72)',
   },
   chalkBadgeText: {
-    fontSize: 10.5,
-    fontWeight: '900',
+    fontSize: 11,
+    fontWeight: '800',
     color: '#FDF0A6',
-    letterSpacing: 1.2,
+    letterSpacing: 1.4,
   },
   chalkTitle: {
-    fontSize: 38,
-    fontWeight: '900',
+    fontSize: 42,
+    fontWeight: '800',
     color: '#FFFFFF',
     textAlign: 'center',
-    lineHeight: 44,
-    letterSpacing: -0.6,
-    marginBottom: 16,
-    textShadowColor: 'rgba(255, 255, 255, 0.35)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 3,
+    lineHeight: 50,
+    letterSpacing: -0.8,
+  },
+  chalkTitleMobile: {
+    fontSize: 28,
+    lineHeight: 34,
   },
   chalkTitleHighlight: {
     color: '#FDF0A6',
-    textShadowColor: 'rgba(253, 240, 166, 0.45)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 4,
   },
-  chalkDescription: {
-    fontSize: 15.5,
-    color: '#FAF9F5',
+  chalkSubtitle: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.88)',
     textAlign: 'center',
     lineHeight: 24,
-    maxWidth: 720,
-    marginBottom: 12,
-    opacity: 0.95,
+    marginTop: 12,
+    maxWidth: 460,
+  },
+  chalkSubtitleMobile: {
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 8,
   },
   chalkHandwriting: {
     fontFamily: FONTE_MANUSCRITA,
-    fontSize: 24,
+    fontSize: 16,
     color: '#FDF0A6',
-    textAlign: 'center',
-    lineHeight: 26,
-    maxWidth: 440,
-    opacity: 0.9,
-  },
-
-  /* Rabiscos de giz nos cantos da lousa */
-  chalkDoodlesRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.18)',
-    paddingTop: 12,
-    marginTop: 18,
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chalkDoodleText: {
-    fontFamily: FONTE_MANUSCRITA,
-    fontSize: 15,
-    color: 'rgba(253, 240, 166, 0.8)',
-  },
-  chalkDoodleTextCenter: {
-    fontFamily: FONTE_MANUSCRITA,
-    fontSize: 15,
-    color: 'rgba(255, 255, 255, 0.75)',
-  },
-  chalkDoodleTextRight: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: 'rgba(255, 255, 255, 0.6)',
-    letterSpacing: 0.5,
-  },
-
-  /* Calha de giz */
-  chalkTray: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 18,
-    backgroundColor: '#3D2513',
-    borderTopWidth: 2,
-    borderTopColor: '#1F1F1F',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-  },
-  chalkPieces: {
-    flexDirection: 'row',
-    gap: 8,
-    alignItems: 'center',
-  },
-  chalkStick: {
-    height: 6,
-    borderRadius: 2,
-    borderWidth: 0.5,
-    borderColor: 'rgba(0,0,0,0.3)',
-  },
-  eraserBlock: {
-    flexDirection: 'column',
-    width: 38,
-    height: 12,
-    transform: [{ rotate: '-3deg' }],
-  },
-  eraserWood: {
-    height: 7,
-    backgroundColor: '#8B5A2B',
-    borderRadius: 1,
-  },
-  eraserFelt: {
-    height: 5,
-    backgroundColor: '#EBE5D8',
-    borderRadius: 1,
-  },
-
-  /* Estação do Professor no Canto Direito (Na frente do quadro) */
-  teacherForegroundStation: {
-    position: 'absolute',
-    right: -10, // Empurrado bem para a direita conforme solicitado
-    bottom: -15,
-    width: 320,
-    alignItems: 'center',
-    zIndex: 8, // Fica sobreposta e na frente do quadro verde
-  },
-  teacherStationMobile: {
-    position: 'relative',
-    right: 0,
-    bottom: 0,
-    width: '100%',
-    maxWidth: 340,
-    alignSelf: 'center',
-    marginTop: -20,
-    zIndex: 8,
-  },
-
-  /* Migalha Colorido */
-  migalhaWrapper: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: -16,
-    zIndex: 4,
-  },
-  migalhaSvg: {
-    ...(Platform.OS === 'web'
-      ? ({
-          filter: 'drop-shadow(4px 4px 0px #1F1F1F)',
-        } as any)
-      : {}),
-  },
-
-  /* Mesa Grande do Professor no Canto Direito */
-  largeTeacherDesk: {
-    width: '100%',
-    zIndex: 5,
-    marginBottom: 10,
-  },
-  deskTableTop: {
-    height: 34,
-    backgroundColor: '#D4A373',
-    borderWidth: 3,
-    borderColor: '#1F1F1F',
-    borderRadius: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 4, height: 4 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 5,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '4px 4px 0px #1F1F1F',
-        } as any)
-      : {}),
-    position: 'relative',
-    overflow: 'visible',
-  },
-  examPile: {
-    position: 'relative',
-    width: 32,
-    height: 22,
-    marginTop: -8,
-  },
-  examPaper: {
-    position: 'absolute',
-    width: 28,
-    height: 18,
-    backgroundColor: '#FAF9F5',
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    borderRadius: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  gradeStamp: {
-    fontSize: 9,
-    fontWeight: '900',
-    color: '#FE4141',
-  },
-  chalkBoxOnDesk: {
-    flexDirection: 'row',
-    gap: 3,
-    backgroundColor: '#5A3D28',
-    paddingHorizontal: 5,
-    paddingVertical: 3,
-    borderRadius: 2,
-    borderWidth: 1,
-    borderColor: '#1F1F1F',
-  },
-  chalkMiniWhite: { width: 5, height: 10, backgroundColor: '#FFFFFF', borderRadius: 1 },
-  chalkMiniYellow: { width: 5, height: 10, backgroundColor: '#FDF0A6', borderRadius: 1 },
-  chalkMiniBlue: { width: 5, height: 10, backgroundColor: '#92B7FE', borderRadius: 1 },
-
-  unbMug: {
-    width: 20,
-    height: 20,
-    backgroundColor: '#FE4141',
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-    marginTop: -10,
-  },
-  mugHandle: {
-    position: 'absolute',
-    right: -6,
-    top: 3,
-    width: 6,
-    height: 10,
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    borderLeftWidth: 0,
-    borderRadius: 3,
-  },
-  unbMugText: {
-    fontSize: 7.5,
-    fontWeight: '900',
-    color: '#FFFFFF',
-  },
-  steamContainer: {
-    position: 'absolute',
-    top: -12,
-    alignSelf: 'center',
-  },
-
-  /* Painel frontal de madeira da mesa */
-  deskFrontPanel: {
-    height: 38,
-    backgroundColor: '#A8794E',
-    borderLeftWidth: 3,
-    borderRightWidth: 3,
-    borderBottomWidth: 3,
-    borderColor: '#1F1F1F',
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-  },
-  deskWoodGrain: {
-    height: 2,
-    backgroundColor: 'rgba(0,0,0,0.1)',
-    marginBottom: 6,
-  },
-  deskDrawerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-  },
-  drawerHandle: {
-    width: 32,
-    height: 5,
-    backgroundColor: '#D1CDBC',
-    borderWidth: 1,
-    borderColor: '#1F1F1F',
-    borderRadius: 2,
-  },
-
-  /* Pés da mesa */
-  deskLegsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-  },
-  deskLegColumn: {
-    width: 8,
-    height: 44,
-    backgroundColor: '#1F1F1F',
   },
 });

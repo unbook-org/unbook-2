@@ -3,12 +3,11 @@ import {
   View,
   Text,
   StyleSheet,
-  Pressable,
   Platform,
   useWindowDimensions,
 } from 'react-native';
-import Svg, { Rect, Path, Line, Circle, G } from 'react-native-svg';
-import { FONTE_MANUSCRITA, vu } from '../../../components/vida-universitaria';
+import Svg, { Rect, Path, Line, Circle } from 'react-native-svg';
+import { FONTE_MANUSCRITA } from '../../../components/vida-universitaria';
 
 interface CampusCarteirinha {
   id: string;
@@ -229,7 +228,7 @@ export function CampiCarteirinhasSection() {
                   {/* Dica de Veterano com letra manuscrita */}
                   <View style={styles.tipBox}>
                     <Text style={styles.tipLabel}>DICA DE VETERANO:</Text>
-                    <Text style={styles.tipText}>"{campus.dicaVeterano}"</Text>
+                    <Text style={styles.tipText}>&ldquo;{campus.dicaVeterano}&rdquo;</Text>
                   </View>
 
                   {/* Código de barras da carteirinha */}

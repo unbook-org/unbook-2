@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -27,10 +27,12 @@ export function PixModal({
   const [copied, setCopied] = useState(false);
   const pixKey = 'pix@unbook.com.br';
 
-  useEffect(() => {
+  const [prevSync, setPrevSync] = useState({ initialAmount, visible });
+  if (prevSync.initialAmount !== initialAmount || prevSync.visible !== visible) {
+    setPrevSync({ initialAmount, visible });
     setSelectedAmount(initialAmount);
     setCopied(false);
-  }, [initialAmount, visible]);
+  }
 
   const handleCopy = () => {
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {

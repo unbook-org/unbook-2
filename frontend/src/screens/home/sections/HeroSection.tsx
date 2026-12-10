@@ -127,41 +127,8 @@ export function HeroSection({ onPressStart, onPressAbout }: HeroSectionProps) {
                     isMobile && styles.primaryButtonTextMobile,
                   ]}
                 >
-                  COMEÇAR AGORA
+                  PESQUISAR AGORA
                 </Text>
-              </View>
-            </Pressable>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Por que usar o UnBook?"
-              onPress={onPressAbout}
-              onHoverIn={() => setSecondaryHovered(true)}
-              onHoverOut={() => setSecondaryHovered(false)}
-              style={({ pressed }) => [
-                styles.secondaryButton,
-                isMobile && styles.secondaryButtonMobile,
-                secondaryHovered && styles.secondaryButtonHovered,
-                pressed && styles.secondaryButtonPressed,
-              ]}
-            >
-              <View style={styles.buttonContentRow}>
-                <Text
-                  style={[
-                    styles.secondaryButtonText,
-                    isMobile && styles.secondaryButtonTextMobile,
-                  ]}
-                >
-                  POR QUE USAR O UNBOOK?
-                </Text>
-                <View
-                  style={[
-                    styles.arrowIconContainer,
-                    secondaryHovered && styles.arrowIconHovered,
-                  ]}
-                >
-                  <ArrowDownIcon size={16} color="#1F1F1F" />
-                </View>
               </View>
             </Pressable>
           </View>
@@ -346,7 +313,7 @@ const styles = StyleSheet.create({
     borderColor: '#1F1F1F',
     borderRadius: 2,
     paddingVertical: 14,
-    paddingHorizontal: 38,
+    paddingHorizontal: 64,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#1F1F1F',

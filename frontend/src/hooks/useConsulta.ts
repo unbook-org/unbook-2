@@ -18,6 +18,7 @@ export function useConsulta<Dados>(
   executar: ((sinal: AbortSignal) => Promise<Dados>) | null,
   dependencias: DependencyList,
   atrasoMs = 0,
+  manterAnterior = false,
 ): EstadoConsulta<Dados> {
   const chave = JSON.stringify(dependencias);
   const [resultado, setResultado] = useState<ResultadoConsulta<Dados>>({
@@ -54,7 +55,7 @@ export function useConsulta<Dados>(
   }
   const atualizado = resultado.chave === chave;
   return {
-    dados: atualizado ? resultado.dados : null,
+    dados: atualizado || manterAnterior ? resultado.dados : null,
     carregando: !atualizado,
     erro: atualizado ? resultado.erro : null,
   };

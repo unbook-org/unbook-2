@@ -49,12 +49,13 @@ function FooterLink({ label, onPress }: FooterLinkProps) {
 }
 
 export interface FooterProps {
+  onPressSchedule?: () => void;
   onPressAbout?: () => void;
   onPressHowItWorks?: () => void;
   onPressDonate?: () => void;
 }
 
-export function Footer({ onPressAbout, onPressHowItWorks, onPressDonate }: FooterProps = {}) {
+export function Footer({ onPressSchedule, onPressAbout, onPressHowItWorks, onPressDonate }: FooterProps = {}) {
   const { width } = useWindowDimensions();
   const isMobile = width < 640;
   const isTablet = width >= 640 && width < 1024;
@@ -129,6 +130,18 @@ export function Footer({ onPressAbout, onPressHowItWorks, onPressDonate }: Foote
           {/* Coluna 1: Plataforma */}
           <View style={styles.col}>
             <Text style={styles.colHeading}>PLATAFORMA</Text>
+            <FooterLink
+              label="Planejador de Grade"
+              onPress={() => {
+                if (onPressSchedule) {
+                  onPressSchedule();
+                } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                  window.history.pushState({}, '', '/grade');
+                  window.dispatchEvent(new PopStateEvent('popstate'));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+              }}
+            />
             <FooterLink
               label="Sobre o UnBook"
               onPress={() => onPressAbout ? onPressAbout() : handleOpenUrl('/sobre')}

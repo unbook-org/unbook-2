@@ -18,6 +18,7 @@ export type ModoApoio = 'doacao' | 'doar' | 'colaborar';
 
 interface ComoAjudarScreenProps {
   onNavigateHome: () => void;
+  onNavigateGrade?: () => void;
   onNavigateSobre: () => void;
   onNavigateComoFunciona: () => void;
   onNavigateExplore?: () => void;
@@ -26,6 +27,7 @@ interface ComoAjudarScreenProps {
 
 export function ComoAjudarScreen({
   onNavigateHome,
+  onNavigateGrade,
   onNavigateSobre,
   onNavigateComoFunciona,
   onNavigateExplore,
@@ -63,6 +65,7 @@ export function ComoAjudarScreen({
         <Navbar
           onPressLogo={onNavigateHome}
           onPressExplore={onNavigateExplore || onNavigateHome}
+          onPressSchedule={onNavigateGrade}
           onPressAbout={onNavigateSobre}
           onPressHowItWorks={onNavigateComoFunciona}
           onPressDonate={() => {}}

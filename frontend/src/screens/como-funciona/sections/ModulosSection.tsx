@@ -19,9 +19,10 @@ function SearchIconVector({ size = 26, color = '#1F1F1F' }: { size?: number; col
 
 interface ModulosSectionProps {
   onSelectModulo?: (moduloId: string) => void;
+  showHeader?: boolean;
 }
 
-export function ModulosSection({ onSelectModulo }: ModulosSectionProps) {
+export function ModulosSection({ onSelectModulo, showHeader = true }: ModulosSectionProps) {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
   const isTablet = width >= 768 && width < 1080;
@@ -79,17 +80,19 @@ export function ModulosSection({ onSelectModulo }: ModulosSectionProps) {
   return (
     <View style={styles.sectionWrapper}>
       <View style={styles.container}>
-        <View style={styles.header}>
-          <View style={styles.titleRow}>
-            <View style={styles.accentBar} />
-            <Text style={styles.sectionTitle}>
-              ESTRUTURA DO ECOSSISTEMA
+        {showHeader && (
+          <View style={styles.header}>
+            <View style={styles.titleRow}>
+              <View style={styles.accentBar} />
+              <Text style={styles.sectionTitle}>
+                ESTRUTURA DO ECOSSISTEMA
+              </Text>
+            </View>
+            <Text style={styles.subtitle}>
+              Quatro ferramentas complementares integradas para o dia a dia na UnB
             </Text>
           </View>
-          <Text style={styles.subtitle}>
-            Quatro ferramentas complementares integradas para o dia a dia na UnB
-          </Text>
-        </View>
+        )}
 
         <View
           style={[
@@ -100,6 +103,7 @@ export function ModulosSection({ onSelectModulo }: ModulosSectionProps) {
         >
           {modulos.map((mod) => {
             const isHovered = hoveredModulo === mod.id;
+
             return (
               <Pressable
                 key={mod.id}
@@ -161,11 +165,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     borderBottomWidth: 3,
     borderColor: '#1F1F1F',
+    position: 'relative',
+    zIndex: 5,
   },
   container: {
     maxWidth: 1160,
     width: '100%',
     marginHorizontal: 'auto',
+    position: 'relative',
+    zIndex: 6,
   },
   header: {
     marginBottom: 40,
@@ -196,6 +204,8 @@ const styles = StyleSheet.create({
   modulosGrid: {
     flexDirection: 'row',
     gap: 20,
+    position: 'relative',
+    zIndex: 10,
   },
   modulosGridTablet: {
     flexWrap: 'wrap',
@@ -217,18 +227,20 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 4.5, height: 4.5 },
     shadowOpacity: 1,
     shadowRadius: 0,
-    elevation: 5,
+    elevation: 6,
+    position: 'relative',
+    zIndex: 10,
     ...(Platform.OS === 'web'
       ? ({
           cursor: 'pointer',
           boxShadow: '4.5px 4.5px 0px #1F1F1F',
           transition:
-            'transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease',
+            'transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease',
         } as any)
       : {}),
   },
   moduloCardHovered: {
-    transform: [{ translateY: -4 }],
+    transform: [{ translateY: -6 }],
     ...(Platform.OS === 'web'
       ? ({
           boxShadow: '7px 7px 0px #1F1F1F',
