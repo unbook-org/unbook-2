@@ -42,6 +42,7 @@ import {
 interface HomeScreenProps {
   onSelectMateria: (codigo: string, nivel?: NivelEnsino) => void;
   onSelectProfessor?: (identifier: string, origemNome?: string) => void;
+  onNavigateGrade?: () => void;
   onNavigateSobre?: () => void;
   onNavigateComoFunciona?: () => void;
   onNavigateComoAjudar?: (tab?: ModoApoio) => void;
@@ -50,6 +51,7 @@ interface HomeScreenProps {
 export function HomeScreen({
   onSelectMateria,
   onSelectProfessor,
+  onNavigateGrade,
   onNavigateSobre,
   onNavigateComoFunciona,
   onNavigateComoAjudar,
@@ -125,6 +127,7 @@ export function HomeScreen({
         <NewsBanner />
         <Navbar
           onPressExplore={handleScrollToSearch}
+          onPressSchedule={onNavigateGrade}
           onPressAbout={onNavigateSobre || handleScrollToFeatures}
           onPressHowItWorks={onNavigateComoFunciona}
           onPressDonate={() => onNavigateComoAjudar?.('doar')}

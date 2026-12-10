@@ -69,7 +69,6 @@ export function Navbar({
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authModal, setAuthModal] = useState<'login' | 'register' | 'theme' | null>(null);
-  const [gradeModalOpen, setGradeModalOpen] = useState(false);
 
   const [explorarHovered, setExplorarHovered] = useState(false);
   const [gradeHovered, setGradeHovered] = useState(false);
@@ -94,8 +93,9 @@ export function Navbar({
   const handleOpenGrade = () => {
     if (onPressSchedule) {
       onPressSchedule();
-    } else {
-      setGradeModalOpen(true);
+    } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/grade');
+      window.dispatchEvent(new PopStateEvent('popstate'));
     }
   };
 
@@ -372,41 +372,6 @@ export function Navbar({
                 }}
               >
                 <Text style={styles.registerButtonText}>Cadastre-se</Text>
-              </Pressable>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
-
-      {/* Modal do Simulador de Grade */}
-      <Modal
-        visible={gradeModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setGradeModalOpen(false)}
-      >
-        <Pressable
-          style={styles.mobileModalOverlay}
-          onPress={() => setGradeModalOpen(false)}
-        >
-          <Pressable
-            style={styles.gradeModalCard}
-            onPress={(e) => e.stopPropagation()}
-          >
-            <View style={styles.gradeModalTopBar}>
-              <View style={styles.gradeModalTitleRow}>
-                <View style={styles.betaPill}>
-                  <Text style={styles.betaPillText}>FERRAMENTA DISCENTE UNB</Text>
-                </View>
-                <Text style={styles.authModalTitle}>Simulador de Grade Horária</Text>
-              </View>
-              <Pressable
-                onPress={() => setGradeModalOpen(false)}
-                style={styles.mobileCloseBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Fechar simulador de grade"
-              >
-                <CloseIcon size={18} />
               </Pressable>
             </View>
           </Pressable>

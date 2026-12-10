@@ -238,33 +238,19 @@ export function FeaturesSection({ isPageReady }: FeaturesSectionProps = {}) {
   const transitionHeight = getTransitionHeight(width);
   const transitionMarginTop = -transitionHeight;
 
-  // O rasgo de papel da esquerda para a direita dispara quando a seção entra em visão na tela
+  // O rasgo de papel da direita para a esquerda dispara quando a seção entra em visão na tela
   useEffect(() => {
     if (!isVisible || hasStartedTearRef.current) return;
     hasStartedTearRef.current = true;
 
     const anim = Animated.sequence([
-      // Breve pausa para mostrar as duas metades perfeitamente encaixadas como uma folha contínua
-      Animated.delay(320),
-      // Fase 1: O rasgo inicia na ponta esquerda e rasga até o meio (lado esquerdo cai inclinado)
-      Animated.timing(tearAnim, {
-        toValue: 0.45,
-        duration: 700,
-        easing: Easing.bezier(0.35, 0, 0.25, 1),
-        useNativeDriver: Platform.OS !== 'web',
-      }),
-      // Fase 2: O corte atinge a ponta direita e desencaixa por completo
-      Animated.timing(tearAnim, {
-        toValue: 0.65,
-        duration: 380,
-        easing: Easing.in(Easing.quad),
-        useNativeDriver: Platform.OS !== 'web',
-      }),
-      // Fase 3: A folha descolada despenca livremente e flutua para fora da tela
+      // Inicia quase imediatamente ao entrar em tela
+      Animated.delay(80),
+      // Movimento único, fluido e contínuo (~1s): rasga da direita para a esquerda e joga fora sem travar
       Animated.timing(tearAnim, {
         toValue: 1,
-        duration: 900,
-        easing: Easing.bezier(0.25, 1, 0.5, 1),
+        duration: 980,
+        easing: Easing.bezier(0.35, 0.05, 0.2, 1),
         useNativeDriver: Platform.OS !== 'web',
       }),
     ]);
@@ -274,30 +260,31 @@ export function FeaturesSection({ isPageReady }: FeaturesSectionProps = {}) {
     return () => anim.stop();
   }, [isVisible, tearAnim]);
 
-  // Interpolações do rasgo da esquerda para a direita:
-  // Com o pivô fixo no topo direito (transformOrigin: 'top right'), a rotação positiva faz
-  // a ponta esquerda cair imediatamente enquanto a direita segura no alto, simulando o rasgo autêntico!
+  // Interpolações do rasgo feito à mão (direita -> esquerda -> jogado para a esquerda):
+  // Com o pivô em 'top left', rotação POSITIVA (sentido horário) puxa a borda DIREITA para baixo
+  // enquanto o canto esquerdo segura preso, rasgando da direita até a esquerda e depois arremessando para a esquerda.
+  const tossDistanceX = -Math.max(Math.round(width * 0.95), 900);
   const tearTranslateY = tearAnim.interpolate({
-    inputRange: [0, 0.15, 0.45, 0.65, 1],
+    inputRange: [0, 0.25, 0.58, 0.78, 1],
     outputRange: [
       0,
-      12,
-      75,
-      Math.round(overlayHeight * 0.45),
-      Math.max(overlayHeight * 1.35, 1250),
+      4,
+      28,
+      Math.min(Math.round(overlayHeight * 0.28), 220),
+      Math.min(Math.round(overlayHeight * 0.52), 420),
     ],
   });
   const tearTranslateX = tearAnim.interpolate({
-    inputRange: [0, 0.45, 0.65, 1],
-    outputRange: [0, 10, 32, 75],
+    inputRange: [0, 0.25, 0.58, 1],
+    outputRange: [0, -10, -64, tossDistanceX],
   });
   const tearRotate = tearAnim.interpolate({
-    inputRange: [0, 0.15, 0.45, 0.65, 0.85, 1],
-    outputRange: ['0deg', '4deg', '16deg', '19deg', '14deg', '10deg'],
+    inputRange: [0, 0.12, 0.25, 0.45, 0.58, 0.82, 1],
+    outputRange: ['0deg', '2.5deg', '6deg', '13.5deg', '18.5deg', '25deg', '30deg'],
   });
   const tearOpacity = tearAnim.interpolate({
-    inputRange: [0, 0.65, 0.85, 1],
-    outputRange: [1, 1, 0.65, 0],
+    inputRange: [0, 0.65, 0.88, 1],
+    outputRange: [1, 1, 0.5, 0],
   });
   const features: FeatureItem[] = [
     {
@@ -409,7 +396,7 @@ export function FeaturesSection({ isPageReady }: FeaturesSectionProps = {}) {
         }
       }}
     >
-      {/* Papel do caderno rasgando da esquerda para a direita e caindo */}
+      {/* Papel do caderno rasgando da direita para a esquerda e caindo */}
       {!isTornDone && (
         <Animated.View
           nativeID="paper-tear-overlay"
@@ -427,8 +414,9 @@ export function FeaturesSection({ isPageReady }: FeaturesSectionProps = {}) {
               ],
             },
             Platform.OS === 'web' && ({
-              transformOrigin: 'top right',
-              WebkitTransformOrigin: 'top right',
+              transformOrigin: 'top left',
+              WebkitTransformOrigin: 'top left',
+              filter: 'drop-shadow(0px -8px 18px rgba(0, 0, 0, 0.16))',
             } as any),
           ]}
           pointerEvents="none"

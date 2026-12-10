@@ -121,7 +121,7 @@ export function ManifestoSection() {
             De uma planilha compartilhada no WhatsApp até a maior plataforma acadêmica independente da UnB
           </Text>
           <Text style={styles.handwrittenTag}>
-            "de alunos para alunos • sem fins lucrativos desde 2022"
+            &ldquo;de alunos para alunos • sem fins lucrativos desde 2022&rdquo;
           </Text>
         </View>
 
@@ -296,7 +296,7 @@ export function ManifestoSection() {
                           { backgroundColor: item.tapeColor },
                         ]}
                       />
-                      <Text style={styles.sideNoteText}>"{item.sideTip}"</Text>
+                      <Text style={styles.sideNoteText}>&ldquo;{item.sideTip}&rdquo;</Text>
                       <Text style={styles.sideNoteAuthor}>{item.sideTipAuthor}</Text>
                     </View>
                   )}
@@ -390,7 +390,7 @@ export function ManifestoSection() {
                           { backgroundColor: item.tapeColor },
                         ]}
                       />
-                      <Text style={styles.sideNoteText}>"{item.sideTip}"</Text>
+                      <Text style={styles.sideNoteText}>&ldquo;{item.sideTip}&rdquo;</Text>
                       <Text style={styles.sideNoteAuthor}>{item.sideTipAuthor}</Text>
                     </View>
                   )}
@@ -410,7 +410,7 @@ export function ManifestoSection() {
               <Text style={styles.calloutBadgeText}>PATRIMÔNIO DISCENTE DA UNB</Text>
             </View>
             <Text style={styles.calloutText}>
-              "O UnBook foi criado por quem enfrenta as filas do RU, estuda nos subsolos do ICC e passa noites programando ou terminando relatório de laboratório. O projeto é e sempre será 100% gratuito e mantido por estudantes para estudantes."
+              &ldquo;O UnBook foi criado por quem enfrenta as filas do RU, estuda nos subsolos do ICC e passa noites programando ou terminando relatório de laboratório. O projeto é e sempre será 100% gratuito e mantido por estudantes para estudantes.&rdquo;
             </Text>
             <Text style={styles.calloutSignature}>
               — Coletivo de Estudantes Voluntários da UnB

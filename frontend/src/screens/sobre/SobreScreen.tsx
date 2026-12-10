@@ -17,6 +17,7 @@ import {
 
 interface SobreScreenProps {
   onNavigateHome: () => void;
+  onNavigateGrade?: () => void;
   onNavigateComoFunciona: () => void;
   onNavigateComoAjudar: () => void;
   onNavigateExplore?: () => void;
@@ -24,6 +25,7 @@ interface SobreScreenProps {
 
 export function SobreScreen({
   onNavigateHome,
+  onNavigateGrade,
   onNavigateComoFunciona,
   onNavigateComoAjudar,
   onNavigateExplore,
@@ -53,6 +55,7 @@ export function SobreScreen({
         <Navbar
           onPressLogo={onNavigateHome}
           onPressExplore={onNavigateExplore || onNavigateHome}
+          onPressSchedule={onNavigateGrade}
           onPressAbout={() => {}}
           onPressHowItWorks={onNavigateComoFunciona}
           onPressDonate={onNavigateComoAjudar}

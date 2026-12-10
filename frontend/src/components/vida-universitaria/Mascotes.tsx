@@ -46,7 +46,7 @@ function Adesivo({
 /* Migalha — o pombo do ICC                                            */
 /* ------------------------------------------------------------------ */
 
-export type PoseMigalha = 'pao' | 'cafe' | 'dormindo' | 'placa' | 'professor';
+export type PoseMigalha = 'pao' | 'cafe' | 'dormindo' | 'placa';
 
 interface MigalhaProps {
   size?: number;
@@ -172,33 +172,6 @@ export function Migalha({ size = 160, pose = 'pao', textoPlaca = 'SIGAA\nFORA DO
           </G>
         )}
 
-        {/* Professor: Ponteiro de madeira apontando para a lousa e gravatinha */}
-        {pose === 'professor' && (
-          <G>
-            {/* Régua / Ponteiro de madeira apontando para trás e para cima */}
-            <Path
-              d="M 94 122 L 18 20 L 26 14 L 100 116 Z"
-              {...estilo(c, '#C49B71')}
-            />
-            {arte && (
-              <>
-                {/* Ponta em destaque do ponteiro */}
-                <Path d="M 18 20 L 26 14 L 21 8 L 13 14 Z" fill="#FE4141" stroke={CONTORNO} strokeWidth={2} />
-                <Line x1="32" y1="32" x2="88" y2="108" stroke="#8D5B36" strokeWidth={1.5} />
-              </>
-            )}
-
-            {/* Gravatinha borboleta de professor */}
-            <Path
-              d="M 86 134 L 98 140 L 86 146 Z M 110 134 L 98 140 L 110 146 Z"
-              {...estilo(c, '#FE4141')}
-            />
-            {arte && (
-              <Circle cx="98" cy="140" r="4" fill="#FE4141" stroke={CONTORNO} strokeWidth={2} />
-            )}
-          </G>
-        )}
-
         {/* Cabeça + pescoço */}
         <Path
           d={
@@ -222,17 +195,8 @@ export function Migalha({ size = 160, pose = 'pao', textoPlaca = 'SIGAA\nFORA DO
             <Circle cx="104" cy="65" r="7" fill="#4A2C2A" />
             <Circle cx="102" cy="63" r="2.2" fill="#FFFFFF" />
             {/* Pálpebra pesada (olhar de quem dormiu 4h) */}
-            {pose !== 'pao' && pose !== 'professor' && (
+            {pose !== 'pao' && (
               <Path d="M91 62 A13 13 0 0 1 117 62 Z" fill="#8195B4" stroke={CONTORNO} strokeWidth={3} />
-            )}
-            {/* Óculos de professor redondinho com haste e brilho de lente */}
-            {pose === 'professor' && (
-              <G>
-                <Circle cx="104" cy="64" r="15" fill="none" stroke="#1F1F1F" strokeWidth={3.5} />
-                <Path d="M 89 64 Q 82 61 77 65" stroke="#1F1F1F" strokeWidth={3} fill="none" strokeLinecap="round" />
-                <Path d="M 119 64 Q 126 62 131 65" stroke="#1F1F1F" strokeWidth={3} fill="none" strokeLinecap="round" />
-                <Path d="M 97 56 L 102 51" stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" />
-              </G>
             )}
             {/* Olheira */}
             <Path d="M94 79 Q104 85 114 79" stroke="#6B5B95" strokeWidth={3} fill="none" strokeLinecap="round" opacity={0.75} />

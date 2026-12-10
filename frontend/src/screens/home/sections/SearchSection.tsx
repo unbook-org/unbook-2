@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   ActivityIndicator,
   Animated,
+  Easing,
   Image,
   Platform,
   Pressable,
@@ -16,13 +17,11 @@ import Svg, { Path, Circle, Line, Defs, Pattern, Rect } from 'react-native-svg';
 import { SeletorDepartamento } from '../../../components/SeletorDepartamento';
 import { useConsulta } from '../../../hooks/useConsulta';
 import {
-  TAMANHO_MINIMO_BUSCA,
-  buscarMaterias,
+  buscarAutocomplete,
   listarDepartamentos,
-  listarProfessores,
+  type AutocompleteMateriaItem,
+  type AutocompleteProfessorItem,
 } from '../../../services/api';
-import type { MateriaResumo } from '../../../types/materia';
-import type { ProfessorListItem } from '../../../types/professor';
 import {
   formatarDepartamentoCurto,
   formatarNomeDepartamentoLimpo,
@@ -31,12 +30,54 @@ import {
 } from '../../../utils/formatadorTexto';
 import { nivelDaApi, type NivelEnsino } from '../../../utils/nivelEnsino';
 
-const ATRASO_BUSCA_MS = 350;
+const ATRASO_AUTOCOMPLETE_MS = 120;
+const MIN_CARACTERES_AUTOCOMPLETE = 2;
+const MAX_RESULTADOS_VISIVEIS = 5;
+const RECENT_SEARCHES_KEY = 'unbook_recent_searches_v1';
 
-export type SearchTab = 'disciplinas' | 'docentes' | 'artigos' | 'ia';
+interface RecentSearchItem {
+  label: string;
+  query: string;
+  tab: SearchTab;
+}
+
+const DEFAULT_RECENT_SEARCHES: RecentSearchItem[] = [
+  { label: 'Cálculo I', query: 'Cálculo 1', tab: 'disciplinas' },
+  { label: 'Prof. Silva', query: 'Silva', tab: 'docentes' },
+  { label: 'APC', query: 'APC', tab: 'disciplinas' },
+  { label: 'Física 1', query: 'Física 1', tab: 'disciplinas' },
+  { label: 'Estruturas', query: 'Estruturas de Dados', tab: 'disciplinas' },
+];
+
+function normalizarPrefixo(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+function lerHistoricoRecente(): RecentSearchItem[] {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') {
+    return DEFAULT_RECENT_SEARCHES;
+  }
+  try {
+    const raw = window.localStorage.getItem(RECENT_SEARCHES_KEY);
+    if (!raw) return DEFAULT_RECENT_SEARCHES;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.slice(0, 5);
+    }
+  } catch {
+    // Ignora erro de acesso ao localStorage
+  }
+  return DEFAULT_RECENT_SEARCHES;
+}
+
+export type SearchTab = 'todos' | 'disciplinas' | 'docentes' | 'ia';
 
 export function getCategoryColors(tab: SearchTab) {
   switch (tab) {
+    case 'todos':
     case 'disciplinas':
       return {
         main: '#009A5E',
@@ -49,13 +90,6 @@ export function getCategoryColors(tab: SearchTab) {
         main: '#1349EB',
         bg: '#EEF4FF',
         badgeBg: '#1349EB',
-        badgeText: '#FFFFFF',
-      };
-    case 'artigos':
-      return {
-        main: '#8B5CF6',
-        bg: '#F5EEFF',
-        badgeBg: '#8B5CF6',
         badgeText: '#FFFFFF',
       };
     case 'ia':
@@ -236,29 +270,55 @@ function TipBulbIcon({ size = 15, color = '#1F1F1F' }: { size?: number; color?: 
 // FUNDO PAPEL QUADRICULADO (CADERNO MILLIMÉTRICO / GRAPH PAPER)
 // =========================================================================
 
+const GRID_TILE_SIZE = 36;
+
 function GraphPaperBackground() {
+  const [driftX] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(driftX, {
+        toValue: -GRID_TILE_SIZE,
+        duration: 1200,
+        easing: Easing.linear,
+        useNativeDriver: Platform.OS !== 'web',
+      })
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [driftX]);
+
   return (
-    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
-      <Defs>
-        <Pattern
-          id="search-graph-grid"
-          width="36"
-          height="36"
-          patternUnits="userSpaceOnUse"
-        >
-          <Path
-            d="M 36 0 L 0 0 0 36"
-            fill="none"
-            stroke="rgba(0, 0, 0, 0.05)"
-            strokeWidth="1"
-          />
-        </Pattern>
-      </Defs>
-      {/* Papel base branco suave */}
-      <Rect width="100%" height="100%" fill="#FAF9F5" />
-      {/* Grade milimétrica */}
-      <Rect width="100%" height="100%" fill="url(#search-graph-grid)" />
-    </Svg>
+    <View style={styles.graphPaperClip} pointerEvents="none">
+      <Animated.View
+        style={[
+          styles.graphPaperTrack,
+          { transform: [{ translateX: driftX }] },
+        ]}
+      >
+        <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
+          <Defs>
+            <Pattern
+              id="search-graph-grid"
+              width={GRID_TILE_SIZE}
+              height={GRID_TILE_SIZE}
+              patternUnits="userSpaceOnUse"
+            >
+              <Path
+                d={`M ${GRID_TILE_SIZE} 0 L 0 0 0 ${GRID_TILE_SIZE}`}
+                fill="none"
+                stroke="rgba(0, 0, 0, 0.065)"
+                strokeWidth="1"
+              />
+            </Pattern>
+          </Defs>
+          {/* Papel base branco suave */}
+          <Rect width="100%" height="100%" fill="#FAF9F5" />
+          {/* Grade milimétrica em movimento contínuo */}
+          <Rect width="100%" height="100%" fill="url(#search-graph-grid)" />
+        </Svg>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -267,36 +327,73 @@ function GraphPaperBackground() {
 // =========================================================================
 
 export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSectionProps) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const isMobile = width < 640;
+  const sectionMinHeight = isMobile
+    ? Math.max(Math.round(height * 0.72), 540)
+    : Math.max(Math.round(height * 0.84), 680);
 
   const inputRef = useRef<TextInput>(null);
 
   const [termo, setTermo] = useState('');
   const [departamentoId, setDepartamentoId] = useState<string | null>(null);
-  const [pagina, setPagina] = useState(1);
-  const [activeTab, setActiveTab] = useState<SearchTab>('disciplinas');
+  const [activeTab, setActiveTab] = useState<SearchTab>('todos');
   const [showDeptSelector, setShowDeptSelector] = useState(false);
   const [showFilterTray, setShowFilterTray] = useState(false);
-  const [exibirDicas, setExibirDicas] = useState(true);
+  const [exibirDicas, setExibirDicas] = useState(false);
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [recentSearches, setRecentSearches] = useState<RecentSearchItem[]>(lerHistoricoRecente);
 
   const [pesquisarHovered, setPesquisarHovered] = useState(false);
 
   const termoLimpo = termo.trim();
-  const termoCurto = termoLimpo.length > 0 && termoLimpo.length < TAMANHO_MINIMO_BUSCA;
+  const termoCurto = termoLimpo.length > 0 && termoLimpo.length < MIN_CARACTERES_AUTOCOMPLETE;
   const emBusca = termoLimpo.length > 0 || departamentoId !== null;
+  const buscaTodosAtiva =
+    activeTab === 'todos' && !termoCurto && (termoLimpo.length > 0 || departamentoId !== null);
   const buscaAtiva =
-    activeTab === 'disciplinas' && (!termoCurto && (termoLimpo.length > 0 || departamentoId !== null));
+    activeTab === 'disciplinas' && !termoCurto && (termoLimpo.length > 0 || departamentoId !== null);
   const buscaDocentesAtiva =
-    activeTab === 'docentes' && (!termoCurto && (termoLimpo.length > 0 || departamentoId !== null));
+    activeTab === 'docentes' && !termoCurto && (termoLimpo.length > 0 || departamentoId !== null);
 
   const departamentos = useConsulta((sinal) => listarDepartamentos(sinal), []);
+  const {
+    dados: dadosTodos,
+    carregando: carregandoTodos,
+    erro: erroTodos,
+  } = useConsulta(
+    buscaTodosAtiva
+      ? (sinal) =>
+          buscarAutocomplete(
+            {
+              termo: termoLimpo,
+              tipo: 'todos',
+              departamentoId,
+              limit: MAX_RESULTADOS_VISIVEIS,
+            },
+            sinal,
+          )
+      : null,
+    [buscaTodosAtiva, termoLimpo, departamentoId],
+    ATRASO_AUTOCOMPLETE_MS,
+    true,
+  );
   const { dados, carregando, erro } = useConsulta(
     buscaAtiva
-      ? (sinal) => buscarMaterias({ termo: termoLimpo, departamentoId, pagina }, sinal)
+      ? (sinal) =>
+          buscarAutocomplete<AutocompleteMateriaItem>(
+            {
+              termo: termoLimpo,
+              tipo: 'disciplinas',
+              departamentoId,
+              limit: MAX_RESULTADOS_VISIVEIS,
+            },
+            sinal,
+          )
       : null,
-    [buscaAtiva, termoLimpo, departamentoId, pagina],
-    ATRASO_BUSCA_MS,
+    [buscaAtiva, termoLimpo, departamentoId],
+    ATRASO_AUTOCOMPLETE_MS,
+    true,
   );
   const {
     dados: dadosDocentes,
@@ -305,43 +402,197 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
   } = useConsulta(
     buscaDocentesAtiva
       ? (sinal) =>
-          listarProfessores(
+          buscarAutocomplete<AutocompleteProfessorItem>(
             {
-              busca: termoLimpo || undefined,
-              departamento: departamentoId ?? undefined,
-              pagina,
-              limite: 10,
+              termo: termoLimpo,
+              tipo: 'docentes',
+              departamentoId,
+              limit: MAX_RESULTADOS_VISIVEIS,
             },
             sinal,
           )
       : null,
-    [buscaDocentesAtiva, termoLimpo, departamentoId, pagina],
-    ATRASO_BUSCA_MS,
+    [buscaDocentesAtiva, termoLimpo, departamentoId],
+    ATRASO_AUTOCOMPLETE_MS,
+    true,
   );
 
   const categoryColors = getCategoryColors(activeTab);
   const deptoSelecionado = departamentos.dados?.find((d) => d.id === departamentoId);
 
+  const todosDisciplinas = dadosTodos?.disciplinas?.slice(0, 3) ?? [];
+  const todosDocentes = dadosTodos?.docentes?.slice(0, 2) ?? [];
+  const itensVisiveisDisciplinas = dados ? dados.items.slice(0, MAX_RESULTADOS_VISIVEIS) : [];
+  const itensVisiveisDocentes = dadosDocentes
+    ? dadosDocentes.items.slice(0, MAX_RESULTADOS_VISIVEIS)
+    : [];
+
+  type ItemNavegavel =
+    | { kind: 'materia'; item: AutocompleteMateriaItem }
+    | { kind: 'professor'; item: AutocompleteProfessorItem };
+
+  const itensNavegaveis: ItemNavegavel[] =
+    activeTab === 'todos'
+      ? [
+          ...todosDisciplinas.map((item) => ({ kind: 'materia' as const, item })),
+          ...todosDocentes.map((item) => ({ kind: 'professor' as const, item })),
+        ]
+      : activeTab === 'disciplinas'
+      ? itensVisiveisDisciplinas.map((item) => ({ kind: 'materia' as const, item }))
+      : activeTab === 'docentes'
+      ? itensVisiveisDocentes.map((item) => ({ kind: 'professor' as const, item }))
+      : [];
+
+  const itensAtivosCount = itensNavegaveis.length;
+  const indiceSeguro = itensAtivosCount > 0 ? Math.min(selectedIndex, itensAtivosCount - 1) : 0;
+
+  // Calcula o texto alvo para autocompletar com Tab a partir do item selecionado na lista
+  const textoAlvoTab: string | null = (() => {
+    if (!termoLimpo || itensAtivosCount === 0) return null;
+    const selecionado = itensNavegaveis[indiceSeguro];
+    if (!selecionado) return null;
+    if (selecionado.kind === 'materia') {
+      const mat = selecionado.item;
+      if (normalizarPrefixo(mat.codigo_materia).startsWith(normalizarPrefixo(termoLimpo))) {
+        return mat.codigo_materia;
+      }
+      return formatarNomeProfessor(mat.nome);
+    }
+    return formatarNomeProfessor(selecionado.item.nome_completo);
+  })();
+
+  const ghostSuffix: string | null = (() => {
+    if (!textoAlvoTab || !termo) return null;
+    const alvoNorm = normalizarPrefixo(textoAlvoTab);
+    const termoNorm = normalizarPrefixo(termo);
+    if (alvoNorm === termoNorm) return null;
+    if (alvoNorm.startsWith(termoNorm)) {
+      return textoAlvoTab.slice(termo.length);
+    }
+    return `  —  ${textoAlvoTab}`;
+  })();
+
+  const salvarBuscaRecente = (label: string, query: string, tab: SearchTab) => {
+    const limpo = query.trim();
+    if (!limpo) return;
+    setRecentSearches((prev) => {
+      const filtrados = prev.filter((item) => item.query.toLowerCase() !== limpo.toLowerCase());
+      const proximo = [{ label: label.slice(0, 26), query: limpo, tab }, ...filtrados].slice(0, 5);
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(proximo));
+        } catch {
+          // Ignora falha de quota/privacidade
+        }
+      }
+      return proximo;
+    });
+  };
+
+  // Atalho global '/' na Web para focar rapidamente no input de busca
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+      if (e.key === '/' && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, []);
+
   const alterarTermo = (novoTermo: string) => {
     setTermo(novoTermo);
-    setPagina(1);
+    setSelectedIndex(0);
   };
 
   const alterarDepartamento = (novoDepartamentoId: string | null) => {
     setDepartamentoId(novoDepartamentoId);
-    setPagina(1);
+    setSelectedIndex(0);
   };
 
   const handleRecentSearch = (termoPesquisa: string, tab: SearchTab = 'disciplinas') => {
     setActiveTab(tab);
     setTermo(termoPesquisa);
-    setPagina(1);
+    setSelectedIndex(0);
+    inputRef.current?.focus();
   };
 
   const trocarAba = (tab: SearchTab) => {
     setActiveTab(tab);
-    setPagina(1);
+    setSelectedIndex(0);
   };
+
+  const aceitarSugestaoTab = () => {
+    if (!textoAlvoTab) return;
+    setTermo(textoAlvoTab);
+    setSelectedIndex(0);
+    inputRef.current?.focus();
+  };
+
+  const abrirItemSelecionado = (idx: number) => {
+    const selecionado = itensNavegaveis[idx];
+    if (!selecionado) return;
+    if (selecionado.kind === 'materia') {
+      const mat = selecionado.item;
+      salvarBuscaRecente(mat.codigo_materia, termoLimpo || mat.nome, 'todos');
+      onSelectMateria(mat.codigo_materia, nivelDaApi(mat.nivel_de_ensino) ?? undefined);
+    } else {
+      const prof = selecionado.item;
+      salvarBuscaRecente(formatarNomeProfessor(prof.nome_completo), termoLimpo || prof.nome_completo, 'todos');
+      onSelectProfessor?.(prof.slug || prof.id, 'pesquisa');
+    }
+  };
+
+  // Ref sempre atualizada com o handler de teclado para listener nativo no <input> na Web
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    keyHandlerRef.current = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' && textoAlvoTab) {
+        e.preventDefault();
+        aceitarSugestaoTab();
+        return;
+      }
+      if (e.key === 'ArrowDown' && itensAtivosCount > 0) {
+        e.preventDefault();
+        setSelectedIndex((prev) => (prev + 1) % itensAtivosCount);
+        return;
+      }
+      if (e.key === 'ArrowUp' && itensAtivosCount > 0) {
+        e.preventDefault();
+        setSelectedIndex((prev) => (prev - 1 + itensAtivosCount) % itensAtivosCount);
+        return;
+      }
+      if (e.key === 'Enter' && itensAtivosCount > 0) {
+        e.preventDefault();
+        abrirItemSelecionado(indiceSeguro);
+        return;
+      }
+      if (e.key === 'Escape' && emBusca) {
+        e.preventDefault();
+        setTermo('');
+        setDepartamentoId(null);
+        setSelectedIndex(0);
+      }
+    };
+  });
+
+  // Listener nativo de keydown no DOM do TextInput na Web (RN Web não repassa onKeyDown confiavelmente)
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = inputRef.current as unknown as HTMLElement | null;
+    if (!node || typeof node.addEventListener !== 'function') return;
+    const listener = (e: KeyboardEvent) => keyHandlerRef.current(e);
+    node.addEventListener('keydown', listener);
+    return () => node.removeEventListener('keydown', listener);
+  }, []);
 
   const handleOpenCaptureDocs = () => {
     const url = 'https://github.com/unbook-org/unbook-2/blob/main/docs/catalogo.md';
@@ -354,12 +605,12 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
 
   const getPlaceholderText = () => {
     switch (activeTab) {
+      case 'todos':
+        return 'Busque disciplinas, códigos ou professores (ex.: Física 1, C1, MAT0025)...';
       case 'disciplinas':
         return 'Ex.: FÍSICA 1, Cálculo, CIC0004, Estruturas...';
       case 'docentes':
         return 'Ex.: Prof. Alberto, Carla, Departamento...';
-      case 'artigos':
-        return 'Ex.: TCC, Inteligência Artificial, Engenharia...';
       case 'ia':
         return 'Ex.: Quais matérias puxar no 3º semestre de CC?';
       default:
@@ -367,20 +618,18 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
     }
   };
 
-  const RECENT_SEARCHES = [
-    { label: 'Cálculo I', query: 'Cálculo 1', tab: 'disciplinas' as SearchTab },
-    { label: 'Prof. Silva', query: 'Silva', tab: 'docentes' as SearchTab },
-    { label: 'TCC', query: 'Trabalho de Conclusão', tab: 'disciplinas' as SearchTab },
-    { label: 'Laboratório', query: 'Laboratório', tab: 'disciplinas' as SearchTab },
-    { label: 'Grade 2025', query: '2025', tab: 'disciplinas' as SearchTab },
-  ];
+  const RECENT_SEARCHES = recentSearches;
 
   return (
     <View
       nativeID="search-section"
       // @ts-ignore - ID para ancoragem suave na web
       id="search-section"
-      style={styles.sectionWrapper}
+      style={[
+        styles.sectionWrapper,
+        isMobile && styles.sectionWrapperMobile,
+        { minHeight: sectionMinHeight },
+      ]}
     >
       {/* Fundo quadriculado milimétrico (estilo caderno de exatas) */}
       <GraphPaperBackground />
@@ -417,18 +666,39 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
               <SearchIcon size={20} color="#1F1F1F" />
             </View>
 
-            <TextInput
-              ref={inputRef}
-              value={termo}
-              onChangeText={alterarTermo}
-              placeholder={getPlaceholderText()}
-              placeholderTextColor="#9CA3AF"
-              style={styles.textInput}
-              autoCorrect={false}
-              autoCapitalize="none"
-              returnKeyType="search"
-              accessibilityLabel="Campo de pesquisa"
-            />
+            <View style={styles.inputFieldWrapper}>
+              {/* Texto fantasma inline do item selecionado (pressione Tab para completar) */}
+              {Platform.OS === 'web' && ghostSuffix && termo.length > 0 && (
+                <Text style={styles.ghostTextOverlay} numberOfLines={1} pointerEvents="none">
+                  <Text style={styles.ghostTextHiddenPrefix}>{termo}</Text>
+                  {ghostSuffix}
+                </Text>
+              )}
+
+              <TextInput
+                ref={inputRef}
+                value={termo}
+                onChangeText={alterarTermo}
+                onSubmitEditing={() => {
+                  if (itensAtivosCount > 0) {
+                    abrirItemSelecionado(indiceSeguro);
+                  }
+                }}
+                placeholder={getPlaceholderText()}
+                placeholderTextColor="#9CA3AF"
+                style={styles.textInput}
+                autoCorrect={false}
+                autoCapitalize="none"
+                returnKeyType="search"
+                accessibilityLabel="Campo de pesquisa"
+              />
+            </View>
+
+            {!emBusca && Platform.OS === 'web' && !isMobile && (
+              <View style={styles.slashHintPill} pointerEvents="none">
+                <Text style={styles.slashHintText}>/</Text>
+              </View>
+            )}
 
             {termo.length > 0 && (
               <Pressable
@@ -452,6 +722,33 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
           >
             {/* Abas de Categorias */}
             <View style={[styles.filterTabsRow, isMobile && styles.filterTabsRowMobile]}>
+              <Pressable
+                accessibilityRole="tab"
+                onPress={() => trocarAba('todos')}
+                style={({ pressed }) => [
+                  styles.filterTab,
+                  activeTab === 'todos'
+                    ? styles.filterTabDisciplinasActive
+                    : styles.filterTabInactive,
+                  pressed && styles.filterTabPressed,
+                ]}
+              >
+                <SearchIcon
+                  size={13}
+                  color={activeTab === 'todos' ? '#FFFFFF' : '#1F1F1F'}
+                />
+                <Text
+                  style={[
+                    styles.filterTabText,
+                    activeTab === 'todos'
+                      ? styles.filterTabTextActive
+                      : styles.filterTabTextInactive,
+                  ]}
+                >
+                  TODOS
+                </Text>
+              </Pressable>
+
               <Pressable
                 accessibilityRole="tab"
                 onPress={() => trocarAba('disciplinas')}
@@ -503,33 +800,6 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
                   ]}
                 >
                   DOCENTES
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="tab"
-                onPress={() => trocarAba('artigos')}
-                style={({ pressed }) => [
-                  styles.filterTab,
-                  activeTab === 'artigos'
-                    ? styles.filterTabArtigosActive
-                    : styles.filterTabInactive,
-                  pressed && styles.filterTabPressed,
-                ]}
-              >
-                <SparklesIcon
-                  size={14}
-                  color={activeTab === 'artigos' ? '#FFFFFF' : '#1F1F1F'}
-                />
-                <Text
-                  style={[
-                    styles.filterTabText,
-                    activeTab === 'artigos'
-                      ? styles.filterTabTextActive
-                      : styles.filterTabTextInactive,
-                  ]}
-                >
-                  ARTIGOS
                 </Text>
               </Pressable>
 
@@ -599,8 +869,10 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
-                  if (activeTab === 'disciplinas' && termoLimpo.length < TAMANHO_MINIMO_BUSCA) {
-                    if (inputRef.current) inputRef.current.focus();
+                  if (itensAtivosCount > 0) {
+                    abrirItemSelecionado(Math.min(selectedIndex, itensAtivosCount - 1));
+                  } else if (inputRef.current) {
+                    inputRef.current.focus();
                   }
                 }}
                 onHoverIn={() => setPesquisarHovered(true)}
@@ -626,8 +898,8 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
                 { backgroundColor: categoryColors.bg },
               ]}
             >
-              {/* FERRAMENTA 1: DISCIPLINAS -> FILTRO POR DEPARTAMENTO */}
-              {activeTab === 'disciplinas' && (
+              {/* FERRAMENTA 1: TODOS / DISCIPLINAS -> FILTRO POR DEPARTAMENTO */}
+              {(activeTab === 'todos' || activeTab === 'disciplinas') && (
                 <View style={styles.toolTrayContent}>
                   <View style={styles.toolTrayHeader}>
                     <View style={[styles.toolTagBadge, { backgroundColor: '#009A5E' }]}>
@@ -794,54 +1066,6 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
               </View>
             )}
 
-            {/* FERRAMENTA 3: ARTIGOS -> FILTRO DE PUBLICAÇÕES */}
-            {activeTab === 'artigos' && (
-              <View style={styles.toolTrayContent}>
-                <View style={styles.toolTrayHeader}>
-                  <View style={[styles.toolTagBadge, { backgroundColor: '#8B5CF6' }]}>
-                    <Text style={styles.toolTagBadgeText}>ACERVO & PUBLICAÇÕES</Text>
-                  </View>
-                  <Text style={styles.toolTraySubtitle}>
-                    Filtre pelo tipo de produção acadêmica e científica:
-                  </Text>
-                </View>
-
-                <View style={styles.quickDeptsGroup}>
-                  {[
-                    { label: 'Todos', query: '' },
-                    { label: 'TCC & Monografias', query: 'TCC' },
-                    { label: 'Artigos Científicos', query: 'Artigo' },
-                    { label: 'Workshops & Eventos', query: 'Workshop' },
-                    { label: 'Dissertações Mestrado', query: 'Mestrado' },
-                    { label: 'Linhas de Pesquisa', query: 'Pesquisa' },
-                  ].map((item, idx) => {
-                    const isAtivo =
-                      item.query === '' ? termo === '' : termo === item.query;
-                    return (
-                      <Pressable
-                        key={idx}
-                        onPress={() => alterarTermo(item.query)}
-                        style={({ pressed }) => [
-                          styles.quickDeptChip,
-                          isAtivo && styles.quickDeptChipPurpleActive,
-                          pressed && styles.quickDeptChipPressed,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.quickDeptChipText,
-                            isAtivo && styles.quickDeptChipTextActive,
-                          ]}
-                        >
-                          {item.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-            )}
-
             {/* FERRAMENTA 4: PESQUISA INTELIGENTE -> MODELO IA */}
             {activeTab === 'ia' && (
               <View style={styles.toolTrayContent}>
@@ -904,194 +1128,235 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
             )}
           </View>
         )}
-      </View>
-
         {/* ========================================================================= */}
-        {/* PESQUISAS RECENTES & CONTROLE DE DICAS */}
+        {/* RESULTADOS COLADOS DINAMICAMENTE DENTRO DO CARD DE BUSCA (ATÉ 5 ITENS) */}
         {/* ========================================================================= */}
-        <View style={[styles.recentSearchesRow, isMobile && styles.recentSearchesRowMobile]}>
-          <View style={styles.recentSearchesLeft}>
-            <Text style={styles.recentSearchesLabel}>PESQUISAS RECENTES:</Text>
-            <View style={styles.recentPillsWrapper}>
-              {RECENT_SEARCHES.map((item, idx) => (
-                <Pressable
-                  key={idx}
-                  accessibilityRole="button"
-                  onPress={() => handleRecentSearch(item.query, item.tab)}
-                  style={({ pressed }) => [
-                    styles.recentPill,
-                    pressed && styles.recentPillPressed,
-                  ]}
-                >
-                  <Text style={styles.recentPillText}>{item.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-
-          {/* Botão para habilitar ou desabilitar as dicas */}
-          <Pressable
-            accessibilityRole="switch"
-            accessibilityState={{ checked: exibirDicas }}
-            accessibilityLabel={exibirDicas ? "Ocultar dicas de pesquisa" : "Exibir dicas de pesquisa"}
-            onPress={() => setExibirDicas((prev) => !prev)}
-            style={({ pressed }) => [
-              styles.toggleDicasBtn,
-              exibirDicas ? styles.toggleDicasBtnAtivo : styles.toggleDicasBtnInativo,
-              pressed && styles.toggleDicasBtnPressed,
+        {emBusca && (
+          <View
+            style={[
+              styles.resultsArea,
+              { backgroundColor: categoryColors.bg },
             ]}
           >
-            <TipBulbIcon size={12} color={exibirDicas ? "#009A5E" : "#6B7280"} />
-            <Text
-              style={[
-                styles.toggleDicasTexto,
-                exibirDicas ? styles.toggleDicasTextoAtivo : styles.toggleDicasTextoInativo,
-              ]}
-            >
-              {exibirDicas ? "DICAS: ATIVAS" : "DICAS: OCULTAS"}
-            </Text>
-            <View
-              style={[
-                styles.toggleDicasSwitch,
-                exibirDicas && styles.toggleDicasSwitchAtivo,
-              ]}
-            >
-              <View
-                style={[
-                  styles.toggleDicasThumb,
-                  exibirDicas && styles.toggleDicasThumbAtivo,
-                ]}
-              />
-            </View>
-          </Pressable>
-        </View>
-
-        {/* ========================================================================= */}
-        {/* CONTEÚDO CONDICIONAL: CARDS OU RESULTADOS DA PESQUISA */}
-        {/* ========================================================================= */}
-        {!emBusca ? (
-          exibirDicas ? (
-            /* FORMATO DE DICAS (TIPS) DE PESQUISA (SEM EMOJIS) */
-            <SearchTipsBox
-              activeTab={activeTab}
-              isMobile={isMobile}
-              onOpenFilters={() => setShowFilterTray(true)}
-              onSelectQuery={(q, tab) => {
-                if (tab) setActiveTab(tab);
-                alterarTermo(q);
-                if (inputRef.current) inputRef.current.focus();
-              }}
-            />
-          ) : null
-        ) : (
-          /* ÁREA DE RESULTADOS DA PESQUISA (SUBSTITUI OS CARDS) */
-          <View style={styles.resultsArea}>
+            <View style={styles.resultsInnerBox}>
             {termoCurto && departamentoId === null && (
               <View style={styles.noticeBox}>
                 <Text style={styles.noticeText}>
-                  Digite pelo menos {TAMANHO_MINIMO_BUSCA} caracteres para ver os resultados.
+                  Digite pelo menos {MIN_CARACTERES_AUTOCOMPLETE} caracteres para ver os resultados.
                 </Text>
               </View>
             )}
 
-            {buscaAtiva && carregando && (
+            {/* RESULTADOS DA ABA TODOS (UNIFICADA: DISCIPLINAS + DOCENTES RELACIONADOS) */}
+            {buscaTodosAtiva && carregandoTodos && !dadosTodos && (
               <View style={styles.loadingBox}>
-                <ActivityIndicator color="#009A5E" size="large" />
+                <ActivityIndicator color="#009A5E" size="small" />
+                <Text style={styles.loadingText}>Buscando disciplinas e docentes da UnB...</Text>
+              </View>
+            )}
+
+            {buscaTodosAtiva && !carregandoTodos && erroTodos && !dadosTodos && (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>{erroTodos}</Text>
+              </View>
+            )}
+
+            {buscaTodosAtiva && dadosTodos && (
+              <View style={styles.resultsContainer}>
+                <View style={styles.resultsHeaderRow}>
+                  <View style={styles.resultsCountRow}>
+                    <Text style={styles.resultsTotalCount}>
+                      {todosDisciplinas.length === 0 && todosDocentes.length === 0
+                        ? 'Nenhum resultado encontrado.'
+                        : `${todosDisciplinas.length} ${
+                            todosDisciplinas.length === 1 ? 'disciplina' : 'disciplinas'
+                          } • ${todosDocentes.length} ${
+                            todosDocentes.length === 1 ? 'docente' : 'docentes'
+                          }`}
+                    </Text>
+                    {carregandoTodos && <ActivityIndicator color="#009A5E" size="small" />}
+                  </View>
+                  <View style={styles.resultsMetaRight}>
+                    {Platform.OS === 'web' && !isMobile && itensAtivosCount > 0 && (
+                      <Text style={styles.kbdNavHint}>↑↓ navegar • Tab completar • ↵ abrir</Text>
+                    )}
+                  </View>
+                </View>
+
+                {todosDisciplinas.length === 0 && todosDocentes.length === 0 ? (
+                  <View style={styles.emptyStateBox}>
+                    <Text style={styles.emptyStateTitle}>Nenhum resultado encontrado</Text>
+                    <Text style={styles.emptyStateDesc}>
+                      {`Não encontramos disciplinas nem docentes para "${termoLimpo}". Tente buscar por código (ex: MAT0025), sigla (ex: C1, APC) ou nome.`}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.itemsList}>
+                    {todosDisciplinas.length > 0 && (
+                      <View style={styles.groupSubheader}>
+                        <Text style={styles.groupSubheaderText}>DISCIPLINAS</Text>
+                      </View>
+                    )}
+                    {todosDisciplinas.map((materia, idx) => (
+                      <ItemMateriaCard
+                        key={`todos-mat-${materia.codigo_materia}-${materia.nivel_de_ensino ?? idx}`}
+                        materia={materia}
+                        isLast={idx === todosDisciplinas.length - 1 && todosDocentes.length === 0}
+                        isSelected={idx === indiceSeguro}
+                        onPress={() => {
+                          salvarBuscaRecente(
+                            materia.codigo_materia,
+                            termoLimpo || materia.nome,
+                            'todos',
+                          );
+                          onSelectMateria(
+                            materia.codigo_materia,
+                            nivelDaApi(materia.nivel_de_ensino) ?? undefined,
+                          );
+                        }}
+                      />
+                    ))}
+
+                    {todosDocentes.length > 0 && (
+                      <View style={[styles.groupSubheader, styles.groupSubheaderBlue]}>
+                        <Text style={[styles.groupSubheaderText, { color: '#1349EB' }]}>
+                          DOCENTES
+                        </Text>
+                      </View>
+                    )}
+                    {todosDocentes.map((professor, idx) => {
+                      const globalIdx = todosDisciplinas.length + idx;
+                      return (
+                        <ItemProfessorCard
+                          key={`todos-prof-${professor.id}`}
+                          professor={professor}
+                          isLast={idx === todosDocentes.length - 1}
+                          isSelected={globalIdx === indiceSeguro}
+                          onPress={() => {
+                            salvarBuscaRecente(
+                              formatarNomeProfessor(professor.nome_completo),
+                              termoLimpo || professor.nome_completo,
+                              'todos',
+                            );
+                            onSelectProfessor?.(professor.slug || professor.id, 'pesquisa');
+                          }}
+                        />
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+            )}
+
+            {buscaAtiva && carregando && !dados && (
+              <View style={styles.loadingBox}>
+                <ActivityIndicator color="#009A5E" size="small" />
                 <Text style={styles.loadingText}>Buscando no catálogo oficial da UnB...</Text>
               </View>
             )}
 
-            {buscaAtiva && !carregando && erro && (
+            {buscaAtiva && !carregando && erro && !dados && (
               <View style={styles.errorBox}>
                 <Text style={styles.errorText}>{erro}</Text>
               </View>
             )}
 
-            {buscaAtiva && !carregando && dados && (
+            {buscaAtiva && dados && (
               <View style={styles.resultsContainer}>
                 <View style={styles.resultsHeaderRow}>
-                  <Text style={styles.resultsTotalCount}>
-                    {dados.meta.total_items === 0
-                      ? 'Nenhuma matéria encontrada.'
-                      : `${dados.meta.total_items} ${
-                          dados.meta.total_items === 1
-                            ? 'disciplina encontrada'
-                            : 'disciplinas encontradas'
-                        }`}
-                  </Text>
-                  {termoLimpo.length > 0 && (
-                    <Text style={styles.resultsQueryBadge}>{`"${termoLimpo}"`}</Text>
-                  )}
+                  <View style={styles.resultsCountRow}>
+                    <Text style={styles.resultsTotalCount}>
+                      {dados.items.length === 0
+                        ? 'Nenhuma matéria encontrada.'
+                        : dados.total_estimado > dados.items.length
+                        ? `Mostrando ${dados.items.length} de ~${dados.total_estimado} disciplinas`
+                        : `${dados.items.length} ${
+                            dados.items.length === 1
+                              ? 'disciplina encontrada'
+                              : 'disciplinas encontradas'
+                          }`}
+                    </Text>
+                    {carregando && <ActivityIndicator color="#009A5E" size="small" />}
+                  </View>
+                  <View style={styles.resultsMetaRight}>
+                    {Platform.OS === 'web' && !isMobile && dados.items.length > 0 && (
+                      <Text style={styles.kbdNavHint}>↑↓ navegar • Tab completar • ↵ abrir</Text>
+                    )}
+                  </View>
                 </View>
 
-                {dados.meta.total_items === 0 ? (
+                {dados.items.length === 0 ? (
                   <View style={styles.emptyStateBox}>
                     <Text style={styles.emptyStateTitle}>Nenhuma matéria encontrada</Text>
                     <Text style={styles.emptyStateDesc}>
-                      {`Não encontramos resultados para "${termoLimpo}". Tente buscar por parte do nome, código ou sem abreviações.`}
+                      {`Não encontramos resultados para "${termoLimpo}". Tente buscar por código (ex: MAT0025), sigla (ex: C1, APC) ou parte do nome.`}
                     </Text>
                   </View>
                 ) : (
                   <View style={styles.itemsList}>
-                    {dados.items.map((materia, idx) => (
+                    {itensVisiveisDisciplinas.map((materia, idx, arr) => (
                       <ItemMateriaCard
                         key={`${materia.codigo_materia}-${materia.nivel_de_ensino ?? idx}`}
                         materia={materia}
-                        onPress={() =>
+                        isLast={idx === arr.length - 1}
+                        isSelected={idx === indiceSeguro}
+                        onPress={() => {
+                          salvarBuscaRecente(
+                            materia.codigo_materia,
+                            termoLimpo || materia.nome,
+                            'disciplinas',
+                          );
                           onSelectMateria(
                             materia.codigo_materia,
                             nivelDaApi(materia.nivel_de_ensino) ?? undefined,
-                          )
-                        }
+                          );
+                        }}
                       />
                     ))}
                   </View>
-                )}
-
-                {dados.meta.total_pages > 1 && (
-                  <Paginacao
-                    pagina={dados.meta.page}
-                    totalPaginas={dados.meta.total_pages}
-                    onMudar={setPagina}
-                  />
                 )}
               </View>
             )}
 
             {/* RESULTADOS DA ABA DOCENTES */}
-            {buscaDocentesAtiva && carregandoDocentes && (
+            {buscaDocentesAtiva && carregandoDocentes && !dadosDocentes && (
               <View style={styles.loadingBox}>
-                <ActivityIndicator color="#1349EB" size="large" />
+                <ActivityIndicator color="#1349EB" size="small" />
                 <Text style={styles.loadingText}>Buscando no corpo docente da UnB...</Text>
               </View>
             )}
 
-            {buscaDocentesAtiva && !carregandoDocentes && erroDocentes && (
+            {buscaDocentesAtiva && !carregandoDocentes && erroDocentes && !dadosDocentes && (
               <View style={styles.errorBox}>
                 <Text style={styles.errorText}>{erroDocentes}</Text>
               </View>
             )}
 
-            {buscaDocentesAtiva && !carregandoDocentes && dadosDocentes && (
+            {buscaDocentesAtiva && dadosDocentes && (
               <View style={styles.resultsContainer}>
                 <View style={styles.resultsHeaderRow}>
-                  <Text style={styles.resultsTotalCount}>
-                    {dadosDocentes.meta.total_items === 0
-                      ? 'Nenhum docente encontrado.'
-                      : `${dadosDocentes.meta.total_items} ${
-                          dadosDocentes.meta.total_items === 1
-                            ? 'docente encontrado'
-                            : 'docentes encontrados'
-                        }`}
-                  </Text>
-                  {termoLimpo.length > 0 && (
-                    <Text style={[styles.resultsQueryBadge, { backgroundColor: '#EEF4FF', color: '#1349EB' }]}>
-                      {`"${termoLimpo}"`}
+                  <View style={styles.resultsCountRow}>
+                    <Text style={styles.resultsTotalCount}>
+                      {dadosDocentes.items.length === 0
+                        ? 'Nenhum docente encontrado.'
+                        : dadosDocentes.total_estimado > dadosDocentes.items.length
+                        ? `Mostrando ${dadosDocentes.items.length} de ~${dadosDocentes.total_estimado} docentes`
+                        : `${dadosDocentes.items.length} ${
+                            dadosDocentes.items.length === 1
+                              ? 'docente encontrado'
+                              : 'docentes encontrados'
+                          }`}
                     </Text>
-                  )}
+                    {carregandoDocentes && <ActivityIndicator color="#1349EB" size="small" />}
+                  </View>
+                  <View style={styles.resultsMetaRight}>
+                    {Platform.OS === 'web' && !isMobile && dadosDocentes.items.length > 0 && (
+                      <Text style={styles.kbdNavHint}>↑↓ navegar • Tab completar • ↵ abrir</Text>
+                    )}
+                  </View>
                 </View>
 
-                {dadosDocentes.meta.total_items === 0 ? (
+                {dadosDocentes.items.length === 0 ? (
                   <View style={styles.emptyStateBox}>
                     <Text style={styles.emptyStateTitle}>Nenhum docente encontrado</Text>
                     <Text style={styles.emptyStateDesc}>
@@ -1100,38 +1365,24 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
                   </View>
                 ) : (
                   <View style={styles.itemsList}>
-                    {dadosDocentes.items.map((professor) => (
+                    {itensVisiveisDocentes.map((professor, idx, arr) => (
                       <ItemProfessorCard
                         key={professor.id}
                         professor={professor}
-                        onPress={() => onSelectProfessor?.(professor.slug || professor.id, 'pesquisa')}
+                        isLast={idx === arr.length - 1}
+                        isSelected={idx === indiceSeguro}
+                        onPress={() => {
+                          salvarBuscaRecente(
+                            formatarNomeProfessor(professor.nome_completo),
+                            termoLimpo || professor.nome_completo,
+                            'docentes',
+                          );
+                          onSelectProfessor?.(professor.slug || professor.id, 'pesquisa');
+                        }}
                       />
                     ))}
                   </View>
                 )}
-
-                {dadosDocentes.meta.total_pages > 1 && (
-                  <Paginacao
-                    pagina={dadosDocentes.meta.page}
-                    totalPaginas={dadosDocentes.meta.total_pages}
-                    onMudar={setPagina}
-                  />
-                )}
-              </View>
-            )}
-
-            {activeTab === 'artigos' && termoLimpo.length > 0 && (
-              <View style={styles.categoryInfoBox}>
-                <View style={[styles.categoryInfoIconCircle, { backgroundColor: '#8B5CF6' }]}>
-                  <SparklesIcon size={20} color="#FFFFFF" />
-                </View>
-                <View style={styles.categoryInfoTexts}>
-                  <Text style={styles.categoryInfoTitle}>Artigos & Publicações Acadêmicas</Text>
-                  <Text style={styles.categoryInfoDesc}>
-                    Repositório institucional da UnB: workshops, apresentações de TCC e linhas de
-                    pesquisa indexadas por departamento.
-                  </Text>
-                </View>
               </View>
             )}
 
@@ -1148,7 +1399,87 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
                 </View>
               </View>
             )}
+            </View>
           </View>
+        )}
+      </View>
+
+        {/* ========================================================================= */}
+        {/* PESQUISAS RECENTES & CONTROLE DE DICAS (OCULTOS DURANTE A PESQUISA) */}
+        {/* ========================================================================= */}
+        {!emBusca && (
+          <View style={[styles.recentSearchesRow, isMobile && styles.recentSearchesRowMobile]}>
+            <View style={styles.recentSearchesLeft}>
+              <Text style={styles.recentSearchesLabel}>PESQUISAS RECENTES:</Text>
+              <View style={styles.recentPillsWrapper}>
+                {RECENT_SEARCHES.map((item, idx) => (
+                  <Pressable
+                    key={idx}
+                    accessibilityRole="button"
+                    onPress={() => handleRecentSearch(item.query, item.tab)}
+                    style={({ pressed }) => [
+                      styles.recentPill,
+                      pressed && styles.recentPillPressed,
+                    ]}
+                  >
+                    <Text style={styles.recentPillText}>{item.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
+            {/* Botão para habilitar ou desabilitar as dicas */}
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityState={{ checked: exibirDicas }}
+              accessibilityLabel={exibirDicas ? "Ocultar dicas de pesquisa" : "Exibir dicas de pesquisa"}
+              onPress={() => setExibirDicas((prev) => !prev)}
+              style={({ pressed }) => [
+                styles.toggleDicasBtn,
+                exibirDicas ? styles.toggleDicasBtnAtivo : styles.toggleDicasBtnInativo,
+                pressed && styles.toggleDicasBtnPressed,
+              ]}
+            >
+              <TipBulbIcon size={12} color={exibirDicas ? "#009A5E" : "#6B7280"} />
+              <Text
+                style={[
+                  styles.toggleDicasTexto,
+                  exibirDicas ? styles.toggleDicasTextoAtivo : styles.toggleDicasTextoInativo,
+                ]}
+              >
+                {exibirDicas ? "DICAS: ATIVAS" : "DICAS: OCULTAS"}
+              </Text>
+              <View
+                style={[
+                  styles.toggleDicasSwitch,
+                  exibirDicas && styles.toggleDicasSwitchAtivo,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.toggleDicasThumb,
+                    exibirDicas && styles.toggleDicasThumbAtivo,
+                  ]}
+                />
+              </View>
+            </Pressable>
+          </View>
+        )}
+
+        {/* ========================================================================= */}
+        {/* DICAS DE PESQUISA (QUANDO NÃO ESTÁ EM BUSCA) */}
+        {/* ========================================================================= */}
+        {!emBusca && exibirDicas && (
+          <SearchTipsBox
+            activeTab={activeTab}
+            isMobile={isMobile}
+            onOpenFilters={() => setShowFilterTray(true)}
+            onSelectQuery={(q, tab) => {
+              if (tab) setActiveTab(tab);
+              alterarTermo(q);
+              if (inputRef.current) inputRef.current.focus();
+            }}
+          />
         )}
 
         {/* ========================================================================= */}
@@ -1439,9 +1770,13 @@ function SearchTipsBox({
 
 function ItemMateriaCard({
   materia,
+  isLast = false,
+  isSelected = false,
   onPress,
 }: {
-  materia: MateriaResumo;
+  materia: AutocompleteMateriaItem;
+  isLast?: boolean;
+  isSelected?: boolean;
   onPress: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
@@ -1457,6 +1792,8 @@ function ItemMateriaCard({
       onHoverOut={() => setHovered(false)}
       style={({ pressed }) => [
         styles.materiaCard,
+        !isLast && styles.materiaCardDivider,
+        isSelected && styles.materiaCardSelected,
         hovered && styles.materiaCardHovered,
         pressed && styles.materiaCardPressed,
       ]}
@@ -1468,16 +1805,32 @@ function ItemMateriaCard({
       </View>
 
       <View style={styles.materiaDetailsCol}>
-        <Text style={styles.materiaNomeText}>{nomeFormatado}</Text>
-        {deptoFormatado && (
-          <Text style={styles.materiaDeptText}>
-            {deptoFormatado} ({materia.departamento!.codigo})
-          </Text>
-        )}
+        <Text style={styles.materiaNomeText} numberOfLines={1}>
+          {nomeFormatado}
+        </Text>
+        <View style={styles.materiaMetaRow}>
+          {deptoFormatado && (
+            <Text style={styles.materiaDeptText} numberOfLines={1}>
+              {deptoFormatado} ({materia.departamento!.codigo})
+            </Text>
+          )}
+          {typeof materia.creditos === 'number' && materia.creditos > 0 && (
+            <View style={styles.miniMetaPill}>
+              <Text style={styles.miniMetaPillText}>{`${materia.creditos}cr`}</Text>
+            </View>
+          )}
+          {typeof materia.total_turmas === 'number' && materia.total_turmas > 0 && (
+            <View style={[styles.miniMetaPill, styles.miniMetaPillTurmas]}>
+              <Text style={styles.miniMetaPillTurmasText}>
+                {`${materia.total_turmas} ${materia.total_turmas === 1 ? 'turma' : 'turmas'}`}
+              </Text>
+            </View>
+          )}
+        </View>
       </View>
 
       <View style={styles.materiaActionCol}>
-        <Text style={styles.materiaVerText}>VER EMENTA →</Text>
+        <Text style={styles.materiaVerText}>{isSelected ? 'ABRIR ↵' : 'VER EMENTA →'}</Text>
       </View>
     </Pressable>
   );
@@ -1485,9 +1838,13 @@ function ItemMateriaCard({
 
 function ItemProfessorCard({
   professor,
+  isLast = false,
+  isSelected = false,
   onPress,
 }: {
-  professor: ProfessorListItem;
+  professor: AutocompleteProfessorItem;
+  isLast?: boolean;
+  isSelected?: boolean;
   onPress: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
@@ -1505,6 +1862,8 @@ function ItemProfessorCard({
       onHoverOut={() => setHovered(false)}
       style={({ pressed }) => [
         styles.materiaCard,
+        !isLast && styles.materiaCardDivider,
+        isSelected && styles.materiaCardSelectedBlue,
         hovered && styles.materiaCardHovered,
         pressed && styles.materiaCardPressed,
       ]}
@@ -1607,14 +1966,37 @@ const styles = StyleSheet.create({
   sectionWrapper: {
     width: '100%',
     position: 'relative',
-    paddingVertical: 72,
+    overflow: 'hidden',
+    paddingVertical: 88,
     paddingHorizontal: 24,
     alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FAF9F5',
     ...(Platform.OS === 'web'
       ? ({
           scrollMarginTop: '30px',
         } as any)
       : {}),
+  },
+  sectionWrapperMobile: {
+    paddingVertical: 56,
+    paddingHorizontal: 16,
+  },
+  graphPaperClip: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    overflow: 'hidden',
+  },
+  graphPaperTrack: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: -GRID_TILE_SIZE,
+    ...(Platform.OS === 'web' ? ({ willChange: 'transform' } as object) : {}),
   },
   centerContainer: {
     width: '100%',
@@ -1728,6 +2110,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  inputFieldWrapper: {
+    flex: 1,
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  ghostTextOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#B5B8BF',
+  },
+  ghostTextHiddenPrefix: {
+    color: 'transparent',
+  },
   textInput: {
     flex: 1,
     fontSize: 16,
@@ -1735,7 +2133,51 @@ const styles = StyleSheet.create({
     color: '#1F1F1F',
     padding: 0,
     margin: 0,
+    backgroundColor: 'transparent',
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}),
+  },
+  tabHintPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FCFAEC',
+    borderWidth: 1.5,
+    borderColor: '#1F1F1F',
+    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    maxWidth: 230,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  tabHintPillPressed: {
+    backgroundColor: '#F1C321',
+  },
+  tabHintKey: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#1F1F1F',
+    letterSpacing: 0.4,
+  },
+  tabHintValue: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#009A5E',
+    flexShrink: 1,
+  },
+  slashHintPill: {
+    width: 24,
+    height: 24,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: '#D1D5DB',
+    backgroundColor: '#F9FAFB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  slashHintText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#9CA3AF',
   },
   clearInputBtn: {
     padding: 4,
@@ -2488,20 +2930,36 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
 
-  // Área de Resultados
+  // Área de Resultados como bandeja colorida (extensão do SearchBoxCard, igual aos Filtros)
   resultsArea: {
     width: '100%',
-    maxWidth: 820,
-    marginTop: 4,
-    marginBottom: 24,
+    borderTopWidth: 1.5,
+    borderTopColor: '#1F1F1F',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
-  noticeBox: {
-    padding: 12,
+  resultsInnerBox: {
+    width: '100%',
     backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
-    borderRadius: 3,
-    marginBottom: 12,
+    borderColor: '#1F1F1F',
+    borderRadius: 4,
+    overflow: 'hidden',
+    shadowColor: '#1F1F1F',
+    shadowOffset: { width: 2, height: 2 },
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    elevation: 2,
+    ...(Platform.OS === 'web'
+      ? ({
+          boxShadow: '2px 2px 0px #1F1F1F',
+        } as any)
+      : {}),
+  },
+  noticeBox: {
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    backgroundColor: '#FAF9F5',
   },
   noticeText: {
     fontSize: 12.5,
@@ -2510,9 +2968,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   loadingBox: {
-    paddingVertical: 32,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    paddingVertical: 20,
+    paddingHorizontal: 16,
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
+    backgroundColor: '#FAF9F5',
   },
   loadingText: {
     fontSize: 13,
@@ -2521,31 +2983,114 @@ const styles = StyleSheet.create({
   },
   errorBox: {
     backgroundColor: '#FEE2E2',
-    borderWidth: 2,
-    borderColor: '#DC2626',
-    borderRadius: 3,
-    padding: 16,
+    padding: 14,
   },
   errorText: {
     color: '#DC2626',
     fontWeight: '800',
-    fontSize: 13.5,
+    fontSize: 13,
     textAlign: 'center',
   },
   resultsContainer: {
-    gap: 12,
+    width: '100%',
   },
   resultsHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 4,
-    marginBottom: 4,
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+    backgroundColor: '#FAF9F5',
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#E5E3D8',
   },
   resultsTotalCount: {
-    fontSize: 13,
+    fontSize: 11.5,
     fontWeight: '800',
-    color: '#1F1F1F',
+    color: '#52524E',
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+  },
+  resultsCountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  groupSubheader: {
+    paddingHorizontal: 18,
+    paddingVertical: 5,
+    backgroundColor: '#F3FAF6',
+    borderBottomWidth: 1,
+    borderBottomColor: '#DCEEE4',
+  },
+  groupSubheaderBlue: {
+    backgroundColor: '#F1F5FF',
+    borderTopWidth: 1,
+    borderTopColor: '#DCE4F8',
+    borderBottomColor: '#DCE4F8',
+  },
+  groupSubheaderText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#007A4B',
+    letterSpacing: 1,
+  },
+  resultsMetaRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  kbdNavHint: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#9CA3AF',
+  },
+  meiliSpeedBadge: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#009A5E',
+    letterSpacing: 0.3,
+  },
+  materiaCardSelected: {
+    backgroundColor: '#FCFAEC',
+    borderLeftWidth: 4,
+    borderLeftColor: '#009A5E',
+    paddingLeft: 14,
+  },
+  materiaCardSelectedBlue: {
+    backgroundColor: '#EEF4FF',
+    borderLeftWidth: 4,
+    borderLeftColor: '#1349EB',
+    paddingLeft: 14,
+  },
+  materiaMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 2,
+  },
+  miniMetaPill: {
+    backgroundColor: '#EFEDE1',
+    borderRadius: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderWidth: 1,
+    borderColor: '#D9D9D9',
+  },
+  miniMetaPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#4B5563',
+  },
+  miniMetaPillTurmas: {
+    backgroundColor: '#EAF7F0',
+    borderColor: '#A7DFC5',
+  },
+  miniMetaPillTurmasText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#007A4B',
   },
   resultsQueryBadge: {
     fontSize: 12,
@@ -2553,29 +3098,24 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   itemsList: {
-    gap: 10,
+    width: '100%',
+  },
+  resultsFooterPagination: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: '#FAF9F5',
+    borderTopWidth: 1.5,
+    borderTopColor: '#E5E3D8',
   },
   emptyStateBox: {
     backgroundColor: '#FFFFFF',
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 3,
-    padding: 24,
+    paddingVertical: 24,
+    paddingHorizontal: 20,
     alignItems: 'center',
     gap: 6,
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 3,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '3px 3px 0px #1F1F1F',
-        } as any)
-      : {}),
   },
   emptyStateTitle: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '800',
     color: '#1F1F1F',
   },
@@ -2586,47 +3126,30 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
-  // Card de Resultado de Matéria
+  // Linha de Resultado colada e unificada (estilo UnBook)
   materiaCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 3,
-    padding: 14,
+    paddingVertical: 13,
+    paddingHorizontal: 18,
     gap: 14,
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 3,
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '3px 3px 0px #1F1F1F',
           cursor: 'pointer',
-          transition: 'all 0.15s ease-in-out',
+          transition: 'background-color 0.14s ease',
         } as any)
       : {}),
+  },
+  materiaCardDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E3D8',
   },
   materiaCardHovered: {
-    backgroundColor: '#FAF9F5',
-    ...(Platform.OS === 'web'
-      ? ({
-          transform: 'translateY(-2px)',
-          boxShadow: '4.5px 4.5px 0px #1F1F1F',
-        } as any)
-      : {}),
+    backgroundColor: '#FCFAEC',
   },
   materiaCardPressed: {
-    shadowOffset: { width: 1, height: 1 },
-    elevation: 1,
-    ...(Platform.OS === 'web'
-      ? ({
-          transform: 'translate(2px, 2px)',
-          boxShadow: '1px 1px 0px #1F1F1F',
-        } as any)
-      : {}),
+    backgroundColor: '#F3EBE4',
   },
   materiaCodeBadge: {
     backgroundColor: '#009A5E',
