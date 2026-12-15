@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import { theme } from '../../constants/theme';
 
-export const LARGURA_MAXIMA = 1240;
+export const LARGURA_MAXIMA = 1500;
 
 // Tons do design da página de matéria.
 export const coresMateria = {

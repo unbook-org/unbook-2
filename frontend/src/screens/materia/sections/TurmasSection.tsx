@@ -12,38 +12,42 @@ import {
 import { CartoonButton } from '../../../components/CartoonButton';
 import { theme } from '../../../constants/theme';
 import type { Turma } from '../../../types/materia';
-import {
-  formatarNomeProfessor,
-  obterIniciaisDocente,
-} from '../../../utils/formatadorTexto';
-import { formatarHorario, semestreAtual } from '../../../utils/horario';
-import { coresMateria, LARGURA_MAXIMA, sombra } from '../estilos';
-import { IconeBusca, IconeLocal, IconeMais, IconeRelogio } from '../icones';
+import { formatarNomeProfessor } from '../../../utils/formatadorTexto';
+import { estruturarHorario, semestreAtual } from '../../../utils/horario';
+import { IconeBusca, IconeLocal } from '../icones';
+import { detectarTurno, ESTILOS_TURNO } from '../turnos';
+import { AvatarDocente } from './AvatarDocente';
+import { TituloSecao } from './TituloSecao';
 
 const URL_TURMAS_SIGAA = 'https://sigaa.unb.br/sigaa/public/turmas/listar.jsf';
-const ESPACO_GRADE = 24;
-const MARGEM_LATERAL = 16;
+const DIAS_SEMANA = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
+const ORDEM_TURNO = { M: 0, T: 1, N: 2, OUTRO: 3 } as const;
 
-interface TurmasSectionProps {
-  turmas: Turma[];
-  onAcessarTurma?: (turma: Turma) => void;
-  onAcessarProfessor?: (slugProfessor: string) => void;
-}
+export type TurnoFiltro = 'todos' | 'M' | 'T' | 'N';
 
 function normalizar(texto: string) {
   return texto
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 }
 
-export function TurmasSection({ turmas, onAcessarTurma, onAcessarProfessor }: TurmasSectionProps) {
+interface TurmasSectionProps {
+  turmas: Turma[];
+  filtroProfessor?: { nome: string; chave: number } | null;
+  onAcessarTurma?: (turma: Turma) => void;
+  onAcessarProfessor?: (slugProfessor: string) => void;
+}
+
+export function TurmasSection({
+  turmas,
+  filtroProfessor = null,
+  onAcessarTurma,
+  onAcessarProfessor,
+}: TurmasSectionProps) {
   const { width } = useWindowDimensions();
-  const larguraDisponivel = Math.min(width, LARGURA_MAXIMA);
-  const colunas = larguraDisponivel >= 980 ? 3 : larguraDisponivel >= 640 ? 2 : 1;
-  const paddingLateral = MARGEM_LATERAL * 2;
-  const larguraGrade = larguraDisponivel - paddingLateral;
-  const larguraCartao = (larguraGrade - ESPACO_GRADE * (colunas - 1)) / colunas;
+  const isMobile = width < 768;
+  const colunas = width >= 1060 ? 4 : width >= 800 ? 3 : width >= 540 ? 2 : 1;
 
   const semestres = useMemo(() => {
     const unicos = [...new Set(turmas.map((turma) => turma.semestre))];
@@ -52,120 +56,221 @@ export function TurmasSection({ turmas, onAcessarTurma, onAcessarProfessor }: Tu
 
   const [termo, setTermo] = useState('');
   const [semestre, setSemestre] = useState(semestres[0]);
+  const [turnoFiltro, setTurnoFiltro] = useState<TurnoFiltro>('todos');
+  const [apenasComVagas, setApenasComVagas] = useState(false);
+  const [ultimoFiltroChave, setUltimoFiltroChave] = useState<number | null>(null);
+
+  if (filtroProfessor && filtroProfessor.chave !== ultimoFiltroChave) {
+    setUltimoFiltroChave(filtroProfessor.chave);
+    setTermo(filtroProfessor.nome);
+    setTurnoFiltro('todos');
+    setApenasComVagas(false);
+  }
+
   const semestreSelecionado = semestres.includes(semestre) ? semestre : semestres[0];
+
+  const turmasDoSemestre = useMemo(
+    () =>
+      turmas
+        .filter((t) => t.semestre === semestreSelecionado)
+        .sort(
+          (a, b) =>
+            ORDEM_TURNO[detectarTurno(a.horario_bruto)] - ORDEM_TURNO[detectarTurno(b.horario_bruto)] ||
+            a.codigo_turma.localeCompare(b.codigo_turma),
+        ),
+    [turmas, semestreSelecionado],
+  );
+
+  const contagens = useMemo(() => {
+    const c = { todos: turmasDoSemestre.length, M: 0, T: 0, N: 0 };
+    for (const t of turmasDoSemestre) {
+      const turno = detectarTurno(t.horario_bruto);
+      if (turno !== 'OUTRO') c[turno] += 1;
+    }
+    return c;
+  }, [turmasDoSemestre]);
 
   const turmasFiltradas = useMemo(() => {
     const busca = normalizar(termo.trim());
-    return turmas.filter((turma) => {
-      if (turma.semestre !== semestreSelecionado) {
+    return turmasDoSemestre.filter((turma) => {
+      if (turnoFiltro !== 'todos' && detectarTurno(turma.horario_bruto) !== turnoFiltro) return false;
+      if (apenasComVagas && turma.vagas_ofertadas > 0 && turma.vagas_ofertadas - turma.vagas_ocupadas <= 0) {
         return false;
       }
-      if (!busca) {
-        return true;
-      }
-      const alvo = normalizar(`${turma.professor?.nome_completo ?? ''} turma ${turma.codigo_turma}`);
+      if (!busca) return true;
+      const alvo = normalizar(
+        `${turma.professor?.nome_completo ?? ''} turma ${turma.codigo_turma} ${turma.local_sala ?? ''} ${turma.horario_bruto}`,
+      );
       return alvo.includes(busca);
     });
-  }, [turmas, termo, semestreSelecionado]);
+  }, [turmasDoSemestre, termo, turnoFiltro, apenasComVagas]);
+
+  const temFiltroAtivo = termo.trim().length > 0 || turnoFiltro !== 'todos' || apenasComVagas;
+
+  const limparFiltros = () => {
+    setTermo('');
+    setTurnoFiltro('todos');
+    setApenasComVagas(false);
+  };
+
+  const filtros: { id: TurnoFiltro; label: string; count: number; cor: string }[] = [
+    { id: 'todos', label: 'Todos', count: contagens.todos, cor: theme.colors.dark },
+    { id: 'M', label: 'Manhã', count: contagens.M, cor: ESTILOS_TURNO.M.forte },
+    { id: 'T', label: 'Tarde', count: contagens.T, cor: ESTILOS_TURNO.T.forte },
+    { id: 'N', label: 'Noite', count: contagens.N, cor: ESTILOS_TURNO.N.forte },
+  ];
 
   return (
-    <View style={styles.secao}>
-      <View style={styles.barraFiltro}>
-        <View style={[styles.barraFiltroConteudo, colunas === 1 && styles.barraFiltroCompacta]}>
-          <View style={styles.campoBusca}>
-            <IconeBusca />
-            <TextInput
-              value={termo}
-              onChangeText={setTermo}
-              placeholder="Digite aqui o nome do professor ou da turma..."
-              placeholderTextColor={theme.colors.gray}
-              style={styles.inputBusca}
-              returnKeyType="search"
-              accessibilityLabel="Buscar turma por professor ou código"
-            />
-            {termo.length > 0 && (
+    <View style={styles.faixaExterna}>
+      <View style={[styles.secao, isMobile && styles.secaoMobile]}>
+        {/* Cabeçalho sobre o verde com título branco */}
+        <View style={styles.cabecalhoBloco}>
+          <TituloSecao
+            tag="TURMAS"
+            corTag={theme.colors.white}
+            titulo="Escolha sua turma"
+            subtitulo={`${turmasDoSemestre.length} ${turmasDoSemestre.length === 1 ? 'turma ofertada' : 'turmas ofertadas'} em ${semestreSelecionado}. Compare docente, horário e vagas.`}
+            corTitulo={theme.colors.white}
+            corSubtitulo="rgba(255, 255, 255, 0.9)"
+            acessorio={
+              <SeletorSemestre opcoes={semestres} valor={semestreSelecionado} onChange={setSemestre} />
+            }
+          />
+
+          <View style={styles.divisorCabecalho} />
+
+          <View style={[styles.barraFiltros, isMobile && styles.barraFiltrosMobile]}>
+            <View style={styles.campoBusca}>
+              <IconeBusca />
+              <TextInput
+                value={termo}
+                onChangeText={setTermo}
+                placeholder="Buscar por professor, turma (ex: 01) ou sala..."
+                placeholderTextColor={theme.colors.gray}
+                style={styles.inputBusca}
+                returnKeyType="search"
+                accessibilityLabel="Buscar turma por professor, código ou sala"
+              />
+              {termo.length > 0 && (
+                <Pressable
+                  onPress={() => setTermo('')}
+                  style={styles.botaoLimparInput}
+                  accessibilityRole="button"
+                  accessibilityLabel="Limpar busca"
+                >
+                  <Text style={styles.limpar}>✕</Text>
+                </Pressable>
+              )}
+            </View>
+
+            <View style={styles.chips}>
+              {filtros.map((f) => {
+                const ativo = turnoFiltro === f.id;
+                return (
+                  <Pressable
+                    key={f.id}
+                    onPress={() => setTurnoFiltro(f.id)}
+                    style={[styles.chip, ativo && styles.chipAtivo]}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: ativo }}
+                  >
+                    {f.id !== 'todos' && <View style={[styles.ponto, { backgroundColor: f.cor }]} />}
+                    <Text style={[styles.textoChip, ativo && styles.textoChipAtivo]}>{f.label}</Text>
+                    <View style={[styles.badgeChipCount, ativo && styles.badgeChipCountAtivo]}>
+                      <Text style={[styles.textoChipCount, ativo && styles.textoChipCountAtivo]}>
+                        {f.count}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+
               <Pressable
-                onPress={() => setTermo('')}
-                style={styles.limparBuscaBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Limpar busca de turmas"
+                onPress={() => setApenasComVagas((v) => !v)}
+                style={[styles.chip, apenasComVagas && styles.chipVagasAtivo]}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: apenasComVagas }}
               >
-                <Text style={styles.limparBuscaTexto}>✕</Text>
+                <Text style={[styles.textoChip, apenasComVagas && styles.textoChipVagasAtivo]}>
+                  {apenasComVagas ? '✓ ' : ''}Com vagas
+                </Text>
               </Pressable>
-            )}
+            </View>
           </View>
-          <View style={styles.acoesFiltro}>
-            <SeletorSemestre
-              opcoes={semestres}
-              valor={semestreSelecionado}
-              onChange={setSemestre}
-            />
-            <Pressable
-              onPress={() => {}}
-              style={styles.botaoFiltrar}
-              accessibilityRole="button"
-            >
-              <Text style={styles.textoBotaoFiltrar}>FILTRAR</Text>
-            </Pressable>
-          </View>
-        </View>
-      </View>
 
-      <View style={styles.cabecalhoTurmas}>
-        <View style={styles.badgeTotalTurmas}>
-          <Text style={styles.textoBadgeTotalTurmas}>
-            {turmasFiltradas.length}{' '}
-            {turmasFiltradas.length === 1 ? 'TURMA ENCONTRADA' : 'TURMAS ENCONTRADAS'} ({semestreSelecionado})
-          </Text>
+          {temFiltroAtivo && (
+            <View style={styles.rodapeFiltros}>
+              <Text style={styles.textoResultadoFiltro}>
+                Mostrando <Text style={styles.destaqueResultado}>{turmasFiltradas.length}</Text> de{' '}
+                {turmasDoSemestre.length} {turmasDoSemestre.length === 1 ? 'turma' : 'turmas'}
+              </Text>
+              <Pressable onPress={limparFiltros} style={styles.botaoResetarFiltros}>
+                <Text style={styles.textoResetarFiltros}>Limpar filtros ✕</Text>
+              </Pressable>
+            </View>
+          )}
         </View>
-      </View>
 
-      <View style={styles.grade}>
-        {turmas.length === 0 && (
+        {/* Grade de Turmas */}
+        {turmas.length === 0 ? (
+          <AvisoTurmas texto="Ainda não há turmas cadastradas para esta matéria." />
+        ) : turmasFiltradas.length === 0 ? (
           <AvisoTurmas
-            largura={larguraGrade}
-            texto="Ainda não há turmas cadastradas para esta matéria."
+            texto="Nenhuma turma encontrada para os filtros selecionados."
+            onLimpar={temFiltroAtivo ? limparFiltros : undefined}
           />
+        ) : (
+          <View
+            style={[
+              styles.grade,
+              Platform.OS === 'web'
+                ? ({
+                    display: 'grid',
+                    gridTemplateColumns: `repeat(${colunas}, minmax(0, 1fr))`,
+                    gap: '16px',
+                  } as object)
+                : null,
+            ]}
+          >
+            {turmasFiltradas.map((turma, idx) => (
+              <CartaoTurma
+                key={turma.id}
+                turma={turma}
+                indice={idx}
+                onAcessarTurma={onAcessarTurma}
+                onAcessarProfessor={onAcessarProfessor}
+              />
+            ))}
+          </View>
         )}
-        {turmas.length > 0 && turmasFiltradas.length === 0 && (
-          <AvisoTurmas largura={larguraGrade} texto="Nenhuma turma encontrada para esse filtro." />
-        )}
-        {turmasFiltradas.map((turma, indice) => (
-          <CartaoTurma
-            key={turma.id}
-            turma={turma}
-            largura={larguraCartao}
-            corAvatar={coresMateria.avatares[indice % coresMateria.avatares.length]}
-            onAcessarTurma={onAcessarTurma}
-            onAcessarProfessor={onAcessarProfessor}
-          />
-        ))}
-        <CartaoSigaa largura={larguraCartao} />
+
+        <CartaoSigaa isMobile={isMobile} />
       </View>
     </View>
   );
 }
 
-interface SeletorSemestreProps {
+function SeletorSemestre({
+  opcoes,
+  valor,
+  onChange,
+}: {
   opcoes: string[];
   valor: string;
   onChange: (semestre: string) => void;
-}
-
-function SeletorSemestre({ opcoes, valor, onChange }: SeletorSemestreProps) {
+}) {
   const [aberto, setAberto] = useState(false);
-
   return (
     <View style={styles.seletor}>
       <Pressable
-        onPress={() => setAberto((atual) => !atual)}
+        onPress={() => setAberto((a) => !a)}
         style={styles.seletorBotao}
         accessibilityRole="button"
         accessibilityLabel={`Semestre ${valor}`}
         accessibilityState={{ expanded: aberto }}
       >
-        <Text style={styles.seletorTexto}>{valor}</Text>
-        <Text style={styles.seletorSeta}>{aberto ? '▴' : '▾'}</Text>
+        <Text style={styles.seletorTexto}>SEMESTRE {valor}</Text>
+        <Text style={styles.seletorTexto}>{aberto ? '▴' : '▾'}</Text>
       </Pressable>
       {aberto && (
         <View style={styles.seletorLista}>
@@ -192,486 +297,763 @@ function SeletorSemestre({ opcoes, valor, onChange }: SeletorSemestreProps) {
 
 interface CartaoTurmaProps {
   turma: Turma;
-  largura: number;
-  corAvatar: string;
+  indice: number;
   onAcessarTurma?: (turma: Turma) => void;
   onAcessarProfessor?: (slugProfessor: string) => void;
 }
 
-function CartaoTurma({ turma, largura, corAvatar, onAcessarTurma, onAcessarProfessor }: CartaoTurmaProps) {
+function CartaoTurma({
+  turma,
+  indice,
+  onAcessarTurma,
+  onAcessarProfessor,
+}: CartaoTurmaProps) {
+  const [hover, setHover] = useState(false);
+  const turno = ESTILOS_TURNO[detectarTurno(turma.horario_bruto)];
   const { professor } = turma;
-  const inicial = obterIniciaisDocente(professor?.nome_completo);
-  const nomeFormatado = professor?.nome_completo
+  const nome = professor?.nome_completo
     ? formatarNomeProfessor(professor.nome_completo)
-    : 'A definir professor...';
-  const lotada = turma.vagas_ofertadas > 0 && turma.vagas_ocupadas >= turma.vagas_ofertadas;
-  const horarioFormatado = formatarHorario(turma.horario_bruto);
-  const vagasLivres = Math.max(0, turma.vagas_ofertadas - turma.vagas_ocupadas);
+    : 'Docente a definir';
+
+  const blocos = estruturarHorario(turma.horario_bruto);
+  const diasAtivos = new Set(blocos?.flatMap((b) => b.dias) ?? []);
+
+  const ofertadas = turma.vagas_ofertadas;
+  const livres = Math.max(0, ofertadas - turma.vagas_ocupadas);
+  const ocupacao = ofertadas > 0 ? Math.min(1, turma.vagas_ocupadas / ofertadas) : 0;
+  const percentualOcupacao = Math.round(ocupacao * 100);
+  const lotada = ofertadas > 0 && livres === 0;
+  const corVagas = lotada
+    ? theme.colors.danger
+    : ocupacao >= 0.8
+      ? '#EA580C'
+      : theme.colors.secondary;
 
   return (
-    <View style={[styles.cartao, { width: largura }]}>
-      <Pressable
-        disabled={!professor || !onAcessarProfessor}
-        onPress={
-          professor && onAcessarProfessor ? () => onAcessarProfessor(professor.slug) : undefined
-        }
-        style={[
-          styles.cartaoTopo,
-          Boolean(professor && onAcessarProfessor) &&
-            (Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
-        ]}
-        accessibilityRole={professor ? 'button' : 'none'}
-      >
-        <View style={[styles.avatar, { backgroundColor: corAvatar }]}>
-          <Text style={styles.textoAvatar}>{inicial}</Text>
+    <View
+      // @ts-expect-error - eventos de mouse existem apenas no react-native-web
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={[
+        styles.cartao,
+        Platform.OS !== 'web' && styles.cartaoNativo,
+        hover && styles.cartaoHover,
+        Platform.OS === 'web'
+          ? ({
+              animationName: 'cartoonFadeUp',
+              animationDuration: '0.4s',
+              animationTimingFunction: 'ease',
+              animationDelay: `${Math.min(indice, 8) * 0.05}s`,
+              animationFillMode: 'both',
+            } as object)
+          : null,
+      ]}
+    >
+      {/* Faixa superior do turno */}
+      <View style={[styles.faixa, { backgroundColor: turno.fundo }]}>
+        <View style={styles.faixaEsquerda}>
+          <View style={styles.badgeCodigoTurma}>
+            <Text style={styles.codigoTurma}>TURMA {turma.codigo_turma}</Text>
+          </View>
+          {turma.horario_bruto ? (
+            <Text style={styles.codigoSigaaHorario} numberOfLines={1}>
+              {turma.horario_bruto}
+            </Text>
+          ) : null}
         </View>
-        <View style={styles.cartaoTopoTexto}>
-          <Text
-            style={[styles.nomeProfessor, !professor && styles.professorIndefinido]}
-            numberOfLines={1}
-          >
-            {nomeFormatado}
-          </Text>
-          <Text style={styles.codigoTurma}>Turma {turma.codigo_turma}</Text>
-        </View>
-      </Pressable>
 
-      <View style={styles.cartaoCorpo}>
-        {/* Bloco de destaque para Horário das aulas */}
+        <View style={[styles.pilulaTurno, { backgroundColor: turno.forte }]}>
+          <Text style={[styles.textoPilulaTurno, { color: turno.textoForte }]}>{turno.label}</Text>
+        </View>
+      </View>
+
+      <View style={styles.corpo}>
+        {/* 1. Docente */}
+        <Pressable
+          disabled={!professor || !onAcessarProfessor}
+          onPress={() => professor && onAcessarProfessor?.(professor.slug)}
+          style={({ pressed }) => [
+            styles.docente,
+            professor && onAcessarProfessor && styles.docenteClicavel,
+            pressed && styles.docentePressionado,
+          ]}
+          accessibilityRole="link"
+          accessibilityLabel={`Ver perfil de ${nome}`}
+        >
+          <AvatarDocente
+            nome={nome}
+            urlFoto={professor?.url_foto}
+            tamanho={48}
+            indice={indice}
+            corBorda={turno.forte}
+            espessuraBorda={3}
+          />
+          <View style={styles.docenteTextos}>
+            <Text style={styles.rotuloMini}>DOCENTE</Text>
+            <Text style={styles.nomeDocente} numberOfLines={2}>
+              {nome}
+            </Text>
+            {professor && onAcessarProfessor ? (
+              <Text style={styles.linkPerfil}>Ver avaliações e perfil →</Text>
+            ) : null}
+          </View>
+        </Pressable>
+
+        {/* 2. Dias e Horários organizados em linhas claras */}
         <View style={styles.blocoHorario}>
-          <View style={styles.linhaRotuloHorario}>
-            <View style={styles.rotuloComIcone}>
-              <IconeRelogio tamanho={14} cor={theme.colors.secondary} />
-              <Text style={styles.rotuloSecao}>HORÁRIO DAS AULAS</Text>
-            </View>
-            {Boolean(turma.horario_bruto) && (
-              <View style={styles.badgeSigaa}>
-                <Text style={styles.textoBadgeSigaa}>{turma.horario_bruto}</Text>
-              </View>
+          <Text style={styles.rotulo}>DIAS E HORÁRIO</Text>
+
+          <View style={styles.semana}>
+            {DIAS_SEMANA.map((dia) => {
+              const ativo = diasAtivos.has(dia);
+              return (
+                <View
+                  key={dia}
+                  style={[
+                    styles.dia,
+                    ativo && { backgroundColor: turno.forte, borderColor: theme.colors.dark },
+                  ]}
+                >
+                  <Text style={[styles.textoDia, ativo && { color: turno.textoForte }]}>{dia}</Text>
+                </View>
+              );
+            })}
+          </View>
+
+          <View style={styles.listaHorarios}>
+            {blocos && blocos.length > 0 ? (
+              blocos.map((b, i) => (
+                <View key={i} style={styles.linhaHorarioItem}>
+                  <View style={[styles.tagDiasHorario, { backgroundColor: turno.fundo }]}>
+                    <Text style={styles.textoTagDiasHorario}>{b.dias.join(' · ')}</Text>
+                  </View>
+                  <Text style={styles.faixaHoraria}>
+                    {b.inicio} – {b.fim}
+                  </Text>
+                </View>
+              ))
+            ) : (
+              <Text style={styles.faixaHoraria}>{turma.horario_bruto || 'A definir'}</Text>
             )}
           </View>
-          <Text style={styles.valorHorario} numberOfLines={2}>
-            {horarioFormatado || 'Horário a definir'}
+        </View>
+
+        {/* 3. Local / Sala com espaço dedicado */}
+        <View style={styles.blocoLocal}>
+          <View style={styles.iconeLocalBox}>
+            <IconeLocal tamanho={15} cor={theme.colors.dark} />
+          </View>
+          <View style={styles.textosLocal}>
+            <Text style={styles.rotuloMini}>LOCAL / SALA</Text>
+            <Text style={styles.textoLocal} numberOfLines={2}>
+              {turma.local_sala || 'Local a definir'}
+            </Text>
+          </View>
+        </View>
+
+        {/* 4. Disponibilidade de Vagas */}
+        <View style={styles.blocoVagas}>
+          <View style={styles.linhaVagas}>
+            <Text style={[styles.vagasLivres, { color: corVagas }]}>
+              {lotada
+                ? 'Turma lotada'
+                : ofertadas === 0
+                  ? 'Vagas não informadas'
+                  : `${livres} ${livres === 1 ? 'vaga livre' : 'vagas livres'}`}
+            </Text>
+            <Text style={styles.ocupadas}>
+              {turma.vagas_ocupadas}/{ofertadas} ({percentualOcupacao}%)
+            </Text>
+          </View>
+
+          <View style={styles.barra}>
+            <View
+              style={[
+                styles.barraPreenchida,
+                { width: `${ocupacao * 100}%`, backgroundColor: corVagas },
+              ]}
+            />
+          </View>
+        </View>
+
+        {/* 5. Botão de ação em largura total no rodapé */}
+        {onAcessarTurma && (
+          <View style={styles.rodapeAcao}>
+            <CartoonButton
+              variant="primary"
+              size="sm"
+              style={styles.botaoDetalhesFull}
+              onPress={() => onAcessarTurma(turma)}
+              accessibilityLabel={`Ver detalhes da turma ${turma.codigo_turma}`}
+            >
+              VER DETALHES DA TURMA →
+            </CartoonButton>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function CartaoSigaa({ isMobile }: { isMobile: boolean }) {
+  return (
+    <View style={[styles.bannerSigaa, isMobile && styles.bannerSigaaMobile]}>
+      <View style={styles.bannerSigaaEsquerda}>
+        <View style={styles.tagOficialSigaa}>
+          <Text style={styles.textoTagOficialSigaa}>SIGAA UNB</Text>
+        </View>
+        <View style={styles.bannerSigaaTextos}>
+          <Text style={styles.tituloSigaa}>Consultar oferta oficial no portal acadêmico</Text>
+          <Text style={styles.descricaoSigaa}>
+            Veja reservas de vagas por curso, lista de espera e ementa oficial direto no SIGAA.
           </Text>
         </View>
-
-        {/* Métricas: Vagas e Sala/Local (substituindo Dificuldade) */}
-        <View style={styles.metricas}>
-          <View style={[styles.metrica, { backgroundColor: lotada ? '#FBD5D5' : '#E8F8EE' }]}>
-            <Text style={[styles.rotuloMetrica, lotada && { color: theme.colors.danger }]}>
-              {lotada ? 'LOTADA' : 'VAGAS'}
-            </Text>
-            <Text style={[styles.valorMetrica, lotada && { color: theme.colors.danger }]}>
-              {String(turma.vagas_ocupadas).padStart(2, '0')}/{turma.vagas_ofertadas}
-            </Text>
-            <Text style={[styles.subMetrica, lotada && { color: theme.colors.danger }]}>
-              {lotada ? 'Sem vagas' : `${vagasLivres} livres`}
-            </Text>
-          </View>
-
-          <View style={[styles.metrica, { backgroundColor: theme.colors.cream }]}>
-            <View style={styles.rotuloComIcone}>
-              <IconeLocal tamanho={13} cor={theme.colors.secondary} />
-              <Text style={styles.rotuloMetrica}>SALA / LOCAL</Text>
-            </View>
-            <Text style={styles.valorSala} numberOfLines={2}>
-              {turma.local_sala || 'A definir'}
-            </Text>
-            <Text style={styles.subMetrica}>Presencial</Text>
-          </View>
-        </View>
       </View>
-
-      <View style={styles.cartaoRodape}>
-        <CartoonButton
-          variant="secondary"
-          size="sm"
-          onPress={onAcessarTurma ? () => onAcessarTurma(turma) : undefined}
-          style={styles.botaoCartao}
-          textStyle={styles.textoBotaoCartao}
-        >
-          Acessar turma
-        </CartoonButton>
-        <CartoonButton
-          variant="white"
-          size="sm"
-          onPress={
-            professor && onAcessarProfessor ? () => onAcessarProfessor(professor.slug) : undefined
-          }
-          style={[
-            styles.botaoCartao,
-            styles.botaoSemSombra,
-            !professor && { opacity: 0.5 },
-          ]}
-          textStyle={styles.textoBotaoCartao}
-        >
-          {professor ? 'Acessar professor' : 'Sem docente'}
-        </CartoonButton>
-      </View>
+      <CartoonButton
+        variant="secondary"
+        size="md"
+        showSlideArrow
+        onPress={() => Linking.openURL(URL_TURMAS_SIGAA)}
+      >
+        ABRIR NO SIGAA
+      </CartoonButton>
     </View>
   );
 }
 
-function CartaoSigaa({ largura }: { largura: number }) {
+function AvisoTurmas({ texto, onLimpar }: { texto: string; onLimpar?: () => void }) {
   return (
-    <Pressable
-      onPress={() => Linking.openURL(URL_TURMAS_SIGAA).catch(() => {})}
-      style={[styles.cartaoSigaa, { width: largura }]}
-      accessibilityRole="link"
-      accessibilityLabel="Ver lista completa de turmas no SIGAA"
-    >
-      <IconeMais />
-      <Text style={styles.tituloSigaa}>Novas turmas?</Text>
-      <Text style={styles.textoSigaa}>Confira a lista completa no SIGAA.</Text>
-    </Pressable>
-  );
-}
-
-function AvisoTurmas({ largura, texto }: { largura: number; texto: string }) {
-  return (
-    <View style={[styles.aviso, { width: largura }]}>
+    <View style={styles.aviso}>
       <Text style={styles.textoAviso}>{texto}</Text>
+      {onLimpar && (
+        <Pressable onPress={onLimpar} style={styles.botaoAvisoLimpar}>
+          <Text style={styles.textoBotaoAvisoLimpar}>Limpar filtros</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
+
+const cursor = Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {};
 
 const styles = StyleSheet.create({
+  faixaExterna: {
+    width: '100%',
+    backgroundColor: theme.colors.secondary,
+  },
   secao: {
     width: '100%',
-    alignItems: 'center',
-    gap: 32,
+    maxWidth: 1400,
+    alignSelf: 'center',
+    gap: 24,
+    paddingTop: 44,
+    paddingBottom: 48,
+    paddingHorizontal: 32,
   },
-  barraFiltro: {
-    width: '100%',
-    backgroundColor: coresMateria.fundo,
-    borderTopWidth: 2,
-    borderBottomWidth: 2,
-    borderColor: theme.colors.dark,
-    paddingHorizontal: MARGEM_LATERAL,
+  secaoMobile: {
+    paddingTop: 28,
+    paddingBottom: 34,
+    paddingHorizontal: 16,
+  },
+  cabecalhoBloco: {
+    gap: 16,
     zIndex: 10,
   },
-  barraFiltroConteudo: {
-    width: '100%',
-    maxWidth: LARGURA_MAXIMA,
-    alignSelf: 'center',
+  divisorCabecalho: {
+    height: 1.5,
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
+  },
+  barraFiltros: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    paddingVertical: 12,
+    flexWrap: 'wrap',
+    gap: 12,
   },
-  barraFiltroCompacta: {
+  barraFiltrosMobile: {
     flexDirection: 'column',
     alignItems: 'stretch',
   },
   campoBusca: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 260,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
     backgroundColor: theme.colors.white,
     borderWidth: 2,
     borderColor: theme.colors.dark,
     paddingHorizontal: 12,
-    minHeight: 40,
+    paddingVertical: 9,
   },
   inputBusca: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 13.5,
+    fontWeight: '600',
     color: theme.colors.dark,
-    paddingVertical: 8,
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}),
   },
-  acoesFiltro: {
+  botaoLimparInput: {
+    paddingHorizontal: 4,
+    ...cursor,
+  },
+  limpar: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: theme.colors.dark,
+  },
+  chips: {
     flexDirection: 'row',
-    gap: 14,
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    backgroundColor: theme.colors.white,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    ...cursor,
+  },
+  chipAtivo: {
+    backgroundColor: theme.colors.dark,
+  },
+  chipVagasAtivo: {
+    backgroundColor: theme.colors.warning,
+  },
+  ponto: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+  },
+  textoChip: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
+  textoChipAtivo: {
+    color: theme.colors.white,
+  },
+  textoChipVagasAtivo: {
+    color: theme.colors.dark,
+  },
+  badgeChipCount: {
+    backgroundColor: theme.colors.background,
+    borderWidth: 1,
+    borderColor: theme.colors.lightGray,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 2,
+  },
+  badgeChipCountAtivo: {
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: 'transparent',
+  },
+  textoChipCount: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: theme.colors.text.secondary,
+  },
+  textoChipCountAtivo: {
+    color: theme.colors.white,
+  },
+  rodapeFiltros: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.28)',
+  },
+  textoResultadoFiltro: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: 'rgba(255, 255, 255, 0.9)',
+  },
+  destaqueResultado: {
+    fontWeight: '900',
+    color: theme.colors.white,
+  },
+  botaoResetarFiltros: {
+    backgroundColor: theme.colors.white,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    ...cursor,
+  },
+  textoResetarFiltros: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
   },
   seletor: {
     position: 'relative',
     zIndex: 20,
   },
   seletorBotao: {
-    minWidth: 120,
-    minHeight: 40,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
     backgroundColor: theme.colors.white,
     borderWidth: 2,
     borderColor: theme.colors.dark,
-    paddingHorizontal: 12,
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    ...cursor,
   },
   seletorTexto: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 12.5,
+    fontWeight: '900',
     color: theme.colors.dark,
-  },
-  seletorSeta: {
-    fontSize: 12,
-    color: theme.colors.dark,
+    letterSpacing: 0.4,
   },
   seletorLista: {
     position: 'absolute',
-    top: 42,
+    top: '100%',
     left: 0,
     right: 0,
+    marginTop: 4,
     backgroundColor: theme.colors.white,
     borderWidth: 2,
     borderColor: theme.colors.dark,
-    ...sombra(3),
   },
   seletorOpcao: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    ...cursor,
   },
   seletorOpcaoAtiva: {
     backgroundColor: theme.colors.beige,
   },
-  limparBuscaBtn: {
-    padding: 4,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
-  },
-  limparBuscaTexto: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: theme.colors.gray,
-  },
-  botaoFiltrar: {
-    minHeight: 40,
-    justifyContent: 'center',
-    backgroundColor: theme.colors.dark,
-    borderWidth: 2,
-    borderColor: theme.colors.dark,
-    paddingHorizontal: 18,
-    ...sombra(3),
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
-  },
-  textoBotaoFiltrar: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: theme.colors.white,
-  },
-  cabecalhoTurmas: {
-    width: '100%',
-    maxWidth: LARGURA_MAXIMA,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    paddingHorizontal: MARGEM_LATERAL,
-    marginBottom: -12,
-  },
-  badgeTotalTurmas: {
-    backgroundColor: theme.colors.secondary,
-    borderWidth: 2,
-    borderColor: theme.colors.dark,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    ...sombra(2.5),
-  },
-  textoBadgeTotalTurmas: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: theme.colors.white,
-    letterSpacing: 0.5,
-  },
   grade: {
     width: '100%',
-    maxWidth: LARGURA_MAXIMA,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: ESPACO_GRADE,
-    paddingHorizontal: MARGEM_LATERAL,
+    gap: 20,
   },
+
+  // Card de turma limpo (sem shadow)
   cartao: {
-    backgroundColor: theme.colors.cream,
-    borderWidth: 2,
-    borderColor: theme.colors.dark,
-    ...sombra(4),
-  },
-  cartaoTopo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    padding: 14,
-    borderBottomWidth: 2,
-    borderBottomColor: theme.colors.dark,
-  },
-  avatar: {
-    width: 38,
-    height: 38,
-    borderWidth: 2,
-    borderColor: theme.colors.dark,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  textoAvatar: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: theme.colors.dark,
-  },
-  cartaoTopoTexto: {
-    flex: 1,
-  },
-  nomeProfessor: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: theme.colors.dark,
-  },
-  professorIndefinido: {
-    fontStyle: 'italic',
-  },
-  codigoTurma: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: theme.colors.darkCharcoal,
-    marginTop: 2,
-  },
-  cartaoCorpo: {
     backgroundColor: theme.colors.white,
-    padding: 14,
-    gap: 12,
-    borderBottomWidth: 2,
-    borderBottomColor: theme.colors.dark,
-  },
-  blocoHorario: {
-    backgroundColor: theme.colors.cream,
     borderWidth: 2,
     borderColor: theme.colors.dark,
-    padding: 10,
-    gap: 4,
-    ...sombra(2),
+    overflow: 'hidden',
+    ...(Platform.OS === 'web'
+      ? ({ transition: 'transform 0.16s ease' } as object)
+      : {}),
   },
-  linhaRotuloHorario: {
+  cartaoNativo: {
+    width: '100%',
+  },
+  cartaoHover: {
+    ...(Platform.OS === 'web'
+      ? ({ transform: 'translateY(-3px)' } as object)
+      : {}),
+  },
+  faixa: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 6,
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 2,
+    borderBottomColor: theme.colors.dark,
   },
-  rotuloComIcone: {
+  faixaEsquerda: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 8,
+    flex: 1,
   },
-  rotuloSecao: {
-    fontSize: 10,
+  badgeCodigoTurma: {
+    backgroundColor: theme.colors.dark,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 2,
+  },
+  codigoTurma: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: theme.colors.white,
+    letterSpacing: 0.6,
+  },
+  codigoSigaaHorario: {
+    fontSize: 11.5,
     fontWeight: '800',
-    color: theme.colors.darkCharcoal,
-    letterSpacing: 0.5,
+    color: theme.colors.dark,
+    opacity: 0.75,
   },
-  badgeSigaa: {
+  pilulaTurno: {
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 2,
+  },
+  textoPilulaTurno: {
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+  },
+  corpo: {
+    padding: 16,
+    gap: 14,
+    flexGrow: 1,
+  },
+  docente: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 6,
+    margin: -6,
+    borderRadius: 4,
+  },
+  docenteClicavel: {
+    ...cursor,
+  },
+  docentePressionado: {
+    backgroundColor: theme.colors.background,
+  },
+  docenteTextos: {
+    flex: 1,
+    gap: 2,
+  },
+  rotuloMini: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: theme.colors.gray,
+    letterSpacing: 0.8,
+  },
+  nomeDocente: {
+    fontSize: 15.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    lineHeight: 20,
+  },
+  linkPerfil: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: theme.colors.secondary,
+    marginTop: 1,
+  },
+
+  /* Bloco de Dias e Horário melhorado */
+  blocoHorario: {
+    gap: 8,
+    paddingTop: 12,
+    borderTopWidth: 1.5,
+    borderTopColor: theme.colors.lightGray,
+  },
+  rotulo: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: theme.colors.text.secondary,
+    letterSpacing: 0.8,
+  },
+  semana: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  dia: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 5,
+    borderWidth: 1.5,
+    borderColor: theme.colors.lightGray,
+    backgroundColor: theme.colors.background,
+    borderRadius: 2,
+  },
+  textoDia: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: theme.colors.gray,
+  },
+  listaHorarios: {
+    gap: 6,
+    marginTop: 2,
+  },
+  linhaHorarioItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: theme.colors.background,
+    borderWidth: 1.5,
+    borderColor: theme.colors.lightGray,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  tagDiasHorario: {
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 2,
+  },
+  textoTagDiasHorario: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    letterSpacing: 0.4,
+  },
+  faixaHoraria: {
+    fontSize: 15.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    letterSpacing: -0.2,
+  },
+
+  /* Bloco dedicado para Sala / Local */
+  blocoLocal: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: theme.colors.background,
+    borderWidth: 1.5,
+    borderColor: theme.colors.lightGray,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  iconeLocalBox: {
+    width: 28,
+    height: 28,
     backgroundColor: theme.colors.white,
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  textoBadgeSigaa: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: theme.colors.dark,
+  textosLocal: {
+    flex: 1,
+    gap: 1,
   },
-  valorHorario: {
+  textoLocal: {
     fontSize: 13,
     fontWeight: '800',
     color: theme.colors.dark,
-    lineHeight: 18,
+    lineHeight: 17,
   },
-  metricas: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  metrica: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: theme.colors.dark,
-    paddingVertical: 8,
-    paddingHorizontal: 6,
-    minHeight: 74,
-    ...sombra(2),
-  },
-  rotuloMetrica: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: theme.colors.darkCharcoal,
-    letterSpacing: 0.5,
-    marginBottom: 2,
-  },
-  valorMetrica: {
-    fontSize: 17,
-    fontWeight: '900',
-    color: theme.colors.dark,
-    textAlign: 'center',
-  },
-  valorSala: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: theme.colors.dark,
-    textAlign: 'center',
-    lineHeight: 16,
-  },
-  subMetrica: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: theme.colors.gray,
-    marginTop: 2,
-  },
-  cartaoRodape: {
-    padding: 14,
-    gap: 10,
-  },
-  botaoCartao: {
-    width: '100%',
-    borderRadius: 0,
-  },
-  botaoSemSombra: {
-    ...(Platform.OS === 'web' ? ({ boxShadow: 'none' } as object) : { elevation: 0 }),
-  },
-  textoBotaoCartao: {
-    fontWeight: '500',
-  },
-  cartaoSigaa: {
-    minHeight: 280,
-    alignItems: 'center',
-    justifyContent: 'center',
+
+  /* Bloco de Vagas */
+  blocoVagas: {
     gap: 6,
-    backgroundColor: theme.colors.white,
-    borderWidth: 2,
-    borderStyle: 'dashed',
+    paddingTop: 4,
+    marginTop: 'auto',
+  },
+  linhaVagas: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  ocupadas: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: theme.colors.text.secondary,
+  },
+  vagasLivres: {
+    fontSize: 15,
+    fontWeight: '900',
+    letterSpacing: -0.2,
+  },
+  barra: {
+    height: 9,
+    borderWidth: 1.5,
     borderColor: theme.colors.dark,
-    padding: 20,
-    ...sombra(3),
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+    backgroundColor: theme.colors.background,
+    overflow: 'hidden',
+  },
+  barraPreenchida: {
+    height: '100%',
+  },
+  rodapeAcao: {
+    paddingTop: 6,
+  },
+  botaoDetalhesFull: {
+    width: '100%',
+  },
+
+  /* Rodapé SIGAA integrado sem sombra */
+  bannerSigaa: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: theme.colors.background,
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    gap: 16,
+  },
+  bannerSigaaMobile: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+  },
+  bannerSigaaEsquerda: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  tagOficialSigaa: {
+    backgroundColor: theme.colors.dark,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 2,
+  },
+  textoTagOficialSigaa: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: theme.colors.white,
+    letterSpacing: 0.8,
+  },
+  bannerSigaaTextos: {
+    flex: 1,
+    gap: 2,
   },
   tituloSigaa: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 14.5,
+    fontWeight: '900',
     color: theme.colors.dark,
-    marginTop: 4,
   },
-  textoSigaa: {
-    fontSize: 12,
-    color: theme.colors.darkCharcoal,
-    textAlign: 'center',
+  descricaoSigaa: {
+    fontSize: 12.5,
+    color: theme.colors.text.secondary,
+    lineHeight: 18,
   },
   aviso: {
+    width: '100%',
     backgroundColor: theme.colors.white,
     borderWidth: 2,
     borderColor: theme.colors.dark,
-    padding: 20,
-    ...sombra(3),
+    padding: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 12,
   },
   textoAviso: {
     fontSize: 14,
-    fontWeight: '600',
-    color: theme.colors.darkCharcoal,
-    textAlign: 'center',
+    fontWeight: '700',
+    color: theme.colors.text.secondary,
+  },
+  botaoAvisoLimpar: {
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    backgroundColor: theme.colors.background,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    ...cursor,
+  },
+  textoBotaoAvisoLimpar: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: theme.colors.dark,
   },
 });

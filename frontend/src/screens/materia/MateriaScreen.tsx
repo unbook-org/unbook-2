@@ -1,15 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Modal,
+  Animated,
+  Easing,
   Platform,
-  Pressable,
   SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { CubeTransition } from '../../components';
+import { CartoonAnimationStyles } from '../../components/CartoonAnimationStyles';
 import { CartoonButton } from '../../components/CartoonButton';
 import { Footer } from '../../components/Footer';
 import { Navbar } from '../../components/Navbar';
@@ -19,15 +21,18 @@ import { useConsulta } from '../../hooks/useConsulta';
 import { ApiError, getMateria } from '../../services/api';
 import type { MateriaDetalhe, Turma } from '../../types/materia';
 import { formatarNomeProfessor } from '../../utils/formatadorTexto';
-import { formatarHorario } from '../../utils/horario';
 import { nivelDaApi, type NivelEnsino } from '../../utils/nivelEnsino';
-import { coresMateria, LARGURA_MAXIMA, sombra } from './estilos';
+import { sombra } from './estilos';
 import {
-  BarraSuperior,
   CabecalhoMateria,
-  EmentaSection,
+  DocentesSection,
+  FeedbacksSection,
+  PerguntasSection,
   RequisitosSection,
+  SECOES_SUMARIO,
+  SumarioFlutuante,
   TurmasSection,
+  type SecaoMateria,
 } from './sections';
 
 interface MateriaScreenProps {
@@ -60,10 +65,20 @@ export function MateriaScreen({
   onSelectProfessor,
 }: MateriaScreenProps) {
   const scrollRef = useRef<ScrollView>(null);
-  const [turmaSelecionada, setTurmaSelecionada] = useState<Turma | null>(null);
-  const [copiadoSucesso, setCopiadoSucesso] = useState(false);
+  const [secaoAtiva, setSecaoAtiva] = useState<SecaoMateria>('ementa');
+  const [mostrarSumario, setMostrarSumario] = useState(false);
+  const [navbarBottom, setNavbarBottom] = useState(64);
+  const [filtroProfessor, setFiltroProfessor] = useState<{
+    nome: string;
+    chave: number;
+  } | null>(null);
+  const [entradaAnim] = useState(() => new Animated.Value(0));
 
-  const { dados: materia, carregando, erro } = useConsulta(
+  const {
+    dados: materia,
+    carregando,
+    erro,
+  } = useConsulta(
     (sinal) => buscarMateria(codigo, nivel, sinal),
     [codigo, nivel],
   );
@@ -75,52 +90,151 @@ export function MateriaScreen({
     }
   }, [codigo]);
 
+  const atualizarScrollSpy = React.useCallback(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const navEl = document.getElementById('materia-navbar-wrapper');
+    const navBottom = navEl ? Math.max(0, Math.round(navEl.getBoundingClientRect().bottom)) : 64;
+    setNavbarBottom(navBottom);
+
+    const ementaEl = document.getElementById('secao-ementa');
+    const passouCabecalho = ementaEl
+      ? ementaEl.getBoundingClientRect().bottom < navBottom + 24
+      : (typeof window !== 'undefined' ? window.scrollY > 360 : false);
+    setMostrarSumario(passouCabecalho);
+
+    const linhaReferencia = navBottom + 110;
+    let ativa: SecaoMateria = 'ementa';
+    for (const item of SECOES_SUMARIO) {
+      const el = document.getElementById(`secao-${item.id}`);
+      if (!el) continue;
+      if (el.getBoundingClientRect().top <= linhaReferencia) {
+        ativa = item.id;
+      }
+    }
+    setSecaoAtiva(ativa);
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onScroll = () => atualizarScrollSpy();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [atualizarScrollSpy]);
+
+  useEffect(() => {
+    if (carregando || !materia) {
+      entradaAnim.setValue(0);
+      return;
+    }
+    Animated.timing(entradaAnim, {
+      toValue: 1,
+      duration: 480,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [carregando, materia, entradaAnim]);
+
+  const corpoTranslateY = entradaAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [18, 0],
+  });
+  const requisitosTranslateY = entradaAnim.interpolate({
+    inputRange: [0, 0.25, 1],
+    outputRange: [26, 26, 0],
+  });
+  const feedbacksTranslateY = entradaAnim.interpolate({
+    inputRange: [0, 0.35, 1],
+    outputRange: [30, 30, 0],
+  });
+  const docentesTranslateY = entradaAnim.interpolate({
+    inputRange: [0, 0.45, 1],
+    outputRange: [32, 32, 0],
+  });
+
   // Os requisitos guardam só o código: abrem no mesmo nível da matéria exibida.
   const nivelAtual = nivelDaApi(materia?.nivel_de_ensino) ?? nivel;
   const naoEncontrada = !carregando && !erro && materia === null;
 
-  const handleRolarParaSecao = (secao: 'ementa' | 'requisitos' | 'turmas') => {
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      const elemento = document.getElementById(`secao-${secao}`);
-      if (elemento) {
-        elemento.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        return;
-      }
+  const handleRolarParaSecao = (secao: SecaoMateria) => {
+    setSecaoAtiva(secao);
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const elemento = document.getElementById(`secao-${secao}`);
+    if (!elemento) return;
+
+    const scrollEl = scrollRef.current as unknown as {
+      getScrollableNode?: () => HTMLElement | null;
+      scrollTo?: (opts: { y: number; animated?: boolean }) => void;
+    } | null;
+    const node = scrollEl?.getScrollableNode?.();
+
+    const navEl = document.getElementById('materia-navbar-wrapper');
+    const navBottom = navEl ? Math.max(0, navEl.getBoundingClientRect().bottom) : 64;
+    const offset = navBottom + 56;
+
+    if (node && node.scrollHeight > node.clientHeight + 4) {
+      const targetY =
+        node.scrollTop +
+        (elemento.getBoundingClientRect().top - node.getBoundingClientRect().top) -
+        offset;
+      scrollEl?.scrollTo?.({ y: Math.max(0, targetY), animated: true });
+    } else if (typeof window !== 'undefined') {
+      const targetY = elemento.getBoundingClientRect().top + window.scrollY - offset;
+      window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
     }
   };
 
-  const handleAcessarTurma = (turma: Turma) => {
-    setCopiadoSucesso(false);
-    setTurmaSelecionada(turma);
+  const handleSelecionarTurmasDocente = (nomeProfessor: string) => {
+    setFiltroProfessor({ nome: nomeProfessor, chave: Date.now() });
+    handleRolarParaSecao('turmas');
   };
 
-  const handleCopiarTurma = (turma: Turma) => {
-    const horarioTexto = formatarHorario(turma.horario_bruto);
-    const nomeDocente = turma.professor ? formatarNomeProfessor(turma.professor.nome_completo) : 'Docente a definir';
-    const nomeMateria = materia ? formatarNomeProfessor(materia.nome) : '';
-    const texto = `${materia?.codigo_materia ?? ''} - ${nomeMateria}\nTurma ${turma.codigo_turma} (${turma.semestre})\nDocente: ${nomeDocente}\nHorário: ${horarioTexto}\nLocal: ${turma.local_sala || 'Local a definir'}`;
-
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(texto).catch(() => {});
-    }
-    setCopiadoSucesso(true);
+  const handleAcessarTurma = (_turma: Turma) => {
+    // Ponto de entrada para a futura página dedicada da turma
   };
 
   const handleAcessarProfessor = (slugProfessor: string) => {
     if (onSelectProfessor) {
-      onSelectProfessor(slugProfessor, materia ? formatarNomeProfessor(materia.nome) : undefined);
+      onSelectProfessor(
+        slugProfessor,
+        materia ? formatarNomeProfessor(materia.nome) : undefined,
+      );
     }
   };
 
   return (
     <SafeAreaView style={styles.tela}>
-      <ScrollView ref={scrollRef} contentContainerStyle={styles.conteudo}>
+      <CartoonAnimationStyles />
+      {!carregando && materia ? (
+        <SumarioFlutuante
+          codigo={materia.codigo_materia}
+          nomeMateria={formatarNomeProfessor(materia.nome)}
+          secaoAtiva={secaoAtiva}
+          visivel={mostrarSumario}
+          topOffset={navbarBottom}
+          onSelecionarSecao={handleRolarParaSecao}
+        />
+      ) : null}
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.conteudo}
+        onScroll={atualizarScrollSpy}
+        scrollEventThrottle={32}
+      >
         <NewsBanner />
-        <Navbar onPressLogo={onVoltar} onPressExplore={onVoltar} onPressAbout={onVoltar} />
-        <BarraSuperior onVoltar={onVoltar} />
+        <View nativeID="materia-navbar-wrapper" style={styles.navbarWrapper}>
+          <Navbar
+            onPressLogo={onVoltar}
+            onPressExplore={onVoltar}
+            onPressAbout={onVoltar}
+          />
+        </View>
 
         {carregando && (
-          <ActivityIndicator color={theme.colors.secondary} size="large" style={styles.carregando} />
+          <ActivityIndicator
+            color={theme.colors.secondary}
+            size="large"
+            style={styles.carregando}
+          />
         )}
 
         {!carregando && erro && (
@@ -140,159 +254,105 @@ export function MateriaScreen({
         )}
 
         {!carregando && materia && (
-          <>
+          <Animated.View
+            style={[
+              styles.bodyWrapper,
+              { opacity: entradaAnim, transform: [{ translateY: corpoTranslateY }] },
+            ]}
+          >
+            {/* 1. Capa + Cabeçalho + "Nesta página" + Ementa */}
             <CabecalhoMateria
               materia={materia}
+              secaoAtiva={secaoAtiva}
+              onVoltar={onVoltar}
               onRolarParaSecao={handleRolarParaSecao}
             />
-            <View style={styles.corpo}>
-              <View nativeID="secao-ementa">
-                <EmentaSection materia={materia} />
-              </View>
-              <View nativeID="secao-requisitos">
-                <RequisitosSection
-                  materia={materia}
-                  onSelectMateria={(codigoRequisito) => onSelectMateria(codigoRequisito, nivelAtual)}
-                />
-              </View>
-            </View>
-            <View nativeID="secao-turmas" style={styles.turmas}>
-              <TurmasSection
+
+            {/* 2. Requisitos (fundo branco) */}
+            <Animated.View
+              nativeID="secao-requisitos"
+              style={[styles.secaoCheia, { transform: [{ translateY: requisitosTranslateY }] }]}
+            >
+              <RequisitosSection
+                materia={materia}
+                onSelectMateria={(codigoRequisito) =>
+                  onSelectMateria(codigoRequisito, nivelAtual)
+                }
+              />
+            </Animated.View>
+
+            {/* 3. Feedbacks da matéria (caixa tracejada) */}
+            <Animated.View
+              nativeID="secao-feedbacks"
+              style={[styles.secaoCheia, { transform: [{ translateY: feedbacksTranslateY }] }]}
+            >
+              <FeedbacksSection materia={materia} />
+            </Animated.View>
+
+            {/* 4. Docentes (faixa amarela com avatares circulares) */}
+            <Animated.View
+              nativeID="secao-docentes"
+              style={[styles.secaoCheia, { transform: [{ translateY: docentesTranslateY }] }]}
+            >
+              <DocentesSection
+                key={materia.id}
                 turmas={materia.turmas ?? []}
+                onAcessarProfessor={
+                  onSelectProfessor ? handleAcessarProfessor : undefined
+                }
+                onSelecionarTurmasDocente={handleSelecionarTurmasDocente}
+              />
+            </Animated.View>
+
+            {/* 5. Perguntas frequentes (fundo branco) */}
+            <View nativeID="secao-perguntas" style={styles.secaoCheia}>
+              <PerguntasSection materia={materia} />
+            </View>
+
+            {/* 6. Turmas (faixa verde) + Transição quadriculada */}
+            <View nativeID="secao-turmas" style={styles.secaoCheia}>
+              <TurmasSection
+                key={materia.id}
+                turmas={materia.turmas ?? []}
+                filtroProfessor={filtroProfessor}
                 onAcessarTurma={handleAcessarTurma}
                 onAcessarProfessor={handleAcessarProfessor}
               />
+              <CubeTransition
+                color={theme.colors.secondary}
+                targetBgColor={theme.colors.white}
+                direction="down"
+                flipX={true}
+              />
             </View>
-          </>
+          </Animated.View>
         )}
 
         <View style={styles.espacador} />
         <Footer />
       </ScrollView>
-
-      {/* Modal Neo-Brutalista de Detalhes da Turma */}
-      <Modal
-        visible={turmaSelecionada !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setTurmaSelecionada(null)}
-      >
-        <Pressable
-          style={styles.modalOverlay}
-          onPress={() => setTurmaSelecionada(null)}
-        >
-          {turmaSelecionada && (
-            <Pressable
-              style={styles.modalCard}
-              onPress={(e) => e.stopPropagation()}
-            >
-              <View style={styles.modalHeader}>
-                <View style={styles.modalTitleGroup}>
-                  <View style={styles.modalCodigoPill}>
-                    <Text style={styles.modalCodigoPillText}>
-                      TURMA {turmaSelecionada.codigo_turma} • {turmaSelecionada.semestre}
-                    </Text>
-                  </View>
-                  <Text style={styles.modalMateriaTitle}>
-                    {materia?.codigo_materia} — {materia ? formatarNomeProfessor(materia.nome) : ''}
-                  </Text>
-                </View>
-
-                <Pressable
-                  onPress={() => setTurmaSelecionada(null)}
-                  style={styles.modalCloseBtn}
-                  accessibilityRole="button"
-                  accessibilityLabel="Fechar detalhes da turma"
-                >
-                  <Text style={styles.modalCloseBtnText}>✕</Text>
-                </Pressable>
-              </View>
-
-              <View style={styles.modalBody}>
-                <View style={styles.modalInfoBox}>
-                  <Text style={styles.modalInfoLabel}>DOCENTE RESPONSÁVEL</Text>
-                  <Text style={styles.modalInfoValue}>
-                    {turmaSelecionada.professor
-                      ? formatarNomeProfessor(turmaSelecionada.professor.nome_completo)
-                      : 'Docente a definir pelo departamento'}
-                  </Text>
-                </View>
-
-                <View style={styles.modalInfoBox}>
-                  <Text style={styles.modalInfoLabel}>
-                    HORÁRIO SEMANAL (SIGAA: {turmaSelecionada.horario_bruto || 'A DEFINIR'})
-                  </Text>
-                  <Text style={styles.modalInfoValue}>
-                    {formatarHorario(turmaSelecionada.horario_bruto)}
-                  </Text>
-                </View>
-
-                <View style={styles.modalGridRow}>
-                  <View style={[styles.modalInfoBox, styles.modalGridCol]}>
-                    <Text style={styles.modalInfoLabel}>SALA / LOCAL</Text>
-                    <Text style={styles.modalInfoValue}>
-                      {turmaSelecionada.local_sala || 'A definir'}
-                    </Text>
-                  </View>
-                  <View style={[styles.modalInfoBox, styles.modalGridCol]}>
-                    <Text style={styles.modalInfoLabel}>VAGAS OCUPADAS</Text>
-                    <Text style={styles.modalInfoValue}>
-                      {turmaSelecionada.vagas_ocupadas} / {turmaSelecionada.vagas_ofertadas} vagas
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              <View style={styles.modalActions}>
-                <Pressable
-                  onPress={() => handleCopiarTurma(turmaSelecionada)}
-                  style={[
-                    styles.modalActionPrimary,
-                    copiadoSucesso && styles.modalActionSuccess,
-                  ]}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.modalActionPrimaryText}>
-                    {copiadoSucesso ? 'DADOS COPIADOS PARA MATRÍCULA ✓' : 'COPIAR DADOS PARA MATRÍCULA'}
-                  </Text>
-                </Pressable>
-
-                {turmaSelecionada.professor && onSelectProfessor && (
-                  <Pressable
-                    onPress={() => {
-                      const slug = turmaSelecionada.professor!.slug;
-                      setTurmaSelecionada(null);
-                      handleAcessarProfessor(slug);
-                    }}
-                    style={styles.modalActionSecondary}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.modalActionSecondaryText}>
-                      VER PERFIL DO DOCENTE →
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-            </Pressable>
-          )}
-        </Pressable>
-      </Modal>
     </SafeAreaView>
   );
 }
 
-interface AvisoProps {
+function Aviso({
+  titulo,
+  descricao,
+  onVoltar,
+}: {
   titulo: string;
   descricao: string;
   onVoltar: () => void;
-}
-
-function Aviso({ titulo, descricao, onVoltar }: AvisoProps) {
+}) {
   return (
-    <View style={styles.aviso} accessibilityRole="alert">
+    <View style={styles.aviso}>
       <Text style={styles.tituloAviso}>{titulo}</Text>
       <Text style={styles.descricaoAviso}>{descricao}</Text>
-      <CartoonButton variant="secondary" onPress={onVoltar} style={styles.botaoAviso}>
+      <CartoonButton
+        variant="secondary"
+        onPress={onVoltar}
+        style={styles.botaoAviso}
+      >
         Voltar para a busca
       </CartoonButton>
     </View>
@@ -302,27 +362,26 @@ function Aviso({ titulo, descricao, onVoltar }: AvisoProps) {
 const styles = StyleSheet.create({
   tela: {
     flex: 1,
-    backgroundColor: coresMateria.fundo,
+    backgroundColor: theme.colors.white,
   },
   conteudo: {
     flexGrow: 1,
-    backgroundColor: coresMateria.fundo,
+    backgroundColor: theme.colors.white,
+  },
+  bodyWrapper: {
+    width: '100%',
+  },
+  navbarWrapper: {
+    width: '100%',
+    zIndex: 999,
+    ...(Platform.OS === 'web' ? ({ position: 'sticky', top: 0 } as object) : null),
+  },
+  secaoCheia: {
+    width: '100%',
+    ...(Platform.OS === 'web' ? ({ scrollMarginTop: 124 } as object) : null),
   },
   carregando: {
     marginVertical: 96,
-  },
-  corpo: {
-    width: '100%',
-    maxWidth: LARGURA_MAXIMA,
-    alignSelf: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 24,
-    paddingBottom: 40,
-    gap: 24,
-  },
-  turmas: {
-    width: '100%',
-    paddingBottom: 48,
   },
   espacador: {
     flexGrow: 1,
@@ -355,141 +414,5 @@ const styles = StyleSheet.create({
   },
   botaoAviso: {
     marginTop: 8,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalCard: {
-    width: '100%',
-    maxWidth: 520,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2.5,
-    borderColor: '#1F1F1F',
-    borderRadius: 6,
-    padding: 24,
-    ...sombra(6),
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    borderBottomWidth: 2,
-    borderBottomColor: '#E5E7EB',
-    paddingBottom: 14,
-    marginBottom: 16,
-    gap: 12,
-  },
-  modalTitleGroup: {
-    flex: 1,
-    gap: 6,
-  },
-  modalCodigoPill: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#009A5E',
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    borderRadius: 3,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-  },
-  modalCodigoPillText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-  },
-  modalMateriaTitle: {
-    fontSize: 17,
-    fontWeight: '900',
-    color: '#1F1F1F',
-    lineHeight: 23,
-  },
-  modalCloseBtn: {
-    width: 32,
-    height: 32,
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FAF9F5',
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : {}),
-  },
-  modalCloseBtnText: {
-    fontSize: 14,
-    fontWeight: '900',
-    color: '#1F1F1F',
-  },
-  modalBody: {
-    gap: 12,
-    marginBottom: 20,
-  },
-  modalInfoBox: {
-    backgroundColor: '#FAF9F5',
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    borderRadius: 4,
-    padding: 12,
-    gap: 4,
-  },
-  modalInfoLabel: {
-    fontSize: 10.5,
-    fontWeight: '900',
-    color: '#6B7280',
-    letterSpacing: 0.5,
-  },
-  modalInfoValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1F1F1F',
-    lineHeight: 20,
-  },
-  modalGridRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  modalGridCol: {
-    flex: 1,
-  },
-  modalActions: {
-    gap: 10,
-  },
-  modalActionPrimary: {
-    backgroundColor: '#009A5E',
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 4,
-    paddingVertical: 12,
-    alignItems: 'center',
-    ...sombra(3),
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : {}),
-  },
-  modalActionSuccess: {
-    backgroundColor: '#1F1F1F',
-  },
-  modalActionPrimaryText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '900',
-    letterSpacing: 0.4,
-  },
-  modalActionSecondary: {
-    backgroundColor: '#EEF4FF',
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 4,
-    paddingVertical: 11,
-    alignItems: 'center',
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : {}),
-  },
-  modalActionSecondaryText: {
-    color: '#1349EB',
-    fontSize: 13,
-    fontWeight: '900',
-    letterSpacing: 0.4,
   },
 });
