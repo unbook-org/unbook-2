@@ -40,6 +40,7 @@ export interface Turma {
   vagas_ofertadas: number;
   vagas_ocupadas: number;
   professor: ProfessorResumo | null;
+  professores?: ProfessorResumo[];
 }
 
 export interface ResumoIAMateria {

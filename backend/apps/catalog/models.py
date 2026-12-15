@@ -140,6 +140,12 @@ class Turma(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     materia = models.ForeignKey(Materia, on_delete=models.CASCADE, related_name="turmas")
     professor = models.ForeignKey(Professor, on_delete=models.SET_NULL, null=True, blank=True, related_name="turmas")
+    professores = models.ManyToManyField(
+        Professor,
+        related_name="turmas_docentes",
+        blank=True,
+        db_table="turmas_professores",
+    )
     semestre = models.CharField(max_length=10, db_index=True)  # 2026.1
     codigo_turma = models.CharField(max_length=10)  # Turma A, 01
     horario_bruto = models.CharField(max_length=100)  # 24M12

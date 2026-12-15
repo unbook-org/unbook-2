@@ -71,6 +71,7 @@ class TurmaOut(Schema):
     vagas_ofertadas: int
     vagas_ocupadas: int
     professor: Optional[ProfessorResumoOut] = None
+    professores: list[ProfessorResumoOut] = []
     materia: Optional[MateriaSimpleOut] = None
 
 
