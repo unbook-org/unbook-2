@@ -28,6 +28,7 @@ export interface MateriaResumo {
 export interface ProfessorResumo {
   nome_completo: string;
   slug: string;
+  url_foto?: string | null;
 }
 
 export interface Turma {
@@ -41,10 +42,19 @@ export interface Turma {
   professor: ProfessorResumo | null;
 }
 
+export interface ResumoIAMateria {
+  resumo_claro: string;
+  topicos_chave: string[];
+  o_que_esperar: string[];
+  dicas_preparo?: string | null;
+  atualizado_em?: string | null;
+}
+
 export interface MateriaDetalhe extends MateriaResumo {
   id: string;
   slug: string;
   ementa: string | null;
+  resumo_ia?: ResumoIAMateria | null;
   creditos: number;
   carga_horaria: number;
   nivel_de_ensino: string | null;

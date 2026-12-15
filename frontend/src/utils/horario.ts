@@ -69,6 +69,49 @@ function formatarBloco(bloco: string) {
   return `${dias}, ${inicio} - ${fim}`;
 }
 
+const DIAS_CURTOS: Record<string, string> = {
+  '2': 'SEG',
+  '3': 'TER',
+  '4': 'QUA',
+  '5': 'QUI',
+  '6': 'SEX',
+  '7': 'SÁB',
+};
+
+export interface BlocoHorario {
+  dias: string[];
+  turno: 'M' | 'T' | 'N';
+  inicio: string;
+  fim: string;
+}
+
+/** Versão estruturada de `formatarHorario`, para exibir dias e faixa horária separadamente. */
+export function estruturarHorario(horarioBruto: string): BlocoHorario[] | null {
+  const blocos = (horarioBruto || '').trim().split(/\s+/).filter(Boolean);
+  if (blocos.length === 0) {
+    return null;
+  }
+  const resultado: BlocoHorario[] = [];
+  for (const bloco of blocos) {
+    const partes = PADRAO.exec(bloco);
+    if (!partes) {
+      return null;
+    }
+    const [, digitosDias, turno, digitosHorarios] = partes;
+    const intervalos = [...digitosHorarios].map((digito) => HORARIOS[turno][Number(digito) - 1]);
+    if (intervalos.some((intervalo) => !intervalo)) {
+      return null;
+    }
+    resultado.push({
+      dias: [...digitosDias].map((digito) => DIAS_CURTOS[digito]),
+      turno: turno as BlocoHorario['turno'],
+      inicio: formatarHora(Math.min(...intervalos.map(([comeco]) => comeco)), false),
+      fim: formatarHora(Math.max(...intervalos.map(([, termino]) => termino)), true),
+    });
+  }
+  return resultado;
+}
+
 export function formatarHorario(horarioBruto: string) {
   const blocos = horarioBruto.trim().split(/\s+/).filter(Boolean);
   const formatados = blocos.map(formatarBloco);
