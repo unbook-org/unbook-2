@@ -55,6 +55,8 @@ class Materia(models.Model):
     nome = models.CharField(max_length=200)
     slug = models.SlugField(max_length=200, unique=True)
     ementa = models.TextField(blank=True, null=True)
+    resumo_ia = models.JSONField(blank=True, null=True)
+    resumo_ia_atualizado_em = models.DateTimeField(blank=True, null=True)
     creditos = models.PositiveIntegerField(default=4)
     carga_horaria = models.PositiveIntegerField(default=60)
     nivel_de_ensino = models.CharField(max_length=50, blank=True, null=True)

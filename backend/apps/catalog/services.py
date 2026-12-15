@@ -108,6 +108,7 @@ def _serializar_turma(turma: Turma) -> TurmaOut:
         ProfessorResumoOut(
             nome_completo=turma.professor.nome_completo,
             slug=turma.professor.slug,
+            url_foto=turma.professor.url_foto,
         )
         if turma.professor
         else None
@@ -158,6 +159,7 @@ def get_materia_por_codigo(codigo: str) -> MateriaDetalheOut:
         nome=materia.nome,
         slug=materia.slug,
         ementa=materia.ementa,
+        resumo_ia=materia.resumo_ia,
         creditos=materia.creditos,
         carga_horaria=materia.carga_horaria,
         nivel_de_ensino=materia.nivel_de_ensino,

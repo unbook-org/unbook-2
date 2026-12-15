@@ -44,7 +44,14 @@ class RequisitoOut(Schema):
 class ProfessorResumoOut(Schema):
     nome_completo: str
     slug: str
+    url_foto: Optional[str] = None
 
+
+class ResumoIASchema(Schema):
+    resumo_claro: str
+    topicos_chave: List[str] = []
+    o_que_esperar: Optional[str] = None
+    dicas_preparo: Optional[str] = None
 
 class MateriaSimpleOut(Schema):
     id: UUID
@@ -72,7 +79,8 @@ class MateriaDetalheOut(Schema):
     codigo_materia: str
     nome: str
     slug: str
-    ementa: str | None = None
+    ementa: Optional[str] = None
+    resumo_ia: Optional[ResumoIASchema] = None
     creditos: int
     carga_horaria: int
     nivel_de_ensino: str | None = None
