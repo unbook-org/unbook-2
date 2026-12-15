@@ -98,8 +98,17 @@ export function TurmasSection({
         return false;
       }
       if (!busca) return true;
+      const nomesDocentes = (
+        turma.professores && turma.professores.length > 0
+          ? turma.professores
+          : turma.professor
+            ? [turma.professor]
+            : []
+      )
+        .map((p) => p.nome_completo)
+        .join(' ');
       const alvo = normalizar(
-        `${turma.professor?.nome_completo ?? ''} turma ${turma.codigo_turma} ${turma.local_sala ?? ''} ${turma.horario_bruto}`,
+        `${nomesDocentes} turma ${turma.codigo_turma} ${turma.local_sala ?? ''} ${turma.horario_bruto}`,
       );
       return alvo.includes(busca);
     });
@@ -310,7 +319,14 @@ function CartaoTurma({
 }: CartaoTurmaProps) {
   const [hover, setHover] = useState(false);
   const turno = ESTILOS_TURNO[detectarTurno(turma.horario_bruto)];
-  const { professor } = turma;
+  const listaProfs =
+    turma.professores && turma.professores.length > 0
+      ? turma.professores
+      : turma.professor
+        ? [turma.professor]
+        : [];
+  const professor = listaProfs[0] ?? null;
+  const coDocentes = listaProfs.slice(1);
   const nome = professor?.nome_completo
     ? formatarNomeProfessor(professor.nome_completo)
     : 'Docente a definir';
@@ -389,7 +405,9 @@ function CartaoTurma({
             espessuraBorda={3}
           />
           <View style={styles.docenteTextos}>
-            <Text style={styles.rotuloMini}>DOCENTE</Text>
+            <Text style={styles.rotuloMini}>
+              {coDocentes.length > 0 ? `DOCENTES (${listaProfs.length})` : 'DOCENTE'}
+            </Text>
             <Text style={styles.nomeDocente} numberOfLines={2}>
               {nome}
             </Text>
@@ -398,6 +416,26 @@ function CartaoTurma({
             ) : null}
           </View>
         </Pressable>
+
+        {coDocentes.length > 0 ? (
+          <View style={styles.coDocentesLista}>
+            {coDocentes.map((coProf) => {
+              const nomeCo = formatarNomeProfessor(coProf.nome_completo);
+              return (
+                <Pressable
+                  key={coProf.slug}
+                  disabled={!onAcessarProfessor}
+                  onPress={() => onAcessarProfessor?.(coProf.slug)}
+                  style={styles.coDocenteChip}
+                >
+                  <Text style={styles.coDocenteTexto} numberOfLines={1}>
+                    + {nomeCo}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
 
         {/* 2. Dias e Horários organizados em linhas claras */}
         <View style={styles.blocoHorario}>
@@ -817,6 +855,26 @@ const styles = StyleSheet.create({
   },
   docentePressionado: {
     backgroundColor: theme.colors.background,
+  },
+  coDocentesLista: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: -6,
+  },
+  coDocenteChip: {
+    backgroundColor: theme.colors.background,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: theme.borderRadius.xs,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    maxWidth: '100%',
+  },
+  coDocenteTexto: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: theme.colors.primary,
   },
   docenteTextos: {
     flex: 1,

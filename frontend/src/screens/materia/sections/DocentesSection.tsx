@@ -75,23 +75,33 @@ export function DocentesSection({
     const semDocente: string[] = [];
 
     for (const turma of turmas) {
-      const prof = turma.professor;
-      if (!prof?.slug) {
+      const listaProfs =
+        turma.professores && turma.professores.length > 0
+          ? turma.professores
+          : turma.professor
+            ? [turma.professor]
+            : [];
+
+      const profsValidos = listaProfs.filter((p) => Boolean(p?.slug));
+      if (profsValidos.length === 0) {
         semDocente.push(turma.codigo_turma);
         continue;
       }
-      const atual = mapa.get(prof.slug) ?? {
-        slug: prof.slug,
-        nome: formatarNomeProfessor(prof.nome_completo),
-        urlFoto: prof.url_foto,
-        turmas: [],
-        turnos: [],
-      };
-      if (!atual.turmas.includes(turma.codigo_turma)) atual.turmas.push(turma.codigo_turma);
-      const turno = detectarTurno(turma.horario_bruto);
-      if (!atual.turnos.includes(turno)) atual.turnos.push(turno);
-      if (!atual.urlFoto && prof.url_foto) atual.urlFoto = prof.url_foto;
-      mapa.set(prof.slug, atual);
+
+      for (const prof of profsValidos) {
+        const atual = mapa.get(prof.slug) ?? {
+          slug: prof.slug,
+          nome: formatarNomeProfessor(prof.nome_completo),
+          urlFoto: prof.url_foto,
+          turmas: [],
+          turnos: [],
+        };
+        if (!atual.turmas.includes(turma.codigo_turma)) atual.turmas.push(turma.codigo_turma);
+        const turno = detectarTurno(turma.horario_bruto);
+        if (!atual.turnos.includes(turno)) atual.turnos.push(turno);
+        if (!atual.urlFoto && prof.url_foto) atual.urlFoto = prof.url_foto;
+        mapa.set(prof.slug, atual);
+      }
     }
 
     return {

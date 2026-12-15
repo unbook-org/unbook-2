@@ -102,16 +102,25 @@ def _serializar_departamento(materia: Materia) -> DepartamentoResumoOut | None:
     )
 
 
+def _serializar_professor_resumo(prof: Professor) -> ProfessorResumoOut:
+    return ProfessorResumoOut(
+        nome_completo=prof.nome_completo,
+        slug=prof.slug,
+        url_foto=prof.url_foto,
+    )
+
+
 def _serializar_turma(turma: Turma) -> TurmaOut:
     """Monta os dados de uma turma para resposta da API."""
+    professores_objs = list(turma.professores.all())
+    if turma.professor and all(p.id != turma.professor.id for p in professores_objs):
+        professores_objs.insert(0, turma.professor)
+
+    professores_out = [_serializar_professor_resumo(p) for p in professores_objs]
     professor = (
-        ProfessorResumoOut(
-            nome_completo=turma.professor.nome_completo,
-            slug=turma.professor.slug,
-            url_foto=turma.professor.url_foto,
-        )
+        _serializar_professor_resumo(turma.professor)
         if turma.professor
-        else None
+        else (professores_out[0] if professores_out else None)
     )
     return TurmaOut(
         id=turma.id,
@@ -122,6 +131,7 @@ def _serializar_turma(turma: Turma) -> TurmaOut:
         vagas_ofertadas=turma.vagas_ofertadas,
         vagas_ocupadas=turma.vagas_ocupadas,
         professor=professor,
+        professores=professores_out,
     )
 
 
@@ -150,6 +160,7 @@ def get_materia_por_codigo(codigo: str) -> MateriaDetalheOut:
 
     turmas = (
         materia.turmas.select_related("professor")
+        .prefetch_related("professores")
         .order_by("-semestre", "codigo_turma")
     )
 
@@ -437,10 +448,11 @@ def get_professor_profile(identifier: str) -> ProfessorProfileOut:
     """Retorna dados cadastrais, turmas vinculadas e resumo de didática do professor."""
     professor = get_professor_by_identifier(identifier)
 
-    # Turmas e Matérias vinculadas
+    # Turmas e Matérias vinculadas (como docente principal ou co-docente)
     turmas_qs = (
-        professor.turmas.select_related("materia")
-        .all()
+        Turma.objects.filter(Q(professor=professor) | Q(professores=professor))
+        .select_related("materia")
+        .distinct()
         .order_by("-semestre", "codigo_turma")
     )
     turmas_data = []

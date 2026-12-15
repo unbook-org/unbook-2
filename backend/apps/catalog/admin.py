@@ -65,4 +65,5 @@ class ProfessorAdmin(admin.ModelAdmin):
 class TurmaAdmin(admin.ModelAdmin):
     list_display = ("materia", "codigo_turma", "professor", "semestre", "horario_bruto", "vagas_ofertadas", "vagas_ocupadas")
     list_filter = ("semestre", "materia__departamento")
-    search_fields = ("materia__codigo_materia", "materia__nome", "codigo_turma", "professor__nome_completo")
+    search_fields = ("materia__codigo_materia", "materia__nome", "codigo_turma", "professor__nome_completo", "professores__nome_completo")
+    filter_horizontal = ("professores",)
