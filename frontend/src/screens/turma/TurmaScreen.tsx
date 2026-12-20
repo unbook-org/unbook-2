@@ -439,6 +439,7 @@ export function TurmaScreen({
               <TurmasOfertadasSection
                 materia={materia}
                 turmas={turmasOfertadas}
+                todasTurmasMateria={materia.turmas}
                 departamentoNome={materia.departamento?.nome}
                 turmaDestaqueId={turmaInicialId}
                 onIrParaGrade={onNavigateGrade}

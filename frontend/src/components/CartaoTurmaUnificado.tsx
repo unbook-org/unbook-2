@@ -81,7 +81,13 @@ export function CartaoTurmaUnificado({
     <Animated.View
       style={[
         styles.animWrap,
-        { opacity: entrada, transform: [{ translateY: hover ? -4 : translateY }] },
+        {
+          opacity: entrada,
+          transform: [
+            { translateY: hover ? -6 : translateY },
+            { rotate: hover ? '-1.2deg' : '0deg' },
+          ],
+        },
       ]}
     >
       <Pressable

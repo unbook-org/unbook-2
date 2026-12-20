@@ -404,10 +404,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tagMateria: {
-    backgroundColor: theme.colors.dark,
+    backgroundColor: '#1349EB',
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
     borderRadius: 3,
     paddingHorizontal: 10,
     paddingVertical: 4,
+    ...sombra(2),
   },
   textoTagMateria: {
     fontSize: 11,

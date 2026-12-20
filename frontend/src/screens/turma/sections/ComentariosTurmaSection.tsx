@@ -1,7 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Animated,
-  Easing,
   Platform,
   Pressable,
   StyleSheet,
@@ -20,6 +18,7 @@ import {
   Trophy,
 } from 'lucide-react-native';
 import { CartoonButton } from '../../../components/CartoonButton';
+import { ScrollRevealView } from '../../../components/ScrollRevealView';
 import { theme } from '../../../constants/theme';
 import { semestreAtual } from '../../../utils/horario';
 import { sombra } from '../../materia/estilos';
@@ -41,38 +40,23 @@ function CartaoComentarioCascata({
   indice: number;
   children: React.ReactNode;
 }) {
-  const [anim] = useState(() => new Animated.Value(0));
   const [hover, setHover] = useState(false);
-  const useNative = Platform.OS !== 'web';
-
-  useEffect(() => {
-    Animated.timing(anim, {
-      toValue: 1,
-      duration: 320,
-      delay: Math.min(indice, 8) * 75,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: useNative,
-    }).start();
-  }, [anim, indice, useNative]);
-
-  const translateY = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [16, 0],
-  });
 
   return (
-    <Animated.View
-      // @ts-expect-error - eventos de mouse no react-native-web
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={[
-        styles.comentarioCard,
-        hover && styles.comentarioCardHover,
-        { opacity: anim, transform: [{ translateY: hover ? -3 : translateY }] },
-      ]}
-    >
-      {children}
-    </Animated.View>
+    <ScrollRevealView delayMs={Math.min(indice, 8) * 85} offsetY={18}>
+      <View
+        // @ts-expect-error - eventos de mouse no react-native-web
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+        style={[
+          styles.comentarioCard,
+          hover && styles.comentarioCardHover,
+          hover && ({ transform: [{ translateY: -3 }] } as object),
+        ]}
+      >
+        {children}
+      </View>
+    </ScrollRevealView>
   );
 }
 

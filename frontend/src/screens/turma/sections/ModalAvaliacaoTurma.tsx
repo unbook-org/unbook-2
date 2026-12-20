@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import Svg, { Circle, Text as SvgText } from 'react-native-svg';
+import { AnimatedEmoji } from '../../../components/AnimatedEmoji';
 import { CircularRevealModal } from '../../../components/CircularRevealModal';
 import { theme } from '../../../constants/theme';
 import { semestreAtual } from '../../../utils/horario';
@@ -330,7 +331,7 @@ export function ModalAvaliacaoTurma({
       visible={visible}
       color={theme.colors.primary}
       patternColor="#08247A"
-      contentMaxWidth={760}
+      contentMaxWidth={920}
       headerLabel="AVALIAÇÃO DA OFERTA"
       onClose={resetarEFechar}
     >
@@ -1373,22 +1374,22 @@ function BotaoEmoji({
         pressed && styles.btnPress,
       ]}
     >
-      <Text
+      <View
         style={[
           styles.emojiChar,
           hover &&
             ({
-              transform: [{ translateY: -16 }, { scale: 1.55 }, { rotate: rot }],
+              transform: [{ translateY: -16 }, { scale: 1.45 }, { rotate: rot }],
             } as object),
           ativo &&
             !hover &&
             ({
-              transform: [{ translateY: -8 }, { scale: 1.3 }],
+              transform: [{ translateY: -8 }, { scale: 1.25 }],
             } as object),
         ]}
       >
-        {emoji}
-      </Text>
+        <AnimatedEmoji emoji={emoji} size={38} />
+      </View>
     </Pressable>
   );
 }
@@ -1469,7 +1470,7 @@ const transitionStyle =
 const styles = StyleSheet.create({
   janela: {
     width: '100%',
-    height: 550,
+    height: 640,
     alignSelf: 'center',
     backgroundColor: '#FAF9F5',
     borderWidth: 2.5,
@@ -1481,7 +1482,7 @@ const styles = StyleSheet.create({
   },
   janelaMobile: {
     height: 'auto',
-    minHeight: 500,
+    minHeight: 540,
   },
   barraTitulo: {
     backgroundColor: theme.colors.primary,
