@@ -55,8 +55,8 @@ export interface NewsBannerProps {
 }
 
 export function NewsBanner({
-  message = 'Primeira semana de desenvolvimento do site!',
-  actionText = 'Acesse para ver as novidades!',
+  message = 'Semestre 2027.1 já disponível no UnBook!',
+  actionText = 'Confira as turmas e avaliações atualizadas!',
   onPressAction,
   onDismiss,
 }: NewsBannerProps) {

@@ -15,6 +15,7 @@ import { FeaturesTornPaper } from '../../../components/FeaturesTornPaper';
 import { getTransitionHeight } from '../../../components/HeroTornPaper';
 import { useInView } from '../../../hooks/useInView';
 import { CubeTransition } from '../../../components/CubeTransition';
+import { UnbookLogo } from '../../../components/UnbookLogo';
 
 // Ícone vetorial de Livro Aberto (usado em Catálogo e Avaliações)
 function BookOpenIcon({
@@ -217,8 +218,8 @@ export function FeaturesSection({ isPageReady }: FeaturesSectionProps = {}) {
   const { width } = useWindowDimensions();
   const [sectionRef, isVisible] = useInView<View>({ threshold: 0.05 });
 
-  // Cor ativa de fundo da seção (muda para a cor do card quando ativado)
-  const [activeColor, setActiveColor] = useState<string>('#009A5E');
+  // Fundo verde oficial UnB preservado em toda a seção
+  const activeColor = '#009A5E';
   // Funcionalidade ativa (ao ser clicada, oculta os outros cards e exibe o conteúdo dela sem o card branco)
   const [selectedFeature, setSelectedFeature] = useState<FeatureItem | null>(null);
 
@@ -234,6 +235,28 @@ export function FeaturesSection({ isPageReady }: FeaturesSectionProps = {}) {
 
   const isMobile = width < 640;
   const isTablet = width >= 640 && width < 1024;
+
+  const [typedSemestre, setTypedSemestre] = useState('');
+  const [cursorVisivel, setCursorVisivel] = useState(true);
+  const SEMESTRE_ALVO = '2027.1';
+
+  useEffect(() => {
+    if (!isVisible) return;
+    let i = 0;
+    const interval = setInterval(() => {
+      i += 1;
+      setTypedSemestre(SEMESTRE_ALVO.slice(0, i));
+      if (i >= SEMESTRE_ALVO.length) {
+        clearInterval(interval);
+      }
+    }, 115);
+    return () => clearInterval(interval);
+  }, [isVisible]);
+
+  useEffect(() => {
+    const blink = setInterval(() => setCursorVisivel((v) => !v), 520);
+    return () => clearInterval(blink);
+  }, []);
 
   const transitionHeight = getTransitionHeight(width);
   const transitionMarginTop = -transitionHeight;
@@ -364,13 +387,11 @@ export function FeaturesSection({ isPageReady }: FeaturesSectionProps = {}) {
   // Ativação da feat: os outros cards somem, o fundo da tela assume a cor dela
   // e o conteúdo aparece com fundo transparente e elementos em branco puro!
   const handleSelectFeature = (feat: FeatureItem) => {
-    setActiveColor(feat.id === 'horario' ? '#B45309' : feat.iconBgColor);
     setSelectedFeature(feat);
   };
 
   const handleBackToAllFeatures = () => {
     setSelectedFeature(null);
-    setActiveColor('#009A5E');
   };
 
   const handleScrollToSearch = () => {
@@ -444,168 +465,153 @@ export function FeaturesSection({ isPageReady }: FeaturesSectionProps = {}) {
         {/* AO CLICAR EM UM CARD, TITLE E DESCRIPTION SOMEM E SOBRAM APENAS OS ELEMENTOS */}
         {/* ========================================================================= */}
         {!selectedFeature && (
-          <View style={styles.sectionHeaderWrapper}>
-            {/* Tag da seção com seta para rolar até a grade de recursos */}
-            <View style={styles.topTagRow}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Ver recursos do UnBook"
-                onPress={() => {
-                  if (Platform.OS === 'web' && typeof document !== 'undefined') {
-                    const cardsEl = document.getElementById('features-cards-grid');
-                    if (cardsEl) {
-                      cardsEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    }
-                  }
-                }}
-                style={({ pressed }) => [
-                  styles.badgePill,
-                  isMobile && styles.badgePillMobile,
-                  pressed && styles.badgePillPressed,
-                ]}
-              >
-                <View style={styles.badgePillContent}>
-                  <Text style={styles.badgePillText}>POR QUE USAR O UNBOOK?</Text>
-                  <ArrowDownIcon size={12} color="#1F1F1F" />
-                </View>
-              </Pressable>
-            </View>
-
-            {/* Título Principal sempre branco */}
-            <Text
-              style={[
-                styles.sectionTitle,
-                isMobile && styles.sectionTitleMobile,
-                isTablet && styles.sectionTitleTablet,
-              ]}
-            >
-              {isMobile
-                ? 'Tudo que você precisa, num só lugar.'
-                : 'Tudo que você precisa,\nnum só lugar.'}
-            </Text>
-
-            {/* Subtítulo sempre branco */}
-            <Text
-              style={[
-                styles.sectionSubtitle,
-                isMobile && styles.sectionSubtitleMobile,
-              ]}
-            >
-              O UnBook oferece um catálogo abrangente, avaliações detalhadas e planejamento de grade eficiente. Clique em qualquer card abaixo para ver o recurso.
-            </Text>
-          </View>
-        )}
-
-        {/* ========================================================================= */}
-        {/* CENÁRIO 1: CARDS BRANCOS EM GRADE (QUANDO NENHUM ESTÁ ATIVADO) */}
-        {/* ========================================================================= */}
-        {!selectedFeature && (
           <View
             nativeID="features-cards-grid"
             // @ts-ignore
             id="features-cards-grid"
             style={[
-              styles.grid,
-              isMobile && styles.gridMobile,
-              isTablet && styles.gridTablet,
+              styles.bentoShowcase,
+              (isMobile || isTablet) && styles.bentoShowcaseCompact,
             ]}
           >
-            {features.map((feature, idx) => (
-              <FeatureCard
-                key={feature.id}
-                feature={feature}
-                isMobile={isMobile}
-                isTablet={isTablet}
-                index={idx}
-                isVisible={isVisible}
-                onPress={() => handleSelectFeature(feature)}
-              />
-            ))}
-          </View>
-        )}
+            {/* Lado Esquerdo: Título + Subtítulo + 2 Botões (estilo da imagem anexada) */}
+            <View style={styles.bentoLeftCol}>
+              <View style={styles.bentoTopPill}>
+                <Text style={styles.bentoTopPillText}>NOVIDADES 2027.1 ↗</Text>
+              </View>
 
-        {/* ========================================================================= */}
-        {/* CENÁRIO 2: CARD ATIVADO -> OS OUTROS CARDS SOMEM, SEM ESSE CARD BRANCO! */}
-        {/* O CONTEÚDO FICA COM FUNDO TRANSPARENTE E ELEMENTOS NA COR BRANCA! */}
-        {/* ========================================================================= */}
-        {selectedFeature && (
-          <View style={[styles.activeFeatureWrapper, isMobile && styles.activeFeatureWrapperMobile]}>
-            {/* Barra Superior: Botão Voltar + Categoria */}
-            <View style={styles.activeTopBar}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Voltar para todas as funcionalidades"
-                onPress={handleBackToAllFeatures}
-                onHoverIn={() => setBackBtnHovered(true)}
-                onHoverOut={() => setBackBtnHovered(false)}
-                style={({ pressed }) => [
-                  styles.activeBackButton,
-                  backBtnHovered && styles.activeBackButtonHovered,
-                  pressed && styles.activeBackButtonPressed,
-                ]}
-              >
-                <Text style={styles.activeBackButtonText}>← VOLTAR PARA TODAS AS FUNCIONALIDADES</Text>
-              </Pressable>
+              <Text style={[styles.bentoHeadline, isMobile && styles.bentoHeadlineMobile]}>
+                {'Seja bem-vindo ao '}
+                <Text style={styles.bentoHeadlineBlue}>
+                  {'semestre de '}
+                  {typedSemestre || ' '}
+                  <Text style={{ opacity: cursorVisivel ? 1 : 0 }}>|</Text>
+                </Text>
+                {' para facilitar sua vida na UnB'}
+              </Text>
 
-              <View style={styles.activeBadgePill}>
-                <Text style={styles.activeBadgePillText}>{selectedFeature.badge}</Text>
+              <Text style={styles.bentoSubtext}>
+                Turmas de 2027.1 sincronizadas com o SIGAA, suporte a múltiplos docentes, vagas ao vivo e avaliações reais da comunidade.
+              </Text>
+
+              <View style={styles.bentoActionsRow}>
+                <Pressable
+                  onPress={() => handleSelectFeature(features[0])}
+                  style={({ pressed }) => [
+                    styles.bentoBtnPrimary,
+                    pressed && { transform: [{ translateY: 1 }] },
+                  ]}
+                >
+                  <Text style={styles.bentoBtnPrimaryText}>Explorar catálogo ↗</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => handleSelectFeature(features[1])}
+                  style={({ pressed }) => [
+                    styles.bentoBtnSecondary,
+                    pressed && { transform: [{ translateY: 1 }] },
+                  ]}
+                >
+                  <Text style={styles.bentoBtnSecondaryText}>Ver avaliações</Text>
+                </Pressable>
               </View>
             </View>
 
-            {/* Conteúdo Ativo Transparente (Sem caixa de card branca!) */}
-            <View style={styles.activeContentContainer}>
-              {/* Linha com Ícone e Título da Feat */}
-              <View style={[styles.activeHeaderRow, isMobile && styles.activeHeaderRowMobile]}>
-                <View style={styles.activeIconCircle}>
-                  {selectedFeature.icon(34, '#FFFFFF')}
+            {/* Lado Direito: Rearranjo bento exato com Avaliações, Catálogo e Grade */}
+            <View style={[styles.bentoRightCol, isMobile && styles.bentoRightColMobile]}>
+              {/* Card 1 (Esquerda do Bento): Avaliações */}
+              <Pressable
+                onPress={() => handleSelectFeature(features[1])}
+                style={({ pressed }) => [
+                  styles.bentoProgressCard,
+                  pressed && { transform: [{ translateY: 2 }] },
+                ]}
+              >
+              <View style={styles.bentoFloatingPurple}>
+                  <Text style={styles.bentoFloatingPurpleText}>+12.400 avaliações</Text>
                 </View>
 
-                <View style={styles.activeHeaderTexts}>
-                  <Text style={[styles.activeMainTitle, isMobile && styles.activeMainTitleMobile]}>
-                    {selectedFeature.extendedTitle}
-                  </Text>
-                  <Text style={styles.activeSubtitle}>
-                    {selectedFeature.description}
+                <View>
+                  <Text style={styles.bentoCardTitle}>Avaliações Reais</Text>
+                  <Text style={styles.bentoCardDesc}>
+                    Notas de didática, dificuldade e relatos anônimos dos alunos.
                   </Text>
                 </View>
-              </View>
 
-              <View style={styles.activeDividerLine} />
-
-              {/* Explicação Profunda */}
-              <Text style={styles.activeLongText}>
-                {selectedFeature.longDescription}
-              </Text>
-
-              {/* Diferenciais Transparentes com Borda Branca e Marcadores */}
-              <Text style={styles.activeHighlightsHeading}>DIFERENCIAIS PARA OS ALUNOS DA UNB:</Text>
-              <View style={[styles.activeHighlightsRow, isMobile && styles.activeHighlightsRowMobile]}>
-                {selectedFeature.highlights.map((item, i) => (
-                  <View key={i} style={styles.activeHighlightBox}>
-                    <View style={styles.activeCheckCircle}>
-                      <Text style={styles.activeCheckmark}>✓</Text>
-                    </View>
-                    <Text style={styles.activeHighlightText}>{item}</Text>
+                <View style={styles.bentoChartArea}>
+                  <View style={styles.bentoGreenBadge}>
+                    <Text style={styles.bentoGreenBadgeText}>4.8 / 5</Text>
                   </View>
-                ))}
-              </View>
+                  <Svg width="100%" height={76} viewBox="0 0 220 76" fill="none">
+                    <Path
+                      d="M0 64 Q 35 28, 70 48 T 140 34 T 220 18 L 220 76 L 0 76 Z"
+                      fill="rgba(19, 73, 235, 0.16)"
+                    />
+                    <Path
+                      d="M0 64 Q 35 28, 70 48 T 140 34 T 220 18"
+                      stroke="#1349EB"
+                      strokeWidth="3"
+                      fill="none"
+                    />
+                  </Svg>
+                </View>
 
-              {/* Botão de Ação Direta para Navegar */}
-              <View style={styles.activeActionRow}>
+                <View style={styles.bentoViewPill}>
+                  <Text style={styles.bentoViewPillText}>Ver avaliações ◉</Text>
+                </View>
+              </Pressable>
+
+              {/* Coluna Direita Empilhada: Catálogo (topo) + Grade (base) */}
+              <View style={styles.bentoRightStack}>
+                {/* Card 2 (Topo): Catálogo SIGAA */}
                 <Pressable
-                  accessibilityRole="button"
-                  onPress={handleScrollToSearch}
-                  onHoverIn={() => setCtaBtnHovered(true)}
-                  onHoverOut={() => setCtaBtnHovered(false)}
+                  onPress={() => handleSelectFeature(features[0])}
                   style={({ pressed }) => [
-                    styles.activeCtaBtn,
-                    ctaBtnHovered && styles.activeCtaBtnHovered,
-                    pressed && styles.activeCtaBtnPressed,
+                    styles.bentoCatalogCard,
+                    pressed && { transform: [{ translateY: 2 }] },
                   ]}
                 >
-                  <Text style={styles.activeCtaBtnText}>
-                    {selectedFeature.actionText}
+                  <UnbookLogo width={140} />
+                  <View style={styles.bentoCatalogBadge}>
+                    <Text style={styles.bentoCatalogBadgeText}>Catálogo 2027.1 • +16k matérias</Text>
+                  </View>
+                </Pressable>
+
+                {/* Card 3 (Base): Monte sua Grade */}
+                <Pressable
+                  onPress={() => handleSelectFeature(features[3])}
+                  style={({ pressed }) => [
+                    styles.bentoGradeCard,
+                    pressed && { transform: [{ translateY: 2 }] },
+                  ]}
+                >
+                  <Text style={styles.bentoGradeTitle}>
+                    Monte sua grade completa sem conflitos de horário
                   </Text>
+                  <View style={styles.bentoAvatarStack}>
+                    {['CIC', 'MAT', 'FGA', 'FCE', 'FUP'].map((sigla, i) => (
+                      <View
+                        key={sigla}
+                        style={[
+                          styles.bentoAvatarCircle,
+                          i > 0 && { marginLeft: -8 },
+                          {
+                            backgroundColor:
+                              ['#009A5E', '#1349EB', '#FAE100', '#FE4141', '#1F1F1F'][i],
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.bentoAvatarText,
+                            sigla === 'FGA' && { color: '#1F1F1F' },
+                          ]}
+                        >
+                          {sigla}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                  <Text style={styles.bentoGradeFooter}>+4 campi e turmas 2027.1</Text>
                 </Pressable>
               </View>
             </View>
@@ -738,6 +744,261 @@ const styles = StyleSheet.create({
     fontSize: 32,
     lineHeight: 38,
   },
+  bentoShowcase: {
+    width: '100%',
+    maxWidth: 1240,
+    backgroundColor: 'transparent',
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 36,
+  },
+  bentoShowcaseCompact: {
+    flexDirection: 'column',
+    paddingVertical: 8,
+    gap: 24,
+  },
+  bentoLeftCol: {
+    flex: 1,
+    width: '100%',
+    gap: 16,
+  },
+  bentoTopPill: {
+    alignSelf: 'flex-start',
+    borderWidth: 2,
+    borderColor: '#1F1F1F',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    backgroundColor: '#FAE100',
+    ...(Platform.OS === 'web' ? ({ boxShadow: '2px 2px 0px #1F1F1F' } as object) : {}),
+  },
+  bentoTopPillText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: '#1F1F1F',
+  },
+  bentoHeadline: {
+    fontSize: 40,
+    lineHeight: 48,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.8,
+  },
+  bentoHeadlineMobile: {
+    fontSize: 28,
+    lineHeight: 34,
+  },
+  bentoHeadlineBlue: {
+    color: '#FAE100',
+  },
+  bentoSubtext: {
+    fontSize: 15.5,
+    lineHeight: 24,
+    color: 'rgba(255, 255, 255, 0.92)',
+    maxWidth: 460,
+  },
+  bentoActionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginTop: 6,
+  },
+  bentoBtnPrimary: {
+    backgroundColor: '#1349EB',
+    borderWidth: 2,
+    borderColor: '#1F1F1F',
+    borderRadius: 999,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '3px 3px 0px #1F1F1F', cursor: 'pointer' } as object)
+      : {}),
+  },
+  bentoBtnPrimaryText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '900',
+  },
+  bentoBtnSecondary: {
+    backgroundColor: '#FAE100',
+    borderWidth: 2,
+    borderColor: '#1F1F1F',
+    borderRadius: 999,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '3px 3px 0px #1F1F1F', cursor: 'pointer' } as object)
+      : {}),
+  },
+  bentoBtnSecondaryText: {
+    color: '#1F1F1F',
+    fontSize: 13.5,
+    fontWeight: '900',
+  },
+  bentoRightCol: {
+    flex: 1.1,
+    width: '100%',
+    flexDirection: 'row',
+    gap: 14,
+    alignItems: 'stretch',
+  },
+  bentoRightColMobile: {
+    flexDirection: 'column',
+  },
+  bentoProgressCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#1F1F1F',
+    borderRadius: 16,
+    padding: 18,
+    justifyContent: 'space-between',
+    minHeight: 280,
+    position: 'relative',
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '5px 5px 0px #1F1F1F', cursor: 'pointer' } as object)
+      : {}),
+  },
+  bentoFloatingPurple: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#FCFAEC',
+    borderWidth: 1.5,
+    borderColor: '#1F1F1F',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: 8,
+  },
+  bentoFloatingPurpleText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#1349EB',
+  },
+  bentoCardTitle: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: '#1F1F1F',
+    marginBottom: 4,
+  },
+  bentoCardDesc: {
+    fontSize: 12.5,
+    color: '#4B5563',
+    lineHeight: 18,
+  },
+  bentoChartArea: {
+    marginTop: 10,
+    position: 'relative',
+  },
+  bentoGreenBadge: {
+    alignSelf: 'center',
+    backgroundColor: '#009A5E',
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    marginBottom: 4,
+  },
+  bentoGreenBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  bentoViewPill: {
+    alignSelf: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#1F1F1F',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    marginTop: 8,
+  },
+  bentoViewPillText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#1F1F1F',
+  },
+  bentoRightStack: {
+    flex: 1,
+    gap: 14,
+  },
+  bentoCatalogCard: {
+    flex: 1,
+    backgroundColor: '#1349EB',
+    borderWidth: 2,
+    borderColor: '#1F1F1F',
+    borderRadius: 16,
+    padding: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    minHeight: 145,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '5px 5px 0px #1F1F1F', cursor: 'pointer' } as object)
+      : {}),
+  },
+  bentoCatalogBadge: {
+    backgroundColor: '#FAE100',
+    borderWidth: 1.5,
+    borderColor: '#1F1F1F',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  bentoCatalogBadgeText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#1F1F1F',
+  },
+  bentoGradeCard: {
+    flex: 1,
+    backgroundColor: '#FCFAEC',
+    borderWidth: 2,
+    borderColor: '#1F1F1F',
+    borderRadius: 16,
+    padding: 16,
+    justifyContent: 'space-between',
+    gap: 10,
+    minHeight: 155,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '5px 5px 0px #1F1F1F', cursor: 'pointer' } as object)
+      : {}),
+  },
+  bentoGradeTitle: {
+    fontSize: 14.5,
+    fontWeight: '900',
+    color: '#1F1F1F',
+    lineHeight: 20,
+  },
+  bentoAvatarStack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  bentoAvatarCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bentoAvatarText: {
+    color: '#FFFFFF',
+    fontSize: 8.5,
+    fontWeight: '900',
+  },
+  bentoGradeFooter: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#4B5563',
+  },
+  semestreDestaque: {
+    color: '#FAE100',
+    backgroundColor: '#1F1F1F',
+    paddingHorizontal: 10,
+    borderRadius: 6,
+  },
   sectionTitleMobile: {
     fontSize: 24,
     lineHeight: 30,
@@ -788,6 +1049,8 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 260,
     maxWidth: 340,
+    position: 'relative',
+    overflow: 'hidden',
     shadowColor: '#1F1F1F',
     shadowOffset: { width: 5, height: 5 },
     shadowOpacity: 1,

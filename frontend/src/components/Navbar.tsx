@@ -349,7 +349,7 @@ export function Navbar({
                   onPressDonate?.();
                 }}
               >
-                <Text style={styles.mobileLinkText}>Como Ajudar / Apoiar ☕</Text>
+                <Text style={styles.mobileLinkText}>Como Ajudar / Apoiar</Text>
               </Pressable>
             </View>
 
@@ -534,6 +534,8 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     paddingVertical: 7,
     paddingHorizontal: 16,
+    position: 'relative',
+    overflow: 'hidden',
     shadowColor: '#1F1F1F',
     shadowOffset: { width: 2, height: 2 },
     shadowOpacity: 1,
@@ -559,6 +561,8 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     paddingVertical: 7,
     paddingHorizontal: 18,
+    position: 'relative',
+    overflow: 'hidden',
     shadowColor: '#1F1F1F',
     shadowOffset: { width: 2, height: 2 },
     shadowOpacity: 1,

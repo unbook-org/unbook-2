@@ -107,6 +107,7 @@ function BlocoMetricas({
 interface CabecalhoMateriaProps {
   materia: MateriaDetalhe;
   secaoAtiva?: SecaoMateria;
+  mostrarTurmas?: boolean;
   onVoltar?: () => void;
   onRolarParaSecao?: (secao: SecaoMateria) => void;
 }
@@ -114,16 +115,18 @@ interface CabecalhoMateriaProps {
 export function CabecalhoMateria({
   materia,
   secaoAtiva = 'ementa',
+  mostrarTurmas = true,
   onVoltar,
   onRolarParaSecao,
 }: CabecalhoMateriaProps) {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
   const isCompacto = width < 980;
-  const totalTurmas = materia.turmas?.length ?? 0;
+  const semestres = [...new Set((materia.turmas ?? []).map((t) => t.semestre).filter(Boolean))].sort().reverse();
+  const semestre = semestres[0] || semestreAtual();
+  const totalTurmas = (materia.turmas ?? []).filter((t) => t.semestre === semestre).length;
   const nomeMateriaFormatado = formatarNomeProfessor(materia.nome);
   const nomeDeptoFormatado = formatarNomeDepartamentoLimpo(materia.departamento?.nome);
-  const semestre = semestreAtual();
   const capa = selecionarCapaDepartamento(materia.departamento?.codigo, materia.departamento?.nome);
 
   const temResumoIA = Boolean(materia.resumo_ia?.resumo_claro);
@@ -142,7 +145,7 @@ export function CabecalhoMateria({
     { id: 'feedbacks', label: 'Como é cursar' },
     { id: 'docentes', label: 'Docentes' },
     { id: 'perguntas', label: 'Perguntas frequentes' },
-    { id: 'turmas', label: 'Turmas' },
+    ...(mostrarTurmas ? [{ id: 'turmas' as const, label: 'Turmas' }] : []),
   ];
 
   return (
@@ -247,7 +250,8 @@ export function CabecalhoMateria({
                 rotulo="REGISTROS DE TURMA"
                 subrotulo={`Na listagem de ${semestre}`}
                 cor={theme.colors.secondary}
-                icone={<IconeCapelo tamanho={16} cor={theme.colors.dark} />}
+                corTexto={theme.colors.white}
+                icone={<IconeCapelo tamanho={16} cor={theme.colors.white} />}
               />
             </View>
           </View>
@@ -443,7 +447,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   colunaMetricas: {
-    width: 320,
+    width: 340,
     gap: 10,
   },
   colunaMetricasLarga: {
@@ -452,47 +456,46 @@ const styles = StyleSheet.create({
   metricaCard: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 12,
     borderWidth: 2,
     borderColor: theme.colors.dark,
+    borderRadius: 6,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 12,
     ...sombra(3),
   },
   metricaEsquerda: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    minWidth: 88,
   },
   metricaIcone: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: 'rgba(255,255,255,0.45)',
-    borderWidth: 1.5,
-    borderColor: theme.colors.dark,
+    width: 28,
+    height: 28,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   metricaValor: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '900',
-    letterSpacing: -0.5,
+    letterSpacing: -0.4,
   },
   metricaTextos: {
     flex: 1,
-    gap: 1,
+    alignItems: 'flex-end',
   },
   metricaRotulo: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '900',
     letterSpacing: 0.6,
   },
   metricaSubrotulo: {
     fontSize: 11,
     fontWeight: '600',
-    opacity: 0.85,
+    opacity: 0.88,
   },
   barraAncoras: {
     width: '100%',

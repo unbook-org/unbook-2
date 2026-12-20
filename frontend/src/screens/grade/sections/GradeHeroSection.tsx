@@ -302,7 +302,7 @@ export function GradeHeroSection({
               <Text style={styles.editorialPillText}>24 CRÉDITOS</Text>
             </View>
             <View style={styles.editorialPill}>
-              <Text style={styles.editorialPillText}>2026.2</Text>
+              <Text style={styles.editorialPillText}>2027.1</Text>
             </View>
           </View>
         </View>
@@ -355,7 +355,7 @@ export function GradeHeroSection({
                     Turmas separadas direto das páginas de matérias e docentes.
                   </Text>
                   <View style={styles.miniSavedBox}>
-                    <Text style={styles.miniSavedLabel}>SEPARADAS PARA 2026.2</Text>
+                    <Text style={styles.miniSavedLabel}>SEPARADAS PARA 2027.1</Text>
                     <Text style={styles.miniSavedValue}>5 tickets prontos</Text>
                   </View>
                   <View style={styles.widgetDarkBar}>
@@ -383,7 +383,7 @@ export function GradeHeroSection({
                 <View style={styles.calendarHeader}>
                   <View style={styles.calendarTitleGroup}>
                     <Text style={[styles.calendarMonthTitle, isMobile && styles.calendarMonthTitleMobile]}>
-                      Semestre 2026.2
+                      Semestre 2027.1
                     </Text>
                     <View style={styles.conflictFreeBadge}>
                       <View style={styles.greenDot} />

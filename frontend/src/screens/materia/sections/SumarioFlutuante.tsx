@@ -26,6 +26,7 @@ interface SumarioFlutuanteProps {
   nomeMateria: string;
   secaoAtiva: SecaoMateria;
   visivel: boolean;
+  mostrarTurmas?: boolean;
   topOffset?: number;
   onSelecionarSecao: (secao: SecaoMateria) => void;
 }
@@ -35,6 +36,7 @@ export function SumarioFlutuante({
   nomeMateria,
   secaoAtiva,
   visivel,
+  mostrarTurmas = true,
   topOffset = 64,
   onSelecionarSecao,
 }: SumarioFlutuanteProps) {
@@ -79,7 +81,10 @@ export function SumarioFlutuante({
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.links}
         >
-          {SECOES_SUMARIO.map((item) => {
+          {(mostrarTurmas
+            ? SECOES_SUMARIO
+            : SECOES_SUMARIO.filter((s) => s.id !== 'turmas')
+          ).map((item) => {
             const ativa = secaoAtiva === item.id;
             return (
               <Pressable

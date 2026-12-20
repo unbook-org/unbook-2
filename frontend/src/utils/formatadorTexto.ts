@@ -172,6 +172,23 @@ export function obterIniciaisDocente(nomeCompleto?: string | null): string {
 }
 
 /**
+ * Verifica se a URL de foto do docente é real (descarta placeholders pretos/padrão do SIGAA).
+ */
+export function ehFotoDocenteValida(url?: string | null): boolean {
+  if (!url) return false;
+  const limpa = url.trim();
+  if (!limpa) return false;
+  if (
+    /no[-_]?picture|sem[-_]?foto|default[-_]?avatar|avatar[-_]?padrao|silhueta|placeholder|blank|user\.png|usuario\.png/i.test(
+      limpa,
+    )
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Formata o nome extenso de um departamento removendo prefixos redundantes do SIGAA.
  * Exemplo: "CAMPUS UNB GAMA: FACULDADE DE CIÊNCIAS E TECNOLOGIAS EM ENGENHARIA"
  *       -> "Faculdade de Ciências e Tecnologias em Engenharia"

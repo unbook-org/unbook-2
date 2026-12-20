@@ -74,3 +74,11 @@ yarn-debug.log*
 yarn-error.log*
 # Claude Code (configuração pessoal)
 .claude/settings.local.json
+
+# Data Pipeline (monorepo)
+data-pipeline/venv/
+data-pipeline/data/raw/
+data-pipeline/data/processed/
+data-pipeline/fb_cookies.json
+data-pipeline/*.db
+data-pipeline/venv

@@ -1,14 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  Platform,
-  useWindowDimensions,
-  Linking,
   Animated,
   Easing,
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
 } from 'react-native';
 import { AnimatedCounter } from '../../../components/AnimatedCounter';
 import { CartoonButton } from '../../../components/CartoonButton';
@@ -17,139 +17,102 @@ import { useInView } from '../../../hooks/useInView';
 interface StatCardProps {
   endNumber: number;
   prefix?: string;
+  tag: string;
   title: string;
   subtitle: string;
-  description: string;
+  captureDetails: string[];
   pillText: string;
-  chartTag: string;
+  cardBg: string;
   accentColor: string;
-  index: number;
+  baseHeight: number;
+  expandedHeight: number;
   isVisible: boolean;
-  targetHeight: number;
   isMobile: boolean;
 }
 
 function StatCard({
   endNumber,
   prefix = '',
+  tag,
   title,
   subtitle,
-  description,
+  captureDetails,
   pillText,
-  chartTag,
+  cardBg,
   accentColor,
-  index,
+  baseHeight,
+  expandedHeight,
   isVisible,
-  targetHeight,
   isMobile,
 }: StatCardProps) {
   const [isHovered, setIsHovered] = useState(false);
-  const tiltDeg = index % 2 === 0 ? -1 : 1;
-
-  // Animação de crescimento da altura do card em formato de gráfico
-  // O card começa pequeno (180px) e conforme os números contam até o final,
-  // a altura se expande verticalmente para cima até o targetHeight!
-  const [heightAnim] = useState(() => new Animated.Value(0));
+  const [expandAnim] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
-    if (!isVisible) return;
-
-    Animated.timing(heightAnim, {
-      toValue: 1,
-      duration: 2200,
-      easing: Easing.bezier(0.16, 1, 0.3, 1),
+    Animated.timing(expandAnim, {
+      toValue: isHovered ? 1 : 0,
+      duration: 240,
+      easing: Easing.bezier(0.22, 1, 0.36, 1),
       useNativeDriver: false,
     }).start();
-  }, [isVisible, heightAnim]);
+  }, [isHovered, expandAnim]);
 
-  const minHeight = isMobile ? 220 : 180;
-  const finalHeight = isMobile
-    ? index === 0
-      ? 300
-      : index === 1
-      ? 340
-      : 380
-    : targetHeight;
-
-  const animatedHeight = heightAnim.interpolate({
+  const animatedHeight = expandAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [minHeight, finalHeight],
+    outputRange: [baseHeight, expandedHeight],
   });
 
   return (
     <Animated.View
       style={[
-        styles.statCardWrapper,
-        { height: animatedHeight },
+        styles.dockCardWrap,
+        isMobile ? styles.dockCardWrapMobile : { height: animatedHeight },
       ]}
     >
       <Pressable
+        onPress={() => setIsHovered((v) => !v)}
         onHoverIn={() => setIsHovered(true)}
         onHoverOut={() => setIsHovered(false)}
-        style={({ pressed }) => [
-          styles.statCard,
-          { borderColor: '#000000' },
-          isHovered && {
-            transform: [
-              { translateY: -6 },
-              { rotate: `${tiltDeg}deg` },
-              { scale: 1.015 },
-            ],
-            boxShadow: `7px 7px 0px ${accentColor}`,
-          },
-          pressed && {
-            transform: [{ translateY: 2 }, { scale: 0.98 }],
-            boxShadow: '2px 2px 0px #000000',
-          },
+        style={[
+          styles.dockCard,
+          { backgroundColor: cardBg },
+          isHovered && styles.dockCardHovered,
         ]}
+        accessibilityRole="button"
+        accessibilityLabel={`${title} - passe o mouse ou toque para ver detalhes da captura`}
       >
-        {/* Topo do Card: Tag de Nível do Gráfico & Barra Colorida */}
-        <View>
-          <View style={styles.chartHeaderRow}>
-            <View style={[styles.chartLevelPill, { borderColor: accentColor }]}>
-              <Text style={[styles.chartLevelText, { color: accentColor }]}>{chartTag}</Text>
-            </View>
-            <View style={[styles.chartTopLine, { backgroundColor: accentColor }]} />
-          </View>
+        <View style={{ zIndex: 2 }}>
+          <Text style={styles.dockTag}>{tag}</Text>
 
-          {/* Número que cresce dinamicamente com animação */}
-          <View style={styles.numberWrapper}>
+          <View style={styles.numberRow}>
             <AnimatedCounter
               end={endNumber}
               prefix={prefix}
               trigger={isVisible}
-              duration={2200}
-              style={[styles.statNumber, { color: accentColor }]}
+              duration={1800}
+              style={styles.dockNumber}
             />
           </View>
 
-          <Text style={[styles.statTitle, { color: accentColor }]}>{title}</Text>
-          <Text style={styles.statSubtitle}>{subtitle}</Text>
-          <Text style={styles.statDescription}>{description}</Text>
+          <Text style={styles.dockTitle}>{title}</Text>
+          <Text style={styles.dockSubtitle}>{subtitle}</Text>
+
+          {isHovered && (
+            <View style={styles.captureBox}>
+              <Text style={styles.captureHeader}>DETALHES DA CAPTURA:</Text>
+              {captureDetails.map((item, i) => (
+                <Text key={i} style={styles.captureItem}>
+                  + {item}
+                </Text>
+              ))}
+            </View>
+          )}
         </View>
 
-        {/* Rodapé do Card com Barra de Progresso e Indicador */}
-        <View style={styles.cardFooterArea}>
-          {/* Barra visual de preenchimento tipo gráfico */}
-          <View style={styles.chartBarTrack}>
-            <Animated.View
-              style={[
-                styles.chartBarFill,
-                {
-                  backgroundColor: accentColor,
-                  width: heightAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: ['15%', '100%'],
-                  }),
-                },
-              ]}
-            />
-          </View>
-
-          <View style={styles.cardPill}>
-            <View style={[styles.greenDot, { backgroundColor: accentColor }]} />
-            <Text style={styles.cardPillText}>{pillText}</Text>
-          </View>
+        <View style={[styles.dockPill, { backgroundColor: accentColor }]}>
+          <Text style={styles.dockPillText}>
+            {isHovered ? pillText.toUpperCase() : '[ VER CAPTURA ]'}
+          </Text>
         </View>
       </Pressable>
     </Animated.View>
@@ -159,10 +122,9 @@ function StatCard({
 export function StatsSection() {
   const { width } = useWindowDimensions();
   const [sectionRef, isVisible] = useInView<View>({ threshold: 0.1 });
-  const isMobile = width < 640;
-  const isTablet = width >= 640 && width < 1024;
+  const isMobile = width < 768;
 
-  const handleOpenSchedule = () => {
+  const handleOpenRepo = () => {
     const url = 'https://github.com/unbook-org/unbook-2';
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.open(url, '_blank', 'noopener,noreferrer');
@@ -174,104 +136,119 @@ export function StatsSection() {
   return (
     <View ref={sectionRef} style={styles.sectionWrapper}>
       <View style={styles.container}>
-        {/* Tag do Topo */}
         <View style={styles.badgeWrapper}>
           <View style={styles.badgePill}>
             <Text style={styles.badgePillText}>DADOS TRANSPARENTES AO VIVO DA UNB</Text>
           </View>
         </View>
 
-        {/* Título e Subtítulo */}
         <Text style={[styles.mainTitle, isMobile && styles.mainTitleMobile]}>
           A UnB em Números Reais e Atualizados.
         </Text>
         <Text style={styles.mainSubtitle}>
-          Dados coletados da comunidade discente e sincronizados semestralmente com o catálogo de turmas e departamentos.
+          Passe o mouse sobre os blocos abaixo para expandir e ver os detalhes da captura direta do SIGAA.
         </Text>
 
-        {/* Grade com os 3 Cards em Formato de Gráfico Crescente (Heights: 360px -> 430px -> 500px) */}
-        <View
-          style={[
-            styles.cardsGrid,
-            isTablet && styles.cardsGridTablet,
-            isMobile && styles.cardsGridMobile,
-          ]}
-        >
-          {/* Card 1 - Departamentos e Unidades (Nível 1 • 360px) */}
-          <StatCard
-            endNumber={100}
-            prefix="+"
-            title="departamentos acadêmicos."
-            subtitle="Faculdades e institutos da UnB."
-            description="De Darcy Ribeiro a Ceilândia, Gama e Planaltina, englobando todas as faculdades e unidades acadêmicas."
-            pillText="4 campi integrados (Darcy, FGA, FCE, FUP)"
-            chartTag="HISTOGRAMA • NÍVEL 1"
-            accentColor="#1349EB" // Azul vibrante da UnB
-            index={0}
-            isVisible={isVisible}
-            targetHeight={360}
-            isMobile={isMobile}
-          />
+        {/* Palco escuro com os 3 cards encaixados na base */}
+        <View style={[styles.darkStage, isMobile && styles.darkStageMobile]}>
+          <View style={styles.stageTopBar}>
+            <Text style={styles.stageBrand}>UNBOOK • DATA PIPELINE</Text>
+            <View style={styles.stageChipsRow}>
+              <View style={styles.stageChip}>
+                <Text style={styles.stageChipText}>DARCY</Text>
+              </View>
+              <View style={styles.stageChip}>
+                <Text style={styles.stageChipText}>FGA</Text>
+              </View>
+              <View style={styles.stageChip}>
+                <Text style={styles.stageChipText}>FCE</Text>
+              </View>
+              <View style={styles.stageChip}>
+                <Text style={styles.stageChipText}>FUP</Text>
+              </View>
+            </View>
+          </View>
 
-          {/* Card 2 - 16.000 Matérias (Nível 2 • 430px) */}
-          <StatCard
-            endNumber={16000}
-            prefix="+"
-            title="matérias cadastradas."
-            subtitle="Disciplinas dos 4 campi da UnB."
-            description="Catálogo completo de disciplinas com histórico semestral de turmas, ementas e orientações discentes."
-            pillText="Catálogo sincronizado com SIGAA"
-            chartTag="HISTOGRAMA • NÍVEL 2"
-            accentColor="#009A5E" // Verde oficial UnB
-            index={1}
-            isVisible={isVisible}
-            targetHeight={430}
-            isMobile={isMobile}
-          />
+          <View style={[styles.dockGrid, isMobile && styles.dockGridMobile]}>
+            <StatCard
+              endNumber={100}
+              prefix="+"
+              tag="Departamentos"
+              title="unidades acadêmicas."
+              subtitle="Faculdades, institutos e centros de todos os 4 campi da UnB."
+              captureDetails={[
+                'Mapeamento completo via busca_componentes.jsf',
+                'Siglas e códigos oficiais sincronizados',
+                'Separação automática entre Graduação e Pós',
+              ]}
+              pillText="4 campi integrados"
+              cardBg="#9EEFB8"
+              accentColor="#1F1F1F"
+              baseHeight={250}
+              expandedHeight={345}
+              isVisible={isVisible}
+              isMobile={isMobile}
+            />
 
-          {/* Card 3 - 2.800 Professores (Nível 3 • 500px) */}
-          <StatCard
-            endNumber={2800}
-            prefix="+"
-            title="professores ativos."
-            subtitle="Docentes avaliados pela comunidade."
-            description="Docentes cadastrados nos 4 campi com avaliações sinceras e anônimas sobre metodologia, provas e didática."
-            pillText="Comunidade docente avaliada"
-            chartTag="HISTOGRAMA • NÍVEL 3 (PICO)"
-            accentColor="#FE4141" // Vermelho destaque
-            index={2}
-            isVisible={isVisible}
-            targetHeight={500}
-            isMobile={isMobile}
-          />
+            <StatCard
+              endNumber={16000}
+              prefix="+"
+              tag="Disciplinas"
+              title="matérias cadastradas."
+              subtitle="Ementas, créditos, pré-requisitos e turmas ofertadas em 2027.1."
+              captureDetails={[
+                'Leitura de vagas ofertadas e ocupadas ao vivo',
+                'Histórico preservado (2026.2 + 2027.1)',
+                'Árvore de pré-requisitos e equivalências',
+              ]}
+              pillText="Catálogo SIGAA 2027.1"
+              cardBg="#C7B8FF"
+              accentColor="#1F1F1F"
+              baseHeight={280}
+              expandedHeight={375}
+              isVisible={isVisible}
+              isMobile={isMobile}
+            />
+
+            <StatCard
+              endNumber={2800}
+              prefix="+"
+              tag="Docentes"
+              title="professores ativos."
+              subtitle="Vínculos reais por turma (incluindo turmas com 2+ professores)."
+              captureDetails={[
+                'Tabela N:N turmas_professores sincronizada',
+                'Avaliações atemporais ligadas ao docente',
+                'Zero-Knowledge HMAC-SHA256 nas reviews',
+              ]}
+              pillText="Comunidade avaliada"
+              cardBg="#FF6B2B"
+              accentColor="#1F1F1F"
+              baseHeight={315}
+              expandedHeight={405}
+              isVisible={isVisible}
+              isMobile={isMobile}
+            />
+          </View>
         </View>
 
-        {/* Indicador de última captura */}
         <View style={styles.syncRow}>
           <View style={styles.syncDot} />
           <Text style={styles.syncText}>
-            Sincronização contínua com os servidores do SIGAA • Semestre Letivo 2026/1
+            Sincronização contínua com os servidores do SIGAA • Semestre Letivo 2027.1
           </Text>
         </View>
 
-        {/* Card Inferior de Explicação & Cronograma */}
         <View style={[styles.infoBanner, isMobile && styles.infoBannerMobile]}>
-          <View style={styles.infoLeft}>
-            <Text style={styles.infoTitle}>Quer ver mais dados da sua faculdade?</Text>
-            <Text style={styles.infoDescription}>
-              Nosso pipeline extrai estatísticas abertas sobre menções, taxas de evasão e aprovação de cada departamento da UnB.
+          <View style={styles.infoBannerLeft}>
+            <Text style={styles.infoBannerTitle}>Transparência Total e Código Aberto</Text>
+            <Text style={styles.infoBannerDesc}>
+              Todos os scripts de extração, higienização e contagem estão disponíveis no repositório oficial do UnBook para auditoria da comunidade.
             </Text>
           </View>
-
-          <View style={styles.infoRight}>
-            <CartoonButton
-              variant="white"
-              onPress={handleOpenSchedule}
-              style={styles.actionBtn}
-            >
-              VER CÓDIGO NO GITHUB
-            </CartoonButton>
-          </View>
+          <CartoonButton variant="primary" size="md" showSlideArrow onPress={handleOpenRepo}>
+            VER REPOSITÓRIO
+          </CartoonButton>
         </View>
       </View>
     </View>
@@ -280,258 +257,251 @@ export function StatsSection() {
 
 const styles = StyleSheet.create({
   sectionWrapper: {
-    backgroundColor: '#1F1F1F', // Fundo escuro oficial de dados
-    paddingVertical: 84,
-    paddingHorizontal: 24,
-    alignItems: 'center',
     width: '100%',
+    backgroundColor: '#141413',
+    paddingVertical: 76,
+    paddingHorizontal: 24,
   },
   container: {
+    maxWidth: 1180,
     width: '100%',
-    maxWidth: 1360,
+    alignSelf: 'center',
     alignItems: 'center',
   },
   badgeWrapper: {
-    marginBottom: 16,
+    marginBottom: 14,
   },
   badgePill: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FAE100',
     borderWidth: 2,
-    borderColor: '#000000',
-    borderRadius: 3,
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    shadowColor: '#000000',
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 3,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '3px 3px 0px #000000',
-        } as any)
-      : {}),
+    borderColor: '#1F1F1F',
+    borderRadius: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    ...(Platform.OS === 'web' ? ({ boxShadow: '3px 3px 0px #1F1F1F' } as object) : {}),
   },
   badgePillText: {
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '900',
-    color: '#000000',
-    letterSpacing: 1.2,
+    letterSpacing: 1,
+    color: '#1F1F1F',
   },
   mainTitle: {
-    fontSize: 36,
-    lineHeight: 44,
+    fontSize: 38,
     fontWeight: '900',
     color: '#FFFFFF',
     textAlign: 'center',
     marginBottom: 10,
-    letterSpacing: -0.5,
+    letterSpacing: -0.6,
   },
   mainTitleMobile: {
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: 28,
   },
   mainSubtitle: {
     fontSize: 15,
-    color: '#A3A3A3',
+    color: '#A1A1AA',
     textAlign: 'center',
-    maxWidth: 680,
+    maxWidth: 660,
     lineHeight: 22,
-    marginBottom: 44,
+    marginBottom: 36,
   },
-
-  // Grade de Gráfico (Alinhamento na base: flex-end para os cards crescerem para cima!)
-  cardsGrid: {
-    flexDirection: 'row',
-    alignItems: 'flex-end', // Alinha na base tipo histograma!
-    justifyContent: 'space-between',
-    gap: 24,
+  darkStage: {
     width: '100%',
-    marginBottom: 32,
-    paddingTop: 20,
-    borderBottomWidth: 3,
-    borderBottomColor: 'rgba(255, 255, 255, 0.2)',
-    paddingBottom: 4,
+    backgroundColor: '#1F1F1F',
+    borderRadius: 18,
+    borderWidth: 2,
+    borderColor: '#3A3A36',
+    paddingTop: 22,
+    paddingHorizontal: 24,
+    paddingBottom: 0,
+    minHeight: 450,
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+    ...(Platform.OS === 'web' ? ({ boxShadow: '8px 8px 0px #000000' } as object) : {}),
   },
-  cardsGridTablet: {
-    flexWrap: 'wrap',
-    alignItems: 'stretch',
+  darkStageMobile: {
+    paddingHorizontal: 14,
+    minHeight: 'auto' as unknown as number,
   },
-  cardsGridMobile: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
-    gap: 20,
-  },
-  statCardWrapper: {
-    flex: 1,
-    minWidth: 260,
-  },
-  statCard: {
-    height: '100%',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2.5,
-    borderColor: '#000000',
-    borderRadius: 4,
-    padding: 24,
-    shadowColor: '#000000',
-    shadowOffset: { width: 5, height: 5 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 5,
-    justifyContent: 'space-between', // Espalha o conteúdo com o crescimento
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '5px 5px 0px #000000',
-          cursor: 'pointer',
-          transition:
-            'transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease',
-        } as any)
-      : {}),
-  },
-
-  chartHeaderRow: {
+  stageTopBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    flexWrap: 'wrap',
+    gap: 12,
+    marginBottom: 24,
   },
-  chartLevelPill: {
-    borderWidth: 1.5,
-    borderRadius: 2,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    backgroundColor: '#FAF9F5',
-  },
-  chartLevelText: {
-    fontSize: 9.5,
+  stageBrand: {
+    color: '#FFFFFF',
+    fontSize: 12,
     fontWeight: '900',
-    letterSpacing: 0.8,
+    letterSpacing: 1.2,
   },
-  chartTopLine: {
-    height: 3,
-    width: 24,
-    borderRadius: 2,
+  stageChipsRow: {
+    flexDirection: 'row',
+    gap: 6,
+    flexWrap: 'wrap',
   },
-
-  numberWrapper: {
-    minHeight: 52,
-    justifyContent: 'center',
+  stageChip: {
+    backgroundColor: '#2E2E2B',
+    borderWidth: 1,
+    borderColor: '#4A4A46',
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+  },
+  stageChipText: {
+    color: '#E5E7EB',
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  dockGrid: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 4,
+    width: '100%',
+  },
+  dockGridMobile: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
+    paddingBottom: 16,
+  },
+  dockCardWrap: {
+    flex: 1,
+  },
+  dockCardWrapMobile: {
+    width: '100%',
+  },
+  dockCard: {
+    flex: 1,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
+    padding: 22,
+    justifyContent: 'space-between',
+    position: 'relative',
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderBottomWidth: 0,
+    borderColor: '#1F1F1F',
+    ...(Platform.OS === 'web'
+      ? ({
+          cursor: 'pointer',
+          transition: 'filter 0.2s ease',
+        } as object)
+      : {}),
+  },
+  dockCardHovered: {
+    zIndex: 4,
+  },
+  dockTag: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#1F1F1F',
     marginBottom: 4,
   },
-  statNumber: {
-    fontSize: 42,
+  numberRow: {
+    marginBottom: 4,
+  },
+  dockNumber: {
+    fontSize: 34,
     fontWeight: '900',
-    letterSpacing: -1.2,
+    color: '#1F1F1F',
+    letterSpacing: -1,
   },
-  statTitle: {
-    fontSize: 19,
+  dockTitle: {
+    fontSize: 16,
     fontWeight: '800',
-    marginBottom: 8,
-    letterSpacing: -0.3,
-  },
-  statSubtitle: {
-    fontSize: 13,
-    fontWeight: '700',
     color: '#1F1F1F',
     marginBottom: 6,
   },
-  statDescription: {
-    fontSize: 12.5,
-    color: '#555555',
-    lineHeight: 18,
-    marginBottom: 16,
+  dockSubtitle: {
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: 'rgba(31, 31, 31, 0.82)',
+    fontWeight: '600',
   },
-
-  cardFooterArea: {
-    marginTop: 'auto',
+  captureBox: {
+    marginTop: 14,
+    paddingTop: 10,
+    borderTopWidth: 1.5,
+    borderTopColor: 'rgba(31, 31, 31, 0.25)',
+    gap: 4,
   },
-  chartBarTrack: {
-    width: '100%',
-    height: 6,
-    backgroundColor: '#E5E7EB',
-    borderRadius: 3,
-    overflow: 'hidden',
-    marginBottom: 14,
-  },
-  chartBarFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-
-  cardPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F3F4F6',
-    borderWidth: 1.5,
-    borderColor: '#000000',
-    borderRadius: 3,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    gap: 8,
-  },
-  greenDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  cardPillText: {
-    fontSize: 11.5,
-    fontWeight: '800',
+  captureHeader: {
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.8,
     color: '#1F1F1F',
+    marginBottom: 2,
   },
-
+  captureItem: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1F1F1F',
+    lineHeight: 17,
+  },
+  dockPill: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    marginTop: 16,
+  },
+  dockPillText: {
+    color: '#FFFFFF',
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+  },
   syncRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 40,
+    marginTop: 22,
+    marginBottom: 28,
   },
   syncDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#22C55E',
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: '#009A5E',
   },
   syncText: {
     fontSize: 12.5,
-    color: '#A3A3A3',
-    fontWeight: '600',
+    fontWeight: '700',
+    color: '#A1A1AA',
   },
-
   infoBanner: {
     width: '100%',
-    backgroundColor: '#262626',
+    backgroundColor: '#1F1F1F',
     borderWidth: 2,
-    borderColor: '#404040',
-    borderRadius: 4,
-    padding: 24,
+    borderColor: '#3A3A36',
+    borderRadius: 8,
+    padding: 22,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 24,
+    justifyContent: 'space-between',
+    gap: 20,
+    ...(Platform.OS === 'web' ? ({ boxShadow: '5px 5px 0px #000000' } as object) : {}),
   },
   infoBannerMobile: {
     flexDirection: 'column',
     alignItems: 'flex-start',
   },
-  infoLeft: {
+  infoBannerLeft: {
     flex: 1,
+    gap: 4,
   },
-  infoTitle: {
+  infoBannerTitle: {
     fontSize: 17,
-    fontWeight: '800',
+    fontWeight: '900',
     color: '#FFFFFF',
-    marginBottom: 4,
   },
-  infoDescription: {
+  infoBannerDesc: {
     fontSize: 13.5,
-    color: '#A3A3A3',
+    color: '#D4D4D8',
     lineHeight: 20,
-  },
-  infoRight: {
-    flexShrink: 0,
-  },
-  actionBtn: {
-    minWidth: 210,
   },
 });

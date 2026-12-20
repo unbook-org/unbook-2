@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Platform,
   Pressable,
   ScrollView,
@@ -9,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { SkeletonBlock } from './SkeletonLoader';
 import { theme } from '../constants/theme';
 import type { DepartamentoOpcao } from '../types/materia';
 import { formatarNomeDepartamentoLimpo } from '../utils/formatadorTexto';
@@ -94,7 +94,7 @@ export function SeletorDepartamento({
             autoFocus
             autoCorrect={false}
           />
-          {carregando && <ActivityIndicator color={theme.colors.primary} />}
+          {carregando && <SkeletonBlock width="100%" height={36} />}
           <ScrollView style={styles.lista} nestedScrollEnabled keyboardShouldPersistTaps="handled">
             <Opcao texto="Todos os departamentos" onPress={() => escolher(null)} />
             {opcoes.map((departamento) => (

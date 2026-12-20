@@ -71,7 +71,7 @@ export function MetricasResumoSection({
         id: String(Date.now()),
         autor_anonimo: `Anônimo #${Math.floor(1000 + Math.random() * 9000)}`,
         curso_autor: 'Estudante UnB',
-        semestre: turmaAtiva?.semestre ?? '2026.2',
+        semestre: turmaAtiva?.semestre ?? '2027.1',
         nota_didatica: notaEstrelas,
         nota_dificuldade: cobrancaJusta ? 3 : 5,
         comentario:

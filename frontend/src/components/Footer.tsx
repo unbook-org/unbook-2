@@ -8,6 +8,7 @@ import {
   Platform,
   useWindowDimensions,
 } from 'react-native';
+import { Coffee } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import { UnbookLogo } from './UnbookLogo';
 
@@ -112,7 +113,10 @@ export function Footer({ onPressSchedule, onPressAbout, onPressHowItWorks, onPre
               onPress={onPressDonate}
               style={styles.donateFooterBtn}
             >
-              <Text style={styles.donateFooterBtnText}>☕ DOE UM CAFÉ</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Coffee size={15} color="#1F1F1F" strokeWidth={2.5} />
+                <Text style={styles.donateFooterBtnText}>DOE UM CAFÉ</Text>
+              </View>
             </Pressable>
           )}
         </View>
@@ -151,7 +155,7 @@ export function Footer({ onPressSchedule, onPressAbout, onPressHowItWorks, onPre
               onPress={() => onPressHowItWorks ? onPressHowItWorks() : handleOpenUrl('/como-funciona')}
             />
             <FooterLink
-              label="Como Ajudar / Apoiar ☕"
+              label="Como Ajudar / Apoiar"
               onPress={() => onPressDonate ? onPressDonate() : handleOpenUrl('/como-ajudar')}
             />
             <FooterLink

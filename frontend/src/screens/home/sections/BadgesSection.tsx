@@ -75,6 +75,7 @@ export function BadgesSection() {
   const isMobile = width < 640;
   const isTablet = width >= 640 && width < 1080;
   const [activeBadgeId, setActiveBadgeId] = useState<string | null>(null);
+  const [hoveredBadgeId, setHoveredBadgeId] = useState<string | null>(null);
 
   return (
     <View ref={sectionRef} style={styles.section}>
@@ -136,8 +137,9 @@ export function BadgesSection() {
               isMobile && styles.scaleCardsRowMobile,
             ]}
           >
-            {BADGES.map((b, idx) => {
+            {BADGES.map((b) => {
               const isSelected = b.id === activeBadgeId;
+              const isHovered = b.id === hoveredBadgeId;
               return (
                 <Pressable
                   key={b.id}
@@ -146,20 +148,16 @@ export function BadgesSection() {
                   onPress={() =>
                     setActiveBadgeId(activeBadgeId === b.id ? null : b.id)
                   }
+                  onHoverIn={() => setHoveredBadgeId(b.id)}
+                  onHoverOut={() => setHoveredBadgeId((cur) => (cur === b.id ? null : cur))}
                   style={({ pressed }) => [
                     styles.badgeCard,
                     { backgroundColor: b.bgColor },
+                    isHovered && styles.badgeCardHovered,
                     isSelected && styles.badgeCardSelected,
                     isTablet && styles.badgeCardTablet,
                     isMobile && styles.badgeCardMobile,
                     pressed && { transform: [{ translateY: 2 }] },
-                    isVisible &&
-                      Platform.OS === 'web' &&
-                      ({
-                        animation: `cartoonPopIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) ${
-                          idx * 60
-                        }ms both`,
-                      } as any),
                   ]}
                 >
                   {/* Indicador de Nível da Escala */}
@@ -201,8 +199,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     alignItems: 'center',
     width: '100%',
-    borderTopWidth: 2,
-    borderTopColor: '#1F1F1F',
     borderBottomWidth: 2,
     borderBottomColor: '#1F1F1F',
   },
@@ -404,6 +400,15 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 8,
     minHeight: 240,
+  },
+  badgeCardHovered: {
+    transform: [{ translateY: -10 }, { scale: 1.03 }],
+    ...(Platform.OS === 'web'
+      ? ({
+          boxShadow: '6px 8px 0px #1F1F1F',
+          zIndex: 5,
+        } as any)
+      : {}),
   },
   badgeCardSelected: {
     transform: [{ translateY: -5 }],

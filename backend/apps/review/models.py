@@ -49,6 +49,13 @@ class Avaliacao(models.Model):
         blank=True,
         related_name="avaliacoes"
     )
+    semestre_cursado = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        db_index=True,
+        help_text="Semestre em que a disciplina foi cursada (ex: 2026.2). Mantém rastreabilidade mesmo se a turma for arquivada.",
+    )
     # Hash HMAC-SHA256 gerado no backend com salt secreto (garante Zero-Knowledge)
     hash_anonimo = models.CharField(max_length=64, db_index=True)
     nota_didatica = models.PositiveSmallIntegerField(help_text="Escala de 1 a 5")
