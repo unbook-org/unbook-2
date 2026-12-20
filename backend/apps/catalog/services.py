@@ -154,8 +154,23 @@ def get_materia_por_codigo(codigo: str) -> MateriaDetalheOut:
     pre_requisitos = extrair_codigos_requisito(materia.pre_requisito)
     co_requisitos = extrair_codigos_requisito(materia.co_requisito)
     equivalencias = extrair_codigos_requisito(materia.equivalencia)
+
+    # Inclui outras matérias com o mesmo nome e código diferente (duplicidades do SIGAA)
+    duplicadas_mesmo_nome = list(
+        Materia.objects.filter(nome__iexact=materia.nome)
+        .exclude(codigo_materia=materia.codigo_materia)
+        .values_list("codigo_materia", "nome")
+    )
+    equivalencias_set = set(equivalencias)
+    for cod_dup, _ in duplicadas_mesmo_nome:
+        if cod_dup not in equivalencias_set:
+            equivalencias.append(cod_dup)
+            equivalencias_set.add(cod_dup)
+
     todos_requisitos = pre_requisitos + co_requisitos + equivalencias
     nomes_por_codigo = _buscar_nomes_por_codigo(todos_requisitos)
+    for cod_dup, nome_dup in duplicadas_mesmo_nome:
+        nomes_por_codigo.setdefault(cod_dup, nome_dup)
     _avisar_requisitos_nao_cadastrados(materia, todos_requisitos, nomes_por_codigo)
 
     turmas = (

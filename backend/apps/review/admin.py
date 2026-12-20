@@ -27,13 +27,14 @@ class AvaliacaoAdmin(admin.ModelAdmin):
         "professor",
         "materia",
         "turma",
+        "semestre_cursado",
         "status_moderacao",
         "nota_didatica",
         "nota_dificuldade",
         "status_aprovacao",
         "criado_em",
     )
-    list_filter = ("status_moderacao", "status_aprovacao", "materia__departamento")
+    list_filter = ("status_moderacao", "status_aprovacao", "semestre_cursado", "materia__departamento")
     search_fields = ("professor__nome_completo", "materia__codigo_materia", "hash_anonimo", "comentario")
     inlines = [AvaliacaoTagInline]
 
