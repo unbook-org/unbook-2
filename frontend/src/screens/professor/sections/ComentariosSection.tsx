@@ -94,7 +94,7 @@ export function ComentariosSection({
         id: String(Date.now()),
         autor_anonimo: `Anônimo #${Math.floor(1000 + Math.random() * 9000)}`,
         curso_autor: 'Engenharia de Software',
-        semestre: '2026.2',
+        semestre: '2027.1',
         nota_didatica: 4,
         nota_dificuldade: 3,
         comentario: novoComentario.trim(),

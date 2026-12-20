@@ -44,7 +44,6 @@ export function HeroSection({ onPressStart, onPressAbout }: HeroSectionProps) {
   const isMobile = width < 640;
   const isTablet = width >= 640 && width < 1024;
   const [btnHovered, setBtnHovered] = useState(false);
-  const [secondaryHovered, setSecondaryHovered] = useState(false);
 
   // Largura responsiva do logo para ocupar presença nobre sem estourar em smartphones
   const logoWidth = isMobile
@@ -66,7 +65,7 @@ export function HeroSection({ onPressStart, onPressAbout }: HeroSectionProps) {
             id="hero-welcome-pill"
             style={[styles.welcomePill, styles.welcomePillEntrance]}
           >
-            <Text style={styles.welcomePillText}>BEM-VINDO AO SEMESTRE 2026.2</Text>
+            <Text style={styles.welcomePillText}>BEM-VINDO AO SEMESTRE 2027.1</Text>
           </View>
 
           {/* Logo Oficial Vetorial Responsivo */}
@@ -316,6 +315,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 64,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+    overflow: 'hidden',
     shadowColor: '#1F1F1F',
     shadowOffset: { width: 4, height: 4 },
     shadowOpacity: 1,

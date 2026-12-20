@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Easing,
   Platform,
@@ -10,7 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { CubeTransition } from '../../components';
+import { CubeTransition, SkeletonTelaDetalhes } from '../../components';
 import { CartoonAnimationStyles } from '../../components/CartoonAnimationStyles';
 import { CartoonButton } from '../../components/CartoonButton';
 import { Footer } from '../../components/Footer';
@@ -41,6 +40,7 @@ interface MateriaScreenProps {
   onVoltar: () => void;
   onSelectMateria: (codigo: string, nivel: NivelEnsino) => void;
   onSelectProfessor?: (identifier: string, origemNome?: string) => void;
+  onSelectTurma?: (turma: Turma) => void;
 }
 
 // 404 vira `null` para a tela distinguir "não encontrada" de falhas de rede/servidor.
@@ -63,6 +63,7 @@ export function MateriaScreen({
   onVoltar,
   onSelectMateria,
   onSelectProfessor,
+  onSelectTurma,
 }: MateriaScreenProps) {
   const scrollRef = useRef<ScrollView>(null);
   const [secaoAtiva, setSecaoAtiva] = useState<SecaoMateria>('ementa');
@@ -188,8 +189,8 @@ export function MateriaScreen({
     handleRolarParaSecao('turmas');
   };
 
-  const handleAcessarTurma = (_turma: Turma) => {
-    // Ponto de entrada para a futura página dedicada da turma
+  const handleAcessarTurma = (turma: Turma) => {
+    onSelectTurma?.(turma);
   };
 
   const handleAcessarProfessor = (slugProfessor: string) => {
@@ -201,6 +202,10 @@ export function MateriaScreen({
     }
   };
 
+  const temDocentes = (materia?.turmas ?? []).some((t) =>
+    Boolean(t.professor?.slug || (t.professores && t.professores.some((p) => Boolean(p?.slug)))),
+  );
+
   return (
     <SafeAreaView style={styles.tela}>
       <CartoonAnimationStyles />
@@ -210,6 +215,7 @@ export function MateriaScreen({
           nomeMateria={formatarNomeProfessor(materia.nome)}
           secaoAtiva={secaoAtiva}
           visivel={mostrarSumario}
+          mostrarTurmas={temDocentes}
           topOffset={navbarBottom}
           onSelecionarSecao={handleRolarParaSecao}
         />
@@ -229,13 +235,7 @@ export function MateriaScreen({
           />
         </View>
 
-        {carregando && (
-          <ActivityIndicator
-            color={theme.colors.secondary}
-            size="large"
-            style={styles.carregando}
-          />
-        )}
+        {carregando && <SkeletonTelaDetalhes />}
 
         {!carregando && erro && (
           <Aviso
@@ -264,6 +264,7 @@ export function MateriaScreen({
             <CabecalhoMateria
               materia={materia}
               secaoAtiva={secaoAtiva}
+              mostrarTurmas={temDocentes}
               onVoltar={onVoltar}
               onRolarParaSecao={handleRolarParaSecao}
             />
@@ -300,6 +301,7 @@ export function MateriaScreen({
                 onAcessarProfessor={
                   onSelectProfessor ? handleAcessarProfessor : undefined
                 }
+                onAcessarTurma={handleAcessarTurma}
                 onSelecionarTurmasDocente={handleSelecionarTurmasDocente}
               />
             </Animated.View>
@@ -309,22 +311,24 @@ export function MateriaScreen({
               <PerguntasSection materia={materia} />
             </View>
 
-            {/* 6. Turmas (faixa verde) + Transição quadriculada */}
-            <View nativeID="secao-turmas" style={styles.secaoCheia}>
-              <TurmasSection
-                key={materia.id}
-                turmas={materia.turmas ?? []}
-                filtroProfessor={filtroProfessor}
-                onAcessarTurma={handleAcessarTurma}
-                onAcessarProfessor={handleAcessarProfessor}
-              />
-              <CubeTransition
-                color={theme.colors.secondary}
-                targetBgColor={theme.colors.white}
-                direction="down"
-                flipX={true}
-              />
-            </View>
+            {/* 6. Turmas (faixa verde) + Transição quadriculada (oculta quando não há docentes) */}
+            {temDocentes ? (
+              <View nativeID="secao-turmas" style={styles.secaoCheia}>
+                <TurmasSection
+                  key={materia.id}
+                  turmas={materia.turmas ?? []}
+                  filtroProfessor={filtroProfessor}
+                  onAcessarTurma={handleAcessarTurma}
+                  onAcessarProfessor={handleAcessarProfessor}
+                />
+                <CubeTransition
+                  color={theme.colors.secondary}
+                  targetBgColor={theme.colors.white}
+                  direction="down"
+                  flipX={true}
+                />
+              </View>
+            ) : null}
           </Animated.View>
         )}
 

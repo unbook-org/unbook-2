@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Easing,
   Image,
   Linking,
+  Modal,
   Platform,
   Pressable,
   SafeAreaView,
@@ -15,7 +15,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { CubeTransition } from '../../components';
+import { CartaoTurmaUnificado, CubeTransition, SkeletonTelaDetalhes } from '../../components';
 import { CartoonAnimationStyles } from '../../components/CartoonAnimationStyles';
 import { CartoonButton } from '../../components/CartoonButton';
 import { Footer } from '../../components/Footer';
@@ -94,6 +94,7 @@ export function ProfessorScreen({
 
   const [secaoAtiva, setSecaoAtiva] = useState<SecaoProfessor>('resumo');
   const [mostrarSumario, setMostrarSumario] = useState(false);
+  const [fotoExpandida, setFotoExpandida] = useState(false);
   const [navbarBottom, setNavbarBottom] = useState(64);
 
   const [buscaTurma, setBuscaTurma] = useState('');
@@ -296,9 +297,7 @@ export function ProfessorScreen({
           <Navbar onPressLogo={onVoltar} onPressExplore={onVoltar} onPressAbout={onVoltar} />
         </View>
 
-        {carregando && (
-          <ActivityIndicator color={theme.colors.secondary} size="large" style={styles.carregando} />
-        )}
+        {carregando && <SkeletonTelaDetalhes />}
 
         {!carregando && erro && (
           <AvisoErro
@@ -355,8 +354,17 @@ export function ProfessorScreen({
               <View style={[styles.container, isMobile && styles.containerMobile]}>
                 <View style={[styles.topoGrid, isCompacto && styles.topoGridEmpilhado]}>
                   <View style={[styles.identidadeLinha, isMobile && styles.identidadeMobile]}>
-                    {/* Foto protagonista grande */}
-                    <View style={styles.avatarGrandeBorda}>
+                    {/* Foto protagonista grande (clicável para expandir) */}
+                    <Pressable
+                      onPress={() => setFotoExpandida(true)}
+                      style={({ pressed }) => [
+                        styles.avatarGrandeBorda,
+                        pressed && { opacity: 0.9, transform: [{ scale: 0.98 }] },
+                        Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : undefined,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Ampliar foto de ${nomeFormatado}`}
+                    >
                       <AvatarDocente
                         nome={nomeFormatado}
                         urlFoto={professor.url_foto}
@@ -365,7 +373,7 @@ export function ProfessorScreen({
                         espessuraBorda={5}
                         rotuloSuperior="DOCENTE"
                       />
-                    </View>
+                    </Pressable>
 
                     <View style={styles.colunaTitulo}>
                       <View style={styles.tagsTopo}>
@@ -605,7 +613,13 @@ export function ProfessorScreen({
               </View>
             </View>
 
-            {/* 3. Matérias lecionadas (faixa amarela) */}
+            {/* 3. Matérias lecionadas (faixa amarela) + CubeTransition */}
+            <CubeTransition
+              color={theme.colors.white}
+              targetBgColor={theme.colors.warning}
+              direction="down"
+              flipX={false}
+            />
             <View nativeID="prof-secao-materias" style={styles.faixaAmarela}>
               <View style={[styles.container, isMobile && styles.containerMobile]}>
                 <TituloSecao
@@ -648,6 +662,12 @@ export function ProfessorScreen({
             </View>
 
             {/* 4. Turmas ofertadas (faixa verde + CubeTransition) */}
+            <CubeTransition
+              color={theme.colors.warning}
+              targetBgColor={theme.colors.secondary}
+              direction="down"
+              flipX={true}
+            />
             <View nativeID="prof-secao-turmas" style={styles.faixaVerde}>
               <View style={[styles.container, isMobile && styles.containerMobile]}>
                 <TituloSecao
@@ -738,6 +758,42 @@ export function ProfessorScreen({
         <View style={styles.espacador} />
         <Footer />
       </ScrollView>
+
+      {/* Modal com foto expandida do docente */}
+      {professor ? (
+        <Modal
+          visible={fotoExpandida}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setFotoExpandida(false)}
+        >
+          <Pressable
+            style={styles.fotoModalOverlay}
+            onPress={() => setFotoExpandida(false)}
+          >
+            <Pressable
+              style={styles.fotoModalCard}
+              onPress={(e) => e.stopPropagation?.()}
+            >
+              <AvatarDocente
+                nome={nomeFormatado}
+                urlFoto={professor.url_foto}
+                tamanho={240}
+                corBorda={theme.colors.secondary}
+                espessuraBorda={5}
+              />
+              <Text style={styles.fotoModalNome}>{nomeFormatado}</Text>
+              <CartoonButton
+                variant="primary"
+                size="sm"
+                onPress={() => setFotoExpandida(false)}
+              >
+                Fechar
+              </CartoonButton>
+            </Pressable>
+          </Pressable>
+        </Modal>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -876,71 +932,20 @@ function CartaoTurmaProf({
   turma: TurmaDocente;
   onAbrirMateria: () => void;
 }) {
-  const turno = ESTILOS_TURNO[detectarTurno(turma.horario_bruto)];
-  const blocos = estruturarHorario(turma.horario_bruto);
-  const diasAtivos = new Set(blocos?.flatMap((b) => b.dias) ?? []);
-  const livres = Math.max(0, turma.vagas_ofertadas - turma.vagas_ocupadas);
-
   return (
-    <View style={styles.turmaCard}>
-      <View style={[styles.turmaFaixa, { backgroundColor: turno.fundo }]}>
-        <View style={styles.turmaCodigoBadge}>
-          <Text style={styles.turmaCodigoTexto}>
-            TURMA {turma.codigo_turma} • {turma.semestre}
-          </Text>
-        </View>
-        <View style={[styles.turmaTurnoPill, { backgroundColor: turno.forte }]}>
-          <Text style={[styles.turmaTurnoTexto, { color: turno.textoForte }]}>{turno.label}</Text>
-        </View>
-      </View>
-
-      <View style={styles.turmaCorpo}>
-        <View>
-          <Text style={styles.turmaMateriaCod}>{turma.materia.codigo_materia}</Text>
-          <Text style={styles.turmaMateriaNome} numberOfLines={2}>
-            {formatarNomeProfessor(turma.materia.nome)}
-          </Text>
-        </View>
-
-        <View style={styles.semana}>
-          {DIAS_SEMANA.map((dia) => {
-            const ativo = diasAtivos.has(dia);
-            return (
-              <View
-                key={dia}
-                style={[styles.dia, ativo && { backgroundColor: turno.forte, borderColor: theme.colors.dark }]}
-              >
-                <Text style={[styles.textoDia, ativo && { color: turno.textoForte }]}>{dia}</Text>
-              </View>
-            );
-          })}
-        </View>
-
-        {blocos ? (
-          blocos.map((b, i) => (
-            <Text key={i} style={styles.turmaHorario}>
-              {b.inicio} – {b.fim}
-            </Text>
-          ))
-        ) : (
-          <Text style={styles.turmaHorario}>{turma.horario_bruto || 'A definir'}</Text>
-        )}
-
-        <View style={styles.turmaLocalLinha}>
-          <IconeLocal tamanho={13} cor={theme.colors.text.secondary} />
-          <Text style={styles.turmaLocalTexto} numberOfLines={1}>
-            {turma.local_sala || 'Local a definir'}
-          </Text>
-          <Text style={styles.turmaVagas}>
-            {turma.vagas_ofertadas > 0 ? `${livres} vagas` : '—'}
-          </Text>
-        </View>
-
-        <CartoonButton variant="primary" size="sm" onPress={onAbrirMateria}>
-          ABRIR MATÉRIA →
-        </CartoonButton>
-      </View>
-    </View>
+    <CartaoTurmaUnificado
+      codigoTurma={turma.codigo_turma}
+      semestre={turma.semestre}
+      horarioBruto={turma.horario_bruto}
+      localSala={turma.local_sala}
+      vagasOfertadas={turma.vagas_ofertadas}
+      vagasOcupadas={turma.vagas_ocupadas}
+      tituloTopo={turma.materia.codigo_materia}
+      subtituloTopo={formatarNomeProfessor(turma.materia.nome)}
+      acaoLabel="Abrir matéria →"
+      onPressCard={onAbrirMateria}
+      onPressAcao={onAbrirMateria}
+    />
   );
 }
 
@@ -1744,6 +1749,31 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 21,
     color: theme.colors.darkCharcoal,
+    textAlign: 'center',
+  },
+  fotoModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 20, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  fotoModalCard: {
+    backgroundColor: theme.colors.white,
+    borderWidth: 3,
+    borderColor: theme.colors.dark,
+    borderRadius: 14,
+    padding: 28,
+    alignItems: 'center',
+    gap: 16,
+    maxWidth: 360,
+    width: '100%',
+    ...sombra(6),
+  },
+  fotoModalNome: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: theme.colors.dark,
     textAlign: 'center',
   },
 });

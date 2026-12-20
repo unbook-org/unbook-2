@@ -13,6 +13,49 @@ import Svg, { Path, Line } from 'react-native-svg';
 import { CartoonButton } from '../../../components/CartoonButton';
 import { useInView } from '../../../hooks/useInView';
 
+const DEPOIMENTOS = [
+  {
+    quote:
+      'Finalmente consegui montar minha grade sem conflito de horário! O UnBook salvou a minha vida no período de matrícula. Muito mais fácil do que usar planilha.',
+    author: 'Mariana Souza',
+    course: 'Engenharia de Software • 6º Semestre',
+    initials: 'MS',
+    badgeBg: '#009A5E',
+  },
+  {
+    quote:
+      'As avaliações dos professores me ajudaram demais a escolher as turmas certas. Poupei muito tempo e foi metade de dor de cabeça a menos no semestre.',
+    author: 'Pedro Almeida',
+    course: 'Ciência da Computação • 4º Semestre',
+    initials: 'PA',
+    badgeBg: '#1349EB',
+  },
+  {
+    quote:
+      'Interface super intuitiva. Em 15 minutos já tinha minha grade montada e as turmas reservas prontas. Recomendo para todo calouro da UnB.',
+    author: 'Julia Nobre',
+    course: 'Comunicação • 3º Semestre',
+    initials: 'JN',
+    badgeBg: '#FE4141',
+  },
+  {
+    quote:
+      'Ver quais turmas têm dois professores e como cada um cobra nas provas mudou meu planejamento para 2027.1. Ferramenta essencial.',
+    author: 'Lucas Ferreira',
+    course: 'Engenharia Mecânica • 5º Semestre',
+    initials: 'LF',
+    badgeBg: '#F1C321',
+  },
+  {
+    quote:
+      'Consegui comparar horários, vagas livres e relatos reais sem precisar caçar mensagem antiga em dez grupos diferentes.',
+    author: 'Beatriz Lima',
+    course: 'Direito • 7º Semestre',
+    initials: 'BL',
+    badgeBg: '#8B5CF6',
+  },
+];
+
 function StarIcon({ size = 16, color = '#F1C321' }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
@@ -58,25 +101,19 @@ function TestimonialCard({
       onHoverOut={() => setIsHovered(false)}
       style={({ pressed }) => [
         styles.testimonialCard,
+        styles.testimonialCardSlide,
         isHovered && {
           transform: [
             { translateY: -6 },
             { rotate: `${tiltDeg}deg` },
             { scale: 1.02 },
           ],
-          boxShadow: '6px 6px 0px #1F1F1F',
+          boxShadow: '7px 7px 0px #1F1F1F',
         },
         pressed && {
           transform: [{ translateY: 2 }, { scale: 0.98 }],
           boxShadow: '2px 2px 0px #1F1F1F',
         },
-        isVisible &&
-          Platform.OS === 'web' &&
-          ({
-            animation: `cartoonPopIn 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) ${
-              index * 120
-            }ms both`,
-          } as any),
       ]}
     >
       {/* 5 Estrelas */}
@@ -140,43 +177,59 @@ export function TestimonialsSection() {
           Milhares de estudantes da UnB já planejam seus semestres com o UnBook.
         </Text>
 
-        {/* Grade de Depoimentos */}
-        <View
-          style={[
-            styles.cardsGrid,
-            isTablet && styles.cardsGridTablet,
-            isMobile && styles.cardsGridMobile,
-          ]}
-        >
-          <TestimonialCard
-            quote="Finalmente consegui montar minha grade sem conflito de horário! O UnBook salvou a minha vida no período de matrícula. Muito mais fácil do que usar planilha."
-            author="Mariana Souza"
-            course="Engenharia de Software • 6º Semestre"
-            initials="MS"
-            badgeBg="#009A5E" // Verde UnB
-            index={0}
-            isVisible={isVisible}
-          />
-
-          <TestimonialCard
-            quote="As avaliações dos professores me ajudaram demais a escolher as turmas certas. Poupei muito tempo e foi metade de dor de cabeça a menos no semestre."
-            author="Pedro Almeida"
-            course="Ciência da Computação • 4º Semestre"
-            initials="PA"
-            badgeBg="#1349EB" // Azul vibrante
-            index={1}
-            isVisible={isVisible}
-          />
-
-          <TestimonialCard
-            quote="Interface super intuitiva. Em 15 minutos já tinha minha grade montada e as turmas reservas prontas. Recomendo para todo calouro da UnB."
-            author="Julia Nobre"
-            course="Comunicação • 3º Semestre"
-            initials="JN"
-            badgeBg="#FE4141" // Vermelho destaque
-            index={2}
-            isVisible={isVisible}
-          />
+        {/* Slide Automático Infinito de Depoimentos com bordas esmaecidas */}
+        <View style={styles.sliderViewport}>
+          <View
+            style={[
+              styles.sliderTrack,
+              Platform.OS === 'web'
+                ? ({
+                    animationName: 'cartoonMarqueeLeft',
+                    animationDuration: '34s',
+                    animationTimingFunction: 'linear',
+                    animationIterationCount: 'infinite',
+                    width: 'max-content',
+                  } as object)
+                : null,
+            ]}
+          >
+            {[...DEPOIMENTOS, ...DEPOIMENTOS].map((dep, idx) => (
+              <TestimonialCard
+                key={`${dep.initials}-${idx}`}
+                quote={dep.quote}
+                author={dep.author}
+                course={dep.course}
+                initials={dep.initials}
+                badgeBg={dep.badgeBg}
+                index={idx}
+                isVisible={isVisible}
+              />
+            ))}
+          </View>
+          {Platform.OS === 'web' && (
+            <>
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.fadeEdgeLeft,
+                  {
+                    // @ts-ignore - gradiente CSS aceito no react-native-web
+                    background: 'linear-gradient(to right, #FCFAEC 0%, rgba(252,250,236,0) 100%)',
+                  },
+                ]}
+              />
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.fadeEdgeRight,
+                  {
+                    // @ts-ignore - gradiente CSS aceito no react-native-web
+                    background: 'linear-gradient(to left, #FCFAEC 0%, rgba(252,250,236,0) 100%)',
+                  },
+                ]}
+              />
+            </>
+          )}
         </View>
 
         {/* Caixa de Feedback Inferior */}
@@ -321,6 +374,40 @@ const styles = StyleSheet.create({
   mainTitleMobile: {
     fontSize: 24,
   },
+  sliderViewport: {
+    width: '100%',
+    overflow: 'hidden',
+    paddingVertical: 12,
+    marginBottom: 24,
+    position: 'relative',
+  },
+  fadeEdgeLeft: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: 84,
+    zIndex: 10,
+  },
+  fadeEdgeRight: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: 0,
+    width: 84,
+    zIndex: 10,
+  },
+  sliderTrack: {
+    flexDirection: 'row',
+    gap: 20,
+    alignItems: 'stretch',
+  },
+  testimonialCardSlide: {
+    width: 340,
+    minWidth: 340,
+    maxWidth: 340,
+    flexShrink: 0,
+  },
   mainSubtitle: {
     fontSize: 14.5,
     color: '#707070',
@@ -351,6 +438,8 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     padding: 24,
     justifyContent: 'space-between',
+    position: 'relative',
+    overflow: 'hidden',
     shadowColor: '#1F1F1F',
     shadowOffset: { width: 4, height: 4 },
     shadowOpacity: 1,

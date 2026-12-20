@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { theme } from '../../../constants/theme';
-import { obterIniciaisDocente } from '../../../utils/formatadorTexto';
+import { ehFotoDocenteValida, obterIniciaisDocente } from '../../../utils/formatadorTexto';
 import { coresMateria } from '../estilos';
 
 interface AvatarDocenteProps {
@@ -27,7 +27,7 @@ export function AvatarDocente({
   rotuloSuperior,
 }: AvatarDocenteProps) {
   const [falhou, setFalhou] = useState(false);
-  const mostrarFoto = Boolean(urlFoto) && !falhou;
+  const mostrarFoto = ehFotoDocenteValida(urlFoto) && !falhou;
   const corFundo = coresMateria.avatares[indice % coresMateria.avatares.length];
 
   return (

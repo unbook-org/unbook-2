@@ -11,6 +11,7 @@ import { Footer } from '../../components/Footer';
 import { CartoonAnimationStyles } from '../../components/CartoonAnimationStyles';
 import { Navbar } from '../../components/Navbar';
 import { NewsBanner } from '../../components/NewsBanner';
+import { DivisorSecao } from '../../components/DivisorSection';
 import type { NivelEnsino } from '../../utils/nivelEnsino';
 import type { ModoApoio } from '../como-ajudar';
 
@@ -155,8 +156,11 @@ export function HomeScreen({
 
         <MarqueeSection />
         <StatsSection />
+        <DivisorSecao corTopo="#141413" corFundo="#ffee58" estilo="xadrez" comBorda={false} />
         <CommunitySection />
+        <DivisorSecao corTopo="#ffee58" corFundo={theme.colors.primary} estilo="blocos_alternados" comBorda={false} />
         <SecuritySection />
+        <DivisorSecao corTopo={theme.colors.primary} corFundo="#FAF9F6" estilo="escada" comBorda={false} />
         <TestimonialsSection />
         <FaqSection />
         <Footer

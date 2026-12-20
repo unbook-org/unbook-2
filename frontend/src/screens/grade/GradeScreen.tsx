@@ -129,7 +129,7 @@ export function GradeScreen({
           >
             <View style={styles.modalHeader}>
               <View style={styles.modalBadge}>
-                <Text style={styles.modalBadgeText}>SEMESTRE 2026.2 • INICIAR GRADE</Text>
+                <Text style={styles.modalBadgeText}>SEMESTRE 2027.1 • INICIAR GRADE</Text>
               </View>
               <Pressable
                 accessibilityRole="button"

@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { CartoonButton } from '../../../components/CartoonButton';
+import { CartaoTurmaUnificado } from '../../../components/CartaoTurmaUnificado';
 import { theme } from '../../../constants/theme';
 import type { Turma } from '../../../types/materia';
 import { formatarNomeProfessor } from '../../../utils/formatadorTexto';
@@ -311,225 +312,33 @@ interface CartaoTurmaProps {
   onAcessarProfessor?: (slugProfessor: string) => void;
 }
 
-function CartaoTurma({
+export function CartaoTurma({
   turma,
   indice,
   onAcessarTurma,
   onAcessarProfessor,
 }: CartaoTurmaProps) {
-  const [hover, setHover] = useState(false);
-  const turno = ESTILOS_TURNO[detectarTurno(turma.horario_bruto)];
   const listaProfs =
     turma.professores && turma.professores.length > 0
       ? turma.professores
       : turma.professor
         ? [turma.professor]
         : [];
-  const professor = listaProfs[0] ?? null;
-  const coDocentes = listaProfs.slice(1);
-  const nome = professor?.nome_completo
-    ? formatarNomeProfessor(professor.nome_completo)
-    : 'Docente a definir';
-
-  const blocos = estruturarHorario(turma.horario_bruto);
-  const diasAtivos = new Set(blocos?.flatMap((b) => b.dias) ?? []);
-
-  const ofertadas = turma.vagas_ofertadas;
-  const livres = Math.max(0, ofertadas - turma.vagas_ocupadas);
-  const ocupacao = ofertadas > 0 ? Math.min(1, turma.vagas_ocupadas / ofertadas) : 0;
-  const percentualOcupacao = Math.round(ocupacao * 100);
-  const lotada = ofertadas > 0 && livres === 0;
-  const corVagas = lotada
-    ? theme.colors.danger
-    : ocupacao >= 0.8
-      ? '#EA580C'
-      : theme.colors.secondary;
 
   return (
-    <View
-      // @ts-expect-error - eventos de mouse existem apenas no react-native-web
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={[
-        styles.cartao,
-        Platform.OS !== 'web' && styles.cartaoNativo,
-        hover && styles.cartaoHover,
-        Platform.OS === 'web'
-          ? ({
-              animationName: 'cartoonFadeUp',
-              animationDuration: '0.4s',
-              animationTimingFunction: 'ease',
-              animationDelay: `${Math.min(indice, 8) * 0.05}s`,
-              animationFillMode: 'both',
-            } as object)
-          : null,
-      ]}
-    >
-      {/* Faixa superior do turno */}
-      <View style={[styles.faixa, { backgroundColor: turno.fundo }]}>
-        <View style={styles.faixaEsquerda}>
-          <View style={styles.badgeCodigoTurma}>
-            <Text style={styles.codigoTurma}>TURMA {turma.codigo_turma}</Text>
-          </View>
-          {turma.horario_bruto ? (
-            <Text style={styles.codigoSigaaHorario} numberOfLines={1}>
-              {turma.horario_bruto}
-            </Text>
-          ) : null}
-        </View>
-
-        <View style={[styles.pilulaTurno, { backgroundColor: turno.forte }]}>
-          <Text style={[styles.textoPilulaTurno, { color: turno.textoForte }]}>{turno.label}</Text>
-        </View>
-      </View>
-
-      <View style={styles.corpo}>
-        {/* 1. Docente */}
-        <Pressable
-          disabled={!professor || !onAcessarProfessor}
-          onPress={() => professor && onAcessarProfessor?.(professor.slug)}
-          style={({ pressed }) => [
-            styles.docente,
-            professor && onAcessarProfessor && styles.docenteClicavel,
-            pressed && styles.docentePressionado,
-          ]}
-          accessibilityRole="link"
-          accessibilityLabel={`Ver perfil de ${nome}`}
-        >
-          <AvatarDocente
-            nome={nome}
-            urlFoto={professor?.url_foto}
-            tamanho={48}
-            indice={indice}
-            corBorda={turno.forte}
-            espessuraBorda={3}
-          />
-          <View style={styles.docenteTextos}>
-            <Text style={styles.rotuloMini}>
-              {coDocentes.length > 0 ? `DOCENTES (${listaProfs.length})` : 'DOCENTE'}
-            </Text>
-            <Text style={styles.nomeDocente} numberOfLines={2}>
-              {nome}
-            </Text>
-            {professor && onAcessarProfessor ? (
-              <Text style={styles.linkPerfil}>Ver avaliações e perfil →</Text>
-            ) : null}
-          </View>
-        </Pressable>
-
-        {coDocentes.length > 0 ? (
-          <View style={styles.coDocentesLista}>
-            {coDocentes.map((coProf) => {
-              const nomeCo = formatarNomeProfessor(coProf.nome_completo);
-              return (
-                <Pressable
-                  key={coProf.slug}
-                  disabled={!onAcessarProfessor}
-                  onPress={() => onAcessarProfessor?.(coProf.slug)}
-                  style={styles.coDocenteChip}
-                >
-                  <Text style={styles.coDocenteTexto} numberOfLines={1}>
-                    + {nomeCo}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : null}
-
-        {/* 2. Dias e Horários organizados em linhas claras */}
-        <View style={styles.blocoHorario}>
-          <Text style={styles.rotulo}>DIAS E HORÁRIO</Text>
-
-          <View style={styles.semana}>
-            {DIAS_SEMANA.map((dia) => {
-              const ativo = diasAtivos.has(dia);
-              return (
-                <View
-                  key={dia}
-                  style={[
-                    styles.dia,
-                    ativo && { backgroundColor: turno.forte, borderColor: theme.colors.dark },
-                  ]}
-                >
-                  <Text style={[styles.textoDia, ativo && { color: turno.textoForte }]}>{dia}</Text>
-                </View>
-              );
-            })}
-          </View>
-
-          <View style={styles.listaHorarios}>
-            {blocos && blocos.length > 0 ? (
-              blocos.map((b, i) => (
-                <View key={i} style={styles.linhaHorarioItem}>
-                  <View style={[styles.tagDiasHorario, { backgroundColor: turno.fundo }]}>
-                    <Text style={styles.textoTagDiasHorario}>{b.dias.join(' · ')}</Text>
-                  </View>
-                  <Text style={styles.faixaHoraria}>
-                    {b.inicio} – {b.fim}
-                  </Text>
-                </View>
-              ))
-            ) : (
-              <Text style={styles.faixaHoraria}>{turma.horario_bruto || 'A definir'}</Text>
-            )}
-          </View>
-        </View>
-
-        {/* 3. Local / Sala com espaço dedicado */}
-        <View style={styles.blocoLocal}>
-          <View style={styles.iconeLocalBox}>
-            <IconeLocal tamanho={15} cor={theme.colors.dark} />
-          </View>
-          <View style={styles.textosLocal}>
-            <Text style={styles.rotuloMini}>LOCAL / SALA</Text>
-            <Text style={styles.textoLocal} numberOfLines={2}>
-              {turma.local_sala || 'Local a definir'}
-            </Text>
-          </View>
-        </View>
-
-        {/* 4. Disponibilidade de Vagas */}
-        <View style={styles.blocoVagas}>
-          <View style={styles.linhaVagas}>
-            <Text style={[styles.vagasLivres, { color: corVagas }]}>
-              {lotada
-                ? 'Turma lotada'
-                : ofertadas === 0
-                  ? 'Vagas não informadas'
-                  : `${livres} ${livres === 1 ? 'vaga livre' : 'vagas livres'}`}
-            </Text>
-            <Text style={styles.ocupadas}>
-              {turma.vagas_ocupadas}/{ofertadas} ({percentualOcupacao}%)
-            </Text>
-          </View>
-
-          <View style={styles.barra}>
-            <View
-              style={[
-                styles.barraPreenchida,
-                { width: `${ocupacao * 100}%`, backgroundColor: corVagas },
-              ]}
-            />
-          </View>
-        </View>
-
-        {/* 5. Botão de ação em largura total no rodapé */}
-        {onAcessarTurma && (
-          <View style={styles.rodapeAcao}>
-            <CartoonButton
-              variant="primary"
-              size="sm"
-              style={styles.botaoDetalhesFull}
-              onPress={() => onAcessarTurma(turma)}
-              accessibilityLabel={`Ver detalhes da turma ${turma.codigo_turma}`}
-            >
-              VER DETALHES DA TURMA →
-            </CartoonButton>
-          </View>
-        )}
-      </View>
-    </View>
+    <CartaoTurmaUnificado
+      codigoTurma={turma.codigo_turma}
+      horarioBruto={turma.horario_bruto}
+      localSala={turma.local_sala}
+      vagasOfertadas={turma.vagas_ofertadas}
+      vagasOcupadas={turma.vagas_ocupadas}
+      professores={listaProfs}
+      indiceDocente={indice}
+      onAcessarProfessor={onAcessarProfessor}
+      acaoLabel="Ver avaliações do docente →"
+      onPressCard={onAcessarTurma ? () => onAcessarTurma(turma) : undefined}
+      onPressAcao={onAcessarTurma ? () => onAcessarTurma(turma) : undefined}
+    />
   );
 }
 
@@ -773,14 +582,18 @@ const styles = StyleSheet.create({
     gap: 20,
   },
 
-  // Card de turma limpo (sem shadow)
+  // Card de turma com elevação vertical no hover
   cartao: {
     backgroundColor: theme.colors.white,
     borderWidth: 2,
     borderColor: theme.colors.dark,
     overflow: 'hidden',
     ...(Platform.OS === 'web'
-      ? ({ transition: 'transform 0.16s ease' } as object)
+      ? ({
+          boxShadow: '3px 3px 0px #1F1F1F',
+          cursor: 'pointer',
+          transition: 'transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease',
+        } as object)
       : {}),
   },
   cartaoNativo: {
@@ -788,7 +601,10 @@ const styles = StyleSheet.create({
   },
   cartaoHover: {
     ...(Platform.OS === 'web'
-      ? ({ transform: 'translateY(-3px)' } as object)
+      ? ({
+          transform: 'translateY(-8px)',
+          boxShadow: '6px 8px 0px #1F1F1F',
+        } as object)
       : {}),
   },
   faixa: {
@@ -856,25 +672,64 @@ const styles = StyleSheet.create({
   docentePressionado: {
     backgroundColor: theme.colors.background,
   },
-  coDocentesLista: {
+  docentesMultiBloco: {
+    gap: 6,
+  },
+  docentesMultiTopo: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  avataresDuplaWrap: {
+    width: 56,
+    height: 60,
+    position: 'relative',
+    flexShrink: 0,
+  },
+  avatarDuplaSegundo: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    borderRadius: 20,
+    backgroundColor: theme.colors.white,
+    padding: 1.5,
+  },
+  avataresGrupoWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    maxWidth: 96,
+    alignItems: 'center',
+    flexShrink: 0,
+    gap: 4,
+  },
+  avatarGrupoSobreposto: {
+    marginLeft: -8,
+  },
+  docentesMultiNomes: {
+    gap: 4,
+    marginTop: 2,
+  },
+  docenteMultiItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 6,
-    marginTop: -6,
+    paddingVertical: 2,
+    paddingHorizontal: 4,
+    marginHorizontal: -4,
+    borderRadius: 4,
   },
-  coDocenteChip: {
-    backgroundColor: theme.colors.background,
-    borderWidth: 1.5,
-    borderColor: theme.colors.dark,
-    borderRadius: theme.borderRadius.xs,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    maxWidth: '100%',
+  nomeDocenteMulti: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    lineHeight: 18,
   },
-  coDocenteTexto: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: theme.colors.primary,
+  linkPerfilCompacto: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: theme.colors.secondary,
   },
   docenteTextos: {
     flex: 1,
