@@ -208,7 +208,6 @@ export function FaqSection() {
         </View>
       </View>
 
-      {/* Transição quadriculada em cubos na base da FAQ (invertida em relação ao topo/feats) */}
       <CubeTransition
         color="#FAF9F5"
         targetBgColor="#009A5E"

@@ -199,6 +199,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     alignItems: 'center',
     width: '100%',
+    borderTopWidth: 2.5,
+    borderTopColor: '#1F1F1F',
     borderBottomWidth: 2,
     borderBottomColor: '#1F1F1F',
   },
