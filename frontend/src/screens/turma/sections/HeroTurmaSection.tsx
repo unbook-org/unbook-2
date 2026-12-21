@@ -48,10 +48,6 @@ function BlocoMetricaTurma({
   cor,
   corTexto = theme.colors.dark,
   icone,
-  rotacao = '0deg',
-  deslocamentoX = 0,
-  sobreposicaoTop = 0,
-  zIndexBase = 1,
 }: {
   valor: string;
   rotulo: string;
@@ -59,10 +55,6 @@ function BlocoMetricaTurma({
   cor: string;
   corTexto?: string;
   icone: React.ReactNode;
-  rotacao?: string;
-  deslocamentoX?: number;
-  sobreposicaoTop?: number;
-  zIndexBase?: number;
 }) {
   const [hover, setHover] = useState(false);
 
@@ -72,14 +64,7 @@ function BlocoMetricaTurma({
       onHoverOut={() => setHover(false)}
       style={[
         styles.metricaCard,
-        {
-          backgroundColor: cor,
-          marginTop: sobreposicaoTop,
-          zIndex: hover ? 20 : zIndexBase,
-          transform: hover
-            ? [{ translateX: 0 }, { translateY: -5 }, { rotate: '0deg' }, { scale: 1.02 }]
-            : [{ translateX: deslocamentoX }, { rotate: rotacao }],
-        } as object,
+        { backgroundColor: cor },
         hover && styles.metricaCardHover,
       ]}
     >
@@ -264,10 +249,6 @@ export function HeroTurmaSection({
                 subrotulo="Créditos da disciplina"
                 cor={theme.colors.warning}
                 icone={<IconeDocumento tamanho={16} cor={theme.colors.dark} />}
-                rotacao={isDesktop ? '-1.8deg' : '0deg'}
-                deslocamentoX={isDesktop ? -6 : 0}
-                sobreposicaoTop={0}
-                zIndexBase={1}
               />
               <BlocoMetricaTurma
                 valor={`${materia.carga_horaria}h`}
@@ -275,10 +256,6 @@ export function HeroTurmaSection({
                 subrotulo="Carga horária total"
                 cor={coresMateria.horas}
                 icone={<IconeRelogio tamanho={16} cor={theme.colors.dark} />}
-                rotacao={isDesktop ? '1.6deg' : '0deg'}
-                deslocamentoX={isDesktop ? 8 : 0}
-                sobreposicaoTop={isDesktop ? -6 : 0}
-                zIndexBase={2}
               />
               <BlocoMetricaTurma
                 valor={String(turmasCount).padStart(2, '0')}
@@ -287,10 +264,6 @@ export function HeroTurmaSection({
                 cor={theme.colors.secondary}
                 corTexto={theme.colors.white}
                 icone={<IconeCapelo tamanho={16} cor={theme.colors.white} />}
-                rotacao={isDesktop ? '-1.2deg' : '0deg'}
-                deslocamentoX={isDesktop ? -4 : 0}
-                sobreposicaoTop={isDesktop ? -6 : 0}
-                zIndexBase={3}
               />
 
               <CartoonButton
@@ -601,7 +574,8 @@ const styles = StyleSheet.create({
       : {}),
   },
   metricaCardHover: {
-    ...sombra(6),
+    transform: [{ translateY: -3 }],
+    ...sombra(5),
   },
   metricaEsquerda: {
     flexDirection: 'row',

@@ -110,9 +110,7 @@ function BarraRaioXAnimada({
 
   return (
     <View style={styles.linhaMetricaBarra}>
-      {/* Lado vermelho negativo de fundo */}
       <View style={styles.linhaMetricaNegativaBg} />
-      {/* Lado positivo crescendo da esquerda sobre o negativo */}
       <Animated.View
         style={[
           styles.linhaMetricaFill,
@@ -123,22 +121,31 @@ function BarraRaioXAnimada({
   );
 }
 
-interface EmojiVibeSectionProps {
+interface RaioXTurmaSectionProps {
   emojiPrincipal: string;
   totalAvaliacoes: number;
   emojiContagens: Record<string, number>;
-  onAbrirAvaliacao?: () => void;
+  indicadores: IndicadorMetodologia[];
+  resultados: EstatisticasResultado;
+  analiseTexto: string;
+  onAbrirAvaliacao: () => void;
 }
 
-export function EmojiVibeSection({
+export function RaioXTurmaSection({
   emojiPrincipal,
   totalAvaliacoes,
   emojiContagens,
-}: EmojiVibeSectionProps) {
+  indicadores,
+  resultados,
+  analiseTexto,
+  onAbrirAvaliacao,
+}: RaioXTurmaSectionProps) {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
+  const isDesktop = width >= 980;
   const [hoverEmoji, setHoverEmoji] = useState(false);
-  const [hoverQuadro, setHoverQuadro] = useState(false);
+  const [hoverDesfecho, setHoverDesfecho] = useState(false);
+  const [hoverRelatorio, setHoverRelatorio] = useState(false);
 
   const itemPrincipal =
     VIBES_TURMA.find((item) => item.emoji === emojiPrincipal) ?? VIBES_TURMA[5];
@@ -147,116 +154,6 @@ export function EmojiVibeSection({
     1,
     VIBES_TURMA.reduce((acc, item) => acc + (emojiContagens[item.emoji] ?? 0), 0),
   );
-
-  return (
-    <ScrollRevealView style={[styles.faixaEmoji, { backgroundColor: theme.colors.background }]}>
-      <View style={[styles.containerCompacto, isMobile && styles.containerCompactoMobile]}>
-        {/* Card conectado à seção verde abaixo: emoji mais avaliado em cima e distribuição abaixo */}
-        <View style={[styles.caixaConectada, isMobile && styles.caixaConectadaMobile]}>
-          <TituloSecao
-            tag="01 / FEEDBACKS DA MATÉRIA"
-            corTag={theme.colors.secondary}
-            corTextoTag={theme.colors.white}
-            titulo="Qual é a vibe desta oferta?"
-            subtitulo="Sensação predominante relatada pelos estudantes que já cursaram com este docente."
-            centralizado
-          />
-
-          {/* Topo: Emoji animado em destaque sem fundo */}
-          <View
-            // @ts-expect-error - eventos de mouse no react-native-web
-            onMouseEnter={() => setHoverEmoji(true)}
-            onMouseLeave={() => setHoverEmoji(false)}
-            style={[styles.vibeDestaqueSemFundo, hoverEmoji && styles.hoverLift]}
-          >
-            <AnimatedEmoji emoji={itemPrincipal.emoji} size={isMobile ? 72 : 86} />
-            <View style={styles.destaqueBadge}>
-              <Text style={styles.destaqueBadgeTxt}>
-                {itemPrincipal.badge} • MAIS VOTADO
-              </Text>
-            </View>
-            <Text style={styles.totalAvaliacoesTxt}>
-              {totalAvaliacoes}{' '}
-              {totalAvaliacoes === 1 ? 'avaliação' : 'avaliações'}
-            </Text>
-          </View>
-
-          {/* Abaixo: Distribuição proporcional colorida */}
-          <View
-            // @ts-expect-error - eventos de mouse no react-native-web
-            onMouseEnter={() => setHoverQuadro(true)}
-            onMouseLeave={() => setHoverQuadro(false)}
-            style={[styles.quadroSegmentado, hoverQuadro && styles.hoverLift]}
-          >
-            <View style={styles.segmentadoTopo}>
-              <Text style={styles.quadroTitulo}>DISTRIBUIÇÃO DAS EXPRESSÕES</Text>
-              <Text style={styles.segmentadoTotalTxt}>
-                {totalVotosEmoji} votos totais
-              </Text>
-            </View>
-
-            <View style={styles.barraSegmentadaWrap}>
-              {VIBES_TURMA.map((item) => {
-                const qtd = emojiContagens[item.emoji] ?? 0;
-                if (qtd <= 0) return null;
-                const corBloco = CORES_BLOCOS_VIBE[item.emoji] ?? theme.colors.primary;
-                return (
-                  <View
-                    key={item.emoji}
-                    style={[
-                      styles.blocoSegmentado,
-                      { flex: qtd, backgroundColor: corBloco },
-                    ]}
-                  />
-                );
-              })}
-            </View>
-
-            <View style={styles.legendaVibesGrid}>
-              {VIBES_TURMA.map((item) => {
-                const qtd = emojiContagens[item.emoji] ?? 0;
-                const corBloco = CORES_BLOCOS_VIBE[item.emoji] ?? theme.colors.primary;
-                const ativo = item.emoji === itemPrincipal.emoji;
-                return (
-                  <View
-                    key={item.emoji}
-                    style={[styles.legendaItem, ativo && styles.legendaItemAtivo]}
-                  >
-                    <View style={[styles.legendaDot, { backgroundColor: corBloco }]} />
-                    <AnimatedEmoji emoji={item.emoji} size={18} />
-                    <Text style={styles.legendaBadge}>{item.badge}</Text>
-                    <Text style={styles.legendaCount}>{qtd}</Text>
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-        </View>
-      </View>
-    </ScrollRevealView>
-  );
-}
-
-interface ExperienciaSalaSectionProps {
-  totalAvaliacoes: number;
-  indicadores: IndicadorMetodologia[];
-  resultados: EstatisticasResultado;
-  analiseTexto: string;
-  onAbrirAvaliacao: () => void;
-}
-
-export function ExperienciaSalaSection({
-  totalAvaliacoes,
-  indicadores,
-  resultados,
-  analiseTexto,
-  onAbrirAvaliacao,
-}: ExperienciaSalaSectionProps) {
-  const { width } = useWindowDimensions();
-  const isMobile = width < 768;
-  const isDesktop = width >= 980;
-  const [hoverDesfecho, setHoverDesfecho] = useState(false);
-  const [hoverRelatorio, setHoverRelatorio] = useState(false);
 
   const totalResultados = Math.max(
     1,
@@ -283,10 +180,10 @@ export function ExperienciaSalaSection({
               : null,
           ]}
         >
-          {/* Coluna Esquerda centralizada verticalmente */}
+          {/* Coluna Esquerda: Título + Panorama + Desfecho + CTA */}
           <View style={styles.colMetricas}>
             <TituloSecao
-              tag="03 / AVALIAÇÕES"
+              tag="01 / AVALIAÇÕES"
               corTag={theme.colors.warning}
               corTextoTag={theme.colors.dark}
               titulo="Experiência em sala"
@@ -305,7 +202,6 @@ export function ExperienciaSalaSection({
               </Text>
             </View>
 
-            {/* Desfecho com frase explicativa + blocos proporcionais coloridos */}
             <View
               // @ts-expect-error - eventos de mouse no react-native-web
               onMouseEnter={() => setHoverDesfecho(true)}
@@ -369,7 +265,7 @@ export function ExperienciaSalaSection({
             </CartoonButton>
           </View>
 
-          {/* Coluna Direita: Raio-X da sala ocupando 100% da altura com elementos centralizados */}
+          {/* Coluna Direita Unificada: Emoji + Distribuição | Divisor | Raio-X da Sala */}
           <View
             // @ts-expect-error - eventos de mouse no react-native-web
             onMouseEnter={() => setHoverRelatorio(true)}
@@ -380,14 +276,75 @@ export function ExperienciaSalaSection({
               hoverRelatorio && styles.hoverLift,
             ]}
           >
+            {/* Parte 1: Vibe com Emoji animado + distribuição */}
+            <View style={styles.vibeDentroRaioX}>
+              <View
+                // @ts-expect-error - eventos de mouse no react-native-web
+                onMouseEnter={() => setHoverEmoji(true)}
+                onMouseLeave={() => setHoverEmoji(false)}
+                style={[styles.vibeDestaqueSemFundo, hoverEmoji && styles.hoverLift]}
+              >
+                <AnimatedEmoji emoji={itemPrincipal.emoji} size={isMobile ? 64 : 74} />
+                <View style={styles.destaqueBadge}>
+                  <Text style={styles.destaqueBadgeTxt}>
+                    {itemPrincipal.badge} • VIBE MAIS VOTADA
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.segmentadoTopo}>
+                <Text style={styles.quadroTitulo}>DISTRIBUIÇÃO DAS EXPRESSÕES</Text>
+                <Text style={styles.segmentadoTotalTxt}>
+                  {totalVotosEmoji} votos totais
+                </Text>
+              </View>
+
+              <View style={styles.barraSegmentadaWrap}>
+                {VIBES_TURMA.map((item) => {
+                  const qtd = emojiContagens[item.emoji] ?? 0;
+                  if (qtd <= 0) return null;
+                  const corBloco = CORES_BLOCOS_VIBE[item.emoji] ?? theme.colors.primary;
+                  return (
+                    <View
+                      key={item.emoji}
+                      style={[
+                        styles.blocoSegmentado,
+                        { flex: qtd, backgroundColor: corBloco },
+                      ]}
+                    />
+                  );
+                })}
+              </View>
+
+              <View style={styles.legendaVibesGrid}>
+                {VIBES_TURMA.map((item) => {
+                  const qtd = emojiContagens[item.emoji] ?? 0;
+                  const corBloco = CORES_BLOCOS_VIBE[item.emoji] ?? theme.colors.primary;
+                  const ativo = item.emoji === itemPrincipal.emoji;
+                  return (
+                    <View
+                      key={item.emoji}
+                      style={[styles.legendaItem, ativo && styles.legendaItemAtivo]}
+                    >
+                      <View style={[styles.legendaDot, { backgroundColor: corBloco }]} />
+                      <AnimatedEmoji emoji={item.emoji} size={17} />
+                      <Text style={styles.legendaBadge}>{item.badge}</Text>
+                      <Text style={styles.legendaCount}>{qtd}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* Divisor entre o Emoji e as Respostas das Perguntas */}
+            <View style={styles.divisorRaioX} />
+
+            {/* Parte 2: Relatório das avaliações (perguntas e barras) */}
             <View style={styles.relatorioTopo}>
               <View style={styles.tagMiniCardAzul}>
                 <Text style={styles.tagMiniCardAzulTxt}>RAIO-X DA SALA</Text>
               </View>
               <Text style={styles.relatorioTitulo}>Relatório das avaliações</Text>
-              <Text style={styles.relatorioSub}>
-                Proporção positiva crescendo sobre a parcela contrária (em vermelho).
-              </Text>
             </View>
 
             <View style={styles.perguntasListaVertical}>
@@ -422,41 +379,10 @@ export function ExperienciaSalaSection({
   );
 }
 
-interface RaioXTurmaSectionProps {
-  emojiPrincipal: string;
-  totalAvaliacoes: number;
-  emojiContagens: Record<string, number>;
-  indicadores: IndicadorMetodologia[];
-  resultados: EstatisticasResultado;
-  analiseTexto: string;
-  onAbrirAvaliacao: () => void;
-}
-
-export function RaioXTurmaSection(props: RaioXTurmaSectionProps) {
-  return (
-    <View style={styles.wrapper}>
-      <EmojiVibeSection
-        emojiPrincipal={props.emojiPrincipal}
-        totalAvaliacoes={props.totalAvaliacoes}
-        emojiContagens={props.emojiContagens}
-      />
-      <ExperienciaSalaSection
-        totalAvaliacoes={props.totalAvaliacoes}
-        indicadores={props.indicadores}
-        resultados={props.resultados}
-        analiseTexto={props.analiseTexto}
-        onAbrirAvaliacao={props.onAbrirAvaliacao}
-      />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  wrapper: {
+  faixaExperiencia: {
     width: '100%',
-  },
-  faixaEmoji: {
-    width: '100%',
+    backgroundColor: theme.colors.white,
   },
   container: {
     width: '100%',
@@ -470,49 +396,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 24,
   },
-  containerCompacto: {
-    width: '100%',
-    maxWidth: 1400,
-    alignSelf: 'center',
-    paddingHorizontal: 32,
-    paddingTop: 26,
-    paddingBottom: 12,
+  experienciaGrid: {
+    gap: 20,
   },
-  containerCompactoMobile: {
-    paddingHorizontal: 16,
-    paddingTop: 18,
-    paddingBottom: 8,
-  },
-  caixaConectada: {
-    width: '100%',
-    alignItems: 'center',
-    borderWidth: 2.5,
-    borderColor: theme.colors.dark,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
-    paddingHorizontal: 22,
-    paddingTop: 20,
-    paddingBottom: 22,
+  colMetricas: {
     gap: 16,
-    ...sombra(4),
+    justifyContent: 'center',
   },
-  caixaConectadaMobile: {
-    paddingHorizontal: 14,
-    paddingTop: 14,
-    paddingBottom: 16,
+  hoverLift: {
+    transform: [{ translateY: -4 }],
+  },
+  vibeDentroRaioX: {
+    gap: 12,
   },
   vibeDestaqueSemFundo: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 4,
     gap: 8,
     ...(Platform.OS === 'web'
       ? ({ transition: 'transform 0.18s ease' } as object)
       : {}),
-  },
-  hoverLift: {
-    transform: [{ translateY: -4 }],
   },
   destaqueBadge: {
     backgroundColor: theme.colors.white,
@@ -528,28 +432,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: theme.colors.dark,
     letterSpacing: 0.6,
-  },
-  totalAvaliacoesTxt: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: theme.colors.dark,
-    textAlign: 'center',
-  },
-  quadroSegmentado: {
-    width: '100%',
-    maxWidth: 920,
-    alignSelf: 'center',
-    backgroundColor: theme.colors.white,
-    borderWidth: 2,
-    borderColor: theme.colors.dark,
-    borderRadius: 10,
-    padding: 16,
-    justifyContent: 'center',
-    gap: 10,
-    ...sombra(3),
-    ...(Platform.OS === 'web'
-      ? ({ transition: 'transform 0.18s ease, box-shadow 0.18s ease' } as object)
-      : {}),
   },
   segmentadoTopo: {
     flexDirection: 'row',
@@ -571,7 +453,7 @@ const styles = StyleSheet.create({
   },
   barraSegmentadaWrap: {
     flexDirection: 'row',
-    height: 26,
+    height: 24,
     gap: 4,
     width: '100%',
   },
@@ -585,17 +467,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 8,
+    gap: 6,
   },
   legendaItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#FAF9F5',
+    gap: 5,
+    backgroundColor: theme.colors.white,
     borderWidth: 1.5,
     borderColor: '#D6D3D1',
     borderRadius: 5,
-    paddingHorizontal: 9,
+    paddingHorizontal: 8,
     paddingVertical: 4,
   },
   legendaItemAtivo: {
@@ -603,12 +485,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#FEF9C3',
   },
   legendaDot: {
-    width: 9,
-    height: 9,
+    width: 8,
+    height: 8,
     borderRadius: 2,
   },
   legendaBadge: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '800',
     color: theme.colors.dark,
   },
@@ -617,16 +499,11 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: theme.colors.dark,
   },
-  faixaExperiencia: {
+  divisorRaioX: {
     width: '100%',
-    backgroundColor: theme.colors.white,
-  },
-  experienciaGrid: {
-    gap: 20,
-  },
-  colMetricas: {
-    gap: 16,
-    justifyContent: 'center',
+    height: 2,
+    backgroundColor: 'rgba(31, 31, 31, 0.14)',
+    marginVertical: 2,
   },
   tagMiniCard: {
     alignSelf: 'flex-start',
@@ -756,8 +633,8 @@ const styles = StyleSheet.create({
     borderWidth: 2.5,
     borderColor: theme.colors.dark,
     borderRadius: 10,
-    padding: 24,
-    gap: 22,
+    padding: 22,
+    gap: 18,
     justifyContent: 'center',
     ...sombra(5),
     ...(Platform.OS === 'web'
@@ -771,27 +648,21 @@ const styles = StyleSheet.create({
   },
   relatorioTopo: {
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   relatorioTitulo: {
-    fontSize: 21,
+    fontSize: 20,
     fontWeight: '900',
     color: theme.colors.dark,
-    textAlign: 'center',
-  },
-  relatorioSub: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: theme.colors.gray,
     textAlign: 'center',
   },
   perguntasListaVertical: {
     flexDirection: 'column',
     justifyContent: 'center',
-    gap: 20,
+    gap: 16,
   },
   linhaMetricaMinimal: {
-    gap: 8,
+    gap: 7,
   },
   linhaMetricaTopo: {
     flexDirection: 'row',
@@ -801,19 +672,19 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   linhaMetricaPergunta: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '800',
     color: theme.colors.dark,
     flexShrink: 1,
   },
   linhaMetricaValor: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '900',
   },
   linhaMetricaBarra: {
     position: 'relative',
     width: '100%',
-    height: 13,
+    height: 12,
     backgroundColor: '#FECACA',
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
