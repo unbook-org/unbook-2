@@ -1,0 +1,247 @@
+import re
+import uuid
+
+from django.contrib.auth import authenticate, get_user_model
+from django.db import transaction
+
+from apps.core.exceptions import UnBookException
+from apps.perfil.auth import gerar_token
+from perfil.models import CarteiraUsuario, ListaMateriasAluno, PerfilEstudante, TransacaoToken
+from apps.perfil.schemas import (
+    AtividadePerfilOut,
+    AtualizarPerfilIn,
+    AuthResponseOut,
+    LoginIn,
+    MinhaAvaliacaoOut,
+    PerfilUsuarioOut,
+    RegisterIn,
+    TransacaoTokenOut,
+)
+
+EMAIL_REGEX = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+TOKENS_CADASTRO_INICIAL = 25
+
+
+def _validar_email_institucional(email: str) -> str:
+    limpo = (email or "").strip().lower()
+    if not EMAIL_REGEX.match(limpo):
+        raise UnBookException("Digite um endereço de e-mail válido.", status_code=400)
+    if not (limpo.endswith("@aluno.unb.br") or limpo.endswith("@unb.br")):
+        raise UnBookException("Use seu e-mail @aluno.unb.br ou @unb.br.", status_code=400)
+    return limpo
+
+
+def _garantir_perfil_e_carteira(user) -> tuple[PerfilEstudante, CarteiraUsuario]:
+    perfil = PerfilEstudante.objects.filter(user=user).first()
+    if perfil is None:
+        apelido_base = (user.first_name or user.email.split("@")[0] or "Estudante").strip()
+        perfil = PerfilEstudante.objects.create(
+            user=user,
+            usuario_id=uuid.uuid4(),
+            apelido_anonimo=apelido_base[:60],
+            sticker_avatar="capivara_alfa",
+            semestre_ingresso="",
+            curso_nome="",
+        )
+
+    carteira, criada = CarteiraUsuario.objects.get_or_create(
+        usuario_id=perfil.usuario_id,
+        defaults={
+            "tokens_simulacao": TOKENS_CADASTRO_INICIAL,
+            "bonus_calouro_resgatado": True,
+        },
+    )
+    if criada:
+        TransacaoToken.objects.create(
+            carteira=carteira,
+            quantidade=TOKENS_CADASTRO_INICIAL,
+            operacao=TransacaoToken.OperacaoToken.BONUS_CALOURO,
+            descricao="Bônus de boas-vindas UnBook 2.0",
+        )
+    return perfil, carteira
+
+
+def _serializar_perfil(user, perfil: PerfilEstudante, carteira: CarteiraUsuario) -> PerfilUsuarioOut:
+    from review.models import Avaliacao
+
+    from apps.review.services import gerar_hash_estudante
+
+    materias_count = ListaMateriasAluno.objects.filter(perfil_estudante=perfil).count()
+    hash_anon = gerar_hash_estudante(perfil.usuario_id)
+    avaliacoes_count = Avaliacao.objects.filter(hash_anonimo=hash_anon).count()
+    return PerfilUsuarioOut(
+        id=perfil.id,
+        email=user.email,
+        apelido_anonimo=perfil.apelido_anonimo,
+        curso_nome=perfil.curso_nome or "",
+        sticker_avatar=perfil.sticker_avatar or "capivara_alfa",
+        semestre_ingresso=perfil.semestre_ingresso or "",
+        exibir_curso_avaliacoes=bool(perfil.exibir_curso_avaliacoes),
+        perfil_privado=bool(perfil.perfil_privado),
+        unbookins=carteira.tokens_simulacao,
+        ira_calculado=float(perfil.ira_calculado or 0),
+        creditos_integralizados=perfil.creditos_integralizados or 0,
+        materias_salvas_count=materias_count,
+        avaliacoes_count=avaliacoes_count,
+        atualizado_em=perfil.atualizado_em,
+    )
+
+
+def registrar_estudante(payload: RegisterIn) -> AuthResponseOut:
+    User = get_user_model()
+    nome = (payload.nome or "").strip()
+    if len(nome) < 2:
+        raise UnBookException("Informe seu nome ou apelido (mín. 2 letras).", status_code=400)
+
+    email = _validar_email_institucional(payload.email)
+    senha = payload.senha or ""
+    if len(senha) < 6:
+        raise UnBookException("A senha deve ter pelo menos 6 caracteres.", status_code=400)
+
+    if User.objects.filter(email__iexact=email).exists() or User.objects.filter(
+        username__iexact=email
+    ).exists():
+        raise UnBookException("Já existe uma conta cadastrada com este e-mail.", status_code=409)
+
+    curso_nome = (payload.curso_nome or "").strip()[:120]
+    semestre_ingresso = (payload.semestre_ingresso or "").strip()[:10]
+
+    with transaction.atomic():
+        user = User.objects.create_user(
+            username=email,
+            email=email,
+            password=senha,
+            first_name=nome[:150],
+        )
+        perfil = PerfilEstudante.objects.create(
+            user=user,
+            usuario_id=uuid.uuid4(),
+            apelido_anonimo=nome[:60],
+            curso_nome=curso_nome,
+            sticker_avatar="capivara_alfa",
+            semestre_ingresso=semestre_ingresso,
+        )
+        carteira = CarteiraUsuario.objects.create(
+            usuario_id=perfil.usuario_id,
+            tokens_simulacao=TOKENS_CADASTRO_INICIAL,
+            bonus_calouro_resgatado=True,
+        )
+        TransacaoToken.objects.create(
+            carteira=carteira,
+            quantidade=TOKENS_CADASTRO_INICIAL,
+            operacao=TransacaoToken.OperacaoToken.BONUS_CALOURO,
+            descricao="Bônus de boas-vindas UnBook 2.0",
+        )
+
+    token = gerar_token(user.pk)
+    return AuthResponseOut(token=token, usuario=_serializar_perfil(user, perfil, carteira))
+
+
+def autenticar_estudante(payload: LoginIn) -> AuthResponseOut:
+    email = _validar_email_institucional(payload.email)
+    senha = payload.senha or ""
+    if not senha:
+        raise UnBookException("Informe sua senha.", status_code=400)
+
+    user = authenticate(username=email, password=senha)
+    if user is None:
+        raise UnBookException("E-mail ou senha incorretos.", status_code=401)
+
+    perfil, carteira = _garantir_perfil_e_carteira(user)
+    token = gerar_token(user.pk)
+    return AuthResponseOut(token=token, usuario=_serializar_perfil(user, perfil, carteira))
+
+
+def obter_perfil_usuario(user) -> PerfilUsuarioOut:
+    perfil, carteira = _garantir_perfil_e_carteira(user)
+    return _serializar_perfil(user, perfil, carteira)
+
+
+def atualizar_perfil_usuario(user, payload: AtualizarPerfilIn) -> PerfilUsuarioOut:
+    perfil, carteira = _garantir_perfil_e_carteira(user)
+    campos_atualizar: list[str] = []
+
+    if payload.apelido_anonimo is not None:
+        apelido = payload.apelido_anonimo.strip()
+        if len(apelido) < 2:
+            raise UnBookException("O apelido deve ter pelo menos 2 caracteres.", status_code=400)
+        perfil.apelido_anonimo = apelido[:60]
+        campos_atualizar.append("apelido_anonimo")
+
+    if payload.curso_nome is not None:
+        perfil.curso_nome = payload.curso_nome.strip()[:120]
+        campos_atualizar.append("curso_nome")
+
+    if payload.semestre_ingresso is not None:
+        perfil.semestre_ingresso = payload.semestre_ingresso.strip()[:10]
+        campos_atualizar.append("semestre_ingresso")
+
+    if payload.sticker_avatar is not None:
+        avatar = payload.sticker_avatar.strip()[:50]
+        if avatar:
+            perfil.sticker_avatar = avatar
+            campos_atualizar.append("sticker_avatar")
+
+    if payload.exibir_curso_avaliacoes is not None:
+        perfil.exibir_curso_avaliacoes = bool(payload.exibir_curso_avaliacoes)
+        campos_atualizar.append("exibir_curso_avaliacoes")
+
+    if payload.perfil_privado is not None:
+        perfil.perfil_privado = bool(payload.perfil_privado)
+        campos_atualizar.append("perfil_privado")
+
+    if campos_atualizar:
+        perfil.save(update_fields=[*campos_atualizar, "atualizado_em"])
+
+    return _serializar_perfil(user, perfil, carteira)
+
+
+def obter_atividade_usuario(user) -> AtividadePerfilOut:
+    from review.models import Avaliacao
+
+    from apps.review.services import gerar_hash_estudante
+
+    perfil, carteira = _garantir_perfil_e_carteira(user)
+    transacoes_qs = TransacaoToken.objects.filter(carteira=carteira).order_by("-criada_em")[:30]
+    transacoes = [
+        TransacaoTokenOut(
+            id=t.id,
+            quantidade=t.quantidade,
+            operacao=t.operacao,
+            descricao=t.descricao or "Movimentação de UnBookins",
+            criada_em=t.criada_em,
+        )
+        for t in transacoes_qs
+    ]
+
+    hash_anon = gerar_hash_estudante(perfil.usuario_id)
+    avaliacoes_qs = (
+        Avaliacao.objects.filter(hash_anonimo=hash_anon)
+        .select_related("materia", "professor")
+        .order_by("-criado_em")
+    )
+    avaliacoes = [
+        MinhaAvaliacaoOut(
+            id=a.id,
+            materia_id=a.materia_id,
+            codigo_materia=a.materia.codigo_materia,
+            materia_nome=a.materia.nome,
+            nivel_de_ensino=a.materia.nivel_de_ensino,
+            professor_nome=a.professor.nome_completo if a.professor else None,
+            professor_slug=a.professor.slug if a.professor else None,
+            semestre_cursado=a.semestre_cursado,
+            nota_didatica=a.nota_didatica,
+            status_aprovacao=a.status_aprovacao,
+            emoji_vibe=a.emoji_vibe,
+            palavra_percepcao=a.palavra_percepcao or "",
+            comentario=a.comentario,
+            criado_em=a.criado_em,
+        )
+        for a in avaliacoes_qs
+    ]
+
+    return AtividadePerfilOut(
+        unbookins=carteira.tokens_simulacao,
+        transacoes=transacoes,
+        avaliacoes=avaliacoes,
+    )

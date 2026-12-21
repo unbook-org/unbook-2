@@ -1,0 +1,703 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {
+  ConteudoRestritoBlur,
+  CubeTransition,
+  SkeletonTelaDetalhes,
+  ofuscarNumero,
+  ofuscarTexto,
+} from '../../components';
+import { CartoonAnimationStyles } from '../../components/CartoonAnimationStyles';
+import { CartoonButton } from '../../components/CartoonButton';
+import { Footer } from '../../components/Footer';
+import { Navbar } from '../../components/Navbar';
+import { NewsBanner } from '../../components/NewsBanner';
+import { theme } from '../../constants/theme';
+import { useAuth } from '../../contexts/AuthContext';
+import { useConsulta } from '../../hooks/useConsulta';
+import { ApiError, getMateria, getProfessor } from '../../services/api';
+import {
+  enviarAvaliacaoTurmaApi,
+  getResumoTurmaAvaliacoes,
+  reagirAvaliacaoApi,
+  type ResumoTurmaAvaliacoes,
+} from '../../services/reviews';
+import type { MateriaDetalhe, ProfessorResumo, Turma } from '../../types/materia';
+import type { ProfessorProfile } from '../../types/professor';
+import { formatarNomeProfessor } from '../../utils/formatadorTexto';
+import { semestreAtual } from '../../utils/horario';
+import type { NivelEnsino } from '../../utils/nivelEnsino';
+import {
+  ComentariosTurmaSection,
+  HeroTurmaSection,
+  ModalAvaliacaoTurma,
+  RaioXSalaDetalhadoSection,
+  RaioXTurmaSection,
+  TurmasOfertadasSection,
+} from './sections';
+import type {
+  AvaliacaoCompletaPayload,
+  AvaliacaoTurmaComentario,
+  DesfechoSemestreItem,
+  EstatisticasResultado,
+  IndicadorMetodologia,
+} from './types';
+
+export interface TurmaScreenProps {
+  codigoMateria: string;
+  nivel: NivelEnsino;
+  professorSlug?: string | null;
+  turmaInicialId?: string | null;
+  onVoltarParaMateria: () => void;
+  onSelectProfessor?: (slug: string, origemNome?: string) => void;
+  onNavigateGrade?: () => void;
+  onNavigateLogin?: () => void;
+  onNavigateCadastro?: () => void;
+}
+
+function buscarMateria(
+  codigo: string,
+  nivel: NivelEnsino,
+  sinal: AbortSignal,
+): Promise<MateriaDetalhe | null> {
+  return getMateria(codigo, nivel, sinal).catch((erro) => {
+    if (erro instanceof ApiError && erro.status === 404) return null;
+    throw erro;
+  });
+}
+
+function buscarProfessor(
+  slug: string | null | undefined,
+  sinal: AbortSignal,
+): Promise<ProfessorProfile | null> {
+  if (!slug) return Promise.resolve(null);
+  return getProfessor(slug, sinal).catch((erro) => {
+    if (erro instanceof ApiError && erro.status === 404) return null;
+    throw erro;
+  });
+}
+
+const INDICADORES_VAZIOS: IndicadorMetodologia[] = [
+  {
+    id: 'provasCondizentes',
+    pergunta: 'A cobrança nas provas foi condizente com a aula?',
+    subtitulo: 'Alinhamento entre conteúdo e avaliação',
+    sim: 0,
+    nao: 0,
+  },
+  {
+    id: 'materialOnline',
+    pergunta: 'Disponibiliza material no Aprender3 ou SIGAA?',
+    subtitulo: 'Slides, listas e bibliografia digital',
+    sim: 0,
+    nao: 0,
+  },
+  {
+    id: 'chamada',
+    pergunta: 'Realiza chamada obrigatória em sala?',
+    subtitulo: 'Controle de presença pelo docente',
+    sim: 0,
+    desconsidera: 0,
+    nao: 0,
+  },
+  {
+    id: 'monitoria',
+    pergunta: 'Tem monitoria ativa para a disciplina?',
+    subtitulo: 'Apoio para dúvidas e listas',
+    sim: 0,
+    nao: 0,
+  },
+];
+
+const RESULTADOS_VAZIOS: EstatisticasResultado = {
+  passei: 0,
+  tranquei: 0,
+  reprovei: 0,
+};
+
+const EMOJI_CONTAGENS_VAZIAS: Record<string, number> = {
+  '😎': 0,
+  '🙂': 0,
+  '🤔': 0,
+  '🫠': 0,
+  '🥱': 0,
+  '😠': 0,
+};
+
+export function TurmaScreen({
+  codigoMateria,
+  nivel,
+  professorSlug,
+  turmaInicialId,
+  onVoltarParaMateria,
+  onSelectProfessor,
+  onNavigateGrade,
+  onNavigateLogin,
+  onNavigateCadastro,
+}: TurmaScreenProps) {
+  const { autenticado, token, notificarUnbookins } = useAuth();
+  const scrollRef = useRef<ScrollView>(null);
+  const [tentativa, setTentativa] = useState(0);
+  const [modalAvaliacaoAberto, setModalAvaliacaoAberto] = useState(false);
+  const [erroAvaliacao, setErroAvaliacao] = useState<string | null>(null);
+
+  const irParaLogin = () => {
+    if (onNavigateLogin) {
+      onNavigateLogin();
+    } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/login');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
+
+  const irParaCadastro = () => {
+    if (onNavigateCadastro) {
+      onNavigateCadastro();
+    } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/cadastro');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
+
+  const handleAbrirAvaliacao = () => {
+    if (!autenticado) {
+      irParaLogin();
+      return;
+    }
+    setModalAvaliacaoAberto(true);
+  };
+
+  const {
+    dados: materia,
+    carregando: carregandoMateria,
+    erro: erroMateria,
+  } = useConsulta(
+    (sinal) => buscarMateria(codigoMateria, nivel, sinal),
+    [codigoMateria, nivel, tentativa],
+  );
+  const tentarNovamente = () => setTentativa((t) => t + 1);
+
+  const { dados: perfilProfessor } = useConsulta(
+    (sinal) => buscarProfessor(professorSlug, sinal),
+    [professorSlug],
+  );
+
+  const [indicadores, setIndicadores] = useState<IndicadorMetodologia[]>(INDICADORES_VAZIOS);
+  const [resultados, setResultados] = useState<EstatisticasResultado>(RESULTADOS_VAZIOS);
+  const [desfechosPorSemestre, setDesfechosPorSemestre] = useState<DesfechoSemestreItem[]>([]);
+  const [emojiPrincipal, setEmojiPrincipal] = useState('😎');
+  const [emojiContagens, setEmojiContagens] = useState<Record<string, number>>(EMOJI_CONTAGENS_VAZIAS);
+  const [palavrasChave, setPalavrasChave] = useState<string[]>([]);
+  const [comentarios, setComentarios] = useState<AvaliacaoTurmaComentario[]>([]);
+
+  const aplicarResumoTurma = (resumo: ResumoTurmaAvaliacoes) => {
+    setEmojiPrincipal(resumo.emoji_principal || '😎');
+    setEmojiContagens(resumo.emoji_contagens);
+    setResultados(resumo.resultados);
+    setDesfechosPorSemestre(resumo.desfechos_por_semestre);
+    setIndicadores(resumo.indicadores);
+    setPalavrasChave(resumo.palavras_chave);
+    setComentarios(
+      resumo.comentarios.map((c) => ({
+        id: c.id,
+        autor: c.autor,
+        curso: c.curso,
+        semestre: c.semestre,
+        nota: c.nota,
+        palavraChave: c.palavra_chave ?? undefined,
+        texto: c.texto,
+        likes: c.likes,
+        dislikes: c.dislikes,
+        timestamp: c.timestamp,
+      })),
+    );
+  };
+
+  React.useEffect(() => {
+    if (!materia?.id) return;
+    const controller = new AbortController();
+    let ativo = true;
+
+    getResumoTurmaAvaliacoes(materia.id, professorSlug, token, controller.signal)
+      .then((resumo) => {
+        if (ativo) aplicarResumoTurma(resumo);
+      })
+      .catch(() => {
+        // mantém estado vazio caso API esteja indisponível
+      });
+
+    return () => {
+      ativo = false;
+      controller.abort();
+    };
+  }, [materia?.id, professorSlug, token]);
+
+  const { turmasOfertadas, professoresOferta, semestreBadge } = useMemo(() => {
+    const todas = materia?.turmas ?? [];
+    let filtradas: Turma[] = [];
+
+    if (professorSlug) {
+      filtradas = todas.filter((t) => {
+        const lista =
+          t.professores && t.professores.length > 0
+            ? t.professores
+            : t.professor
+              ? [t.professor]
+              : [];
+        return lista.some((p) => p.slug === professorSlug);
+      });
+    }
+
+    if (filtradas.length === 0 && turmaInicialId) {
+      const encontrada = todas.find((t) => t.id === turmaInicialId);
+      if (encontrada) filtradas = [encontrada];
+    }
+
+    if (filtradas.length === 0) {
+      filtradas = todas;
+    }
+
+    const profMap = new Map<string, ProfessorResumo>();
+    for (const t of filtradas) {
+      const lista =
+        t.professores && t.professores.length > 0
+          ? t.professores
+          : t.professor
+            ? [t.professor]
+            : [];
+      for (const p of lista) {
+        if (!profMap.has(p.slug)) profMap.set(p.slug, p);
+      }
+    }
+
+    if (profMap.size === 0 && perfilProfessor) {
+      profMap.set(perfilProfessor.slug, {
+        nome_completo: perfilProfessor.nome_completo,
+        slug: perfilProfessor.slug,
+        url_foto: perfilProfessor.url_foto,
+      });
+    }
+
+    const semestres = [...new Set(filtradas.map((t) => t.semestre))].sort().reverse();
+    return {
+      turmasOfertadas: filtradas,
+      professoresOferta: [...profMap.values()],
+      semestreBadge: semestres[0] ?? semestreAtual(),
+    };
+  }, [materia, professorSlug, turmaInicialId, perfilProfessor]);
+
+  const handleEnviarAvaliacaoModal = async (payload: AvaliacaoCompletaPayload) => {
+    if (!autenticado || !token || !materia?.id) {
+      irParaLogin();
+      return;
+    }
+    setErroAvaliacao(null);
+    try {
+      const resp = await enviarAvaliacaoTurmaApi(token, {
+        materia_id: materia.id,
+        professor_slug: professorSlug ?? professoresOferta[0]?.slug ?? null,
+        turma_id: turmasOfertadas[0]?.id ?? null,
+        resultado: payload.resultado,
+        emoji: payload.emoji,
+        provas_condizentes: payload.provasCondizentes,
+        material_online: payload.materialOnline,
+        chamada: payload.chamada,
+        monitoria: payload.monitoria,
+        palavra_percepcao: payload.palavraPercepcao,
+        comentario: payload.comentario,
+        semestre: payload.semestre || semestreBadge,
+        nota: payload.nota,
+      });
+      aplicarResumoTurma(resp.resumo_turma);
+      if (resp.unbookins_ganhos > 0) {
+        notificarUnbookins(
+          resp.unbookins_ganhos,
+          resp.mensagem_recompensa,
+          resp.saldo_unbookins,
+        );
+      }
+    } catch (erro) {
+      setErroAvaliacao(
+        erro instanceof ApiError
+          ? erro.message
+          : 'Não foi possível salvar sua avaliação agora.',
+      );
+    }
+  };
+
+  const handleAdicionarComentario = async (novo: {
+    texto: string;
+    nota: number;
+    semestre: string;
+  }) => {
+    if (!autenticado || !token || !materia?.id) {
+      irParaLogin();
+      return;
+    }
+    setErroAvaliacao(null);
+    try {
+      const resp = await enviarAvaliacaoTurmaApi(token, {
+        materia_id: materia.id,
+        professor_slug: professorSlug ?? professoresOferta[0]?.slug ?? null,
+        turma_id: turmasOfertadas[0]?.id ?? null,
+        resultado: 'passei',
+        emoji: emojiPrincipal,
+        comentario: novo.texto,
+        semestre: novo.semestre || semestreBadge,
+        nota: novo.nota,
+      });
+      aplicarResumoTurma(resp.resumo_turma);
+      if (resp.unbookins_ganhos > 0) {
+        notificarUnbookins(
+          resp.unbookins_ganhos,
+          resp.mensagem_recompensa,
+          resp.saldo_unbookins,
+        );
+      }
+    } catch (erro) {
+      setErroAvaliacao(
+        erro instanceof ApiError
+          ? erro.message
+          : 'Não foi possível publicar seu comentário.',
+      );
+    }
+  };
+
+  const handleReagirComentario = async (id: string, tipo: 'like' | 'dislike') => {
+    if (!autenticado || !token) {
+      irParaLogin();
+      return;
+    }
+    try {
+      const resp = await reagirAvaliacaoApi(token, id, tipo);
+      setComentarios((prev) =>
+        prev.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                likes: resp.likes,
+                dislikes: resp.dislikes,
+              }
+            : c,
+        ),
+      );
+    } catch {
+      // mantém estado atual em erro transitório
+    }
+  };
+
+  const nomeProfPrincipal = professoresOferta[0]
+    ? formatarNomeProfessor(professoresOferta[0].nome_completo)
+    : undefined;
+
+  const analiseTexto = useMemo(() => {
+    const total = resultados.passei + resultados.tranquei + resultados.reprovei;
+    if (total === 0) {
+      return 'Ainda não há avaliações registradas para esta oferta. Seja o primeiro a avaliar e ganhe +10 U$ UnBookins!';
+    }
+    const pctPassei = Math.round((resultados.passei / total) * 100);
+    const pct = (id: IndicadorMetodologia['id']) => {
+      const ind = indicadores.find((i) => i.id === id);
+      if (!ind) return null;
+      const denom = ind.sim + ind.nao + (ind.desconsidera ?? 0);
+      if (denom <= 0) return null;
+      return Math.round((ind.sim / denom) * 100);
+    };
+    const pctProvas = pct('provasCondizentes');
+    const pctMaterial = pct('materialOnline');
+    const quem = nomeProfPrincipal ? `com ${nomeProfPrincipal}` : 'nesta oferta';
+    const partes: string[] = [];
+    if (pctProvas !== null) {
+      partes.push(
+        pctProvas >= 70
+          ? 'provas alinhadas ao conteúdo dado em sala'
+          : 'provas com nível de cobrança exigente',
+      );
+    }
+    if (pctMaterial !== null) {
+      partes.push(
+        pctMaterial >= 70
+          ? 'disponibilização frequente de material online'
+          : 'pouco material complementar postado no Aprender3/SIGAA',
+      );
+    }
+    const complemento =
+      partes.length > 0 ? ` Os relatos apontam ${partes.join(' e ')}.` : '';
+    return `Entre ${total} ${total === 1 ? 'avaliação registrada' : 'avaliações registradas'} ${quem}, ${pctPassei}% dos estudantes relataram aprovação.${complemento}`;
+  }, [resultados, indicadores, nomeProfPrincipal]);
+
+  // Dados fictícios/embaralhados usados no DOM quando deslogado (anti-DevTools)
+  const resultadosExibidos: EstatisticasResultado = autenticado
+    ? resultados
+    : {
+        passei: ofuscarNumero(resultados.passei, 1),
+        tranquei: ofuscarNumero(resultados.tranquei, 2),
+        reprovei: ofuscarNumero(resultados.reprovei, 3),
+      };
+  const emojiContagensExibidas: Record<string, number> = autenticado
+    ? emojiContagens
+    : {
+        '😎': 7,
+        '🙂': 5,
+        '🤔': 4,
+        '🫠': 3,
+        '🥱': 2,
+        '😠': 1,
+      };
+  const desfechosExibidos: DesfechoSemestreItem[] = autenticado
+    ? desfechosPorSemestre
+    : desfechosPorSemestre.map((d, i) => ({
+        semestre: d.semestre,
+        passei: ofuscarNumero(d.passei, i + 10),
+        tranquei: ofuscarNumero(d.tranquei, i + 20),
+        reprovei: ofuscarNumero(d.reprovei, i + 30),
+      }));
+  const analiseExibida = autenticado ? analiseTexto : ofuscarTexto(analiseTexto, 53);
+  const indicadoresExibidos: IndicadorMetodologia[] = autenticado
+    ? indicadores
+    : indicadores.map((ind, i) => ({
+        ...ind,
+        sim: ofuscarNumero(ind.sim * 10, i + 1) / 10,
+        nao: ofuscarNumero(ind.nao * 10, i + 5) / 10,
+        desconsidera:
+          ind.desconsidera !== undefined
+            ? ofuscarNumero(ind.desconsidera * 10, i + 9) / 10
+            : undefined,
+      }));
+  const comentariosExibidos: AvaliacaoTurmaComentario[] = autenticado
+    ? comentarios
+    : comentarios.map((c, i) => ({
+        ...c,
+        autor: ofuscarTexto(c.autor, i + 3),
+        curso: ofuscarTexto(c.curso, i + 7),
+        palavraChave: c.palavraChave ? ofuscarTexto(c.palavraChave, i + 11) : undefined,
+        texto: ofuscarTexto(c.texto, i + 17),
+        likes: ofuscarNumero(c.likes, i + 21),
+        dislikes: ofuscarNumero(c.dislikes, i + 25),
+      }));
+
+  return (
+    <SafeAreaView style={styles.tela}>
+      <CartoonAnimationStyles />
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+      >
+        <NewsBanner />
+        <Navbar
+          onPressLogo={onVoltarParaMateria}
+          onPressExplore={onVoltarParaMateria}
+          onPressSchedule={onNavigateGrade}
+        />
+
+        {carregandoMateria ? (
+          <SkeletonTelaDetalhes />
+        ) : erroMateria ? (
+          <View style={styles.centralizado}>
+            <Text style={styles.tituloErro}>Não foi possível carregar a turma</Text>
+            <Text style={styles.textoCarregando}>{erroMateria}</Text>
+            <CartoonButton variant="primary" size="md" onPress={tentarNovamente}>
+              Tentar novamente
+            </CartoonButton>
+          </View>
+        ) : !materia ? (
+          <View style={styles.centralizado}>
+            <Text style={styles.tituloErro}>Disciplina não encontrada</Text>
+            <CartoonButton variant="secondary" size="md" onPress={onVoltarParaMateria}>
+              Voltar
+            </CartoonButton>
+          </View>
+        ) : (
+          <View style={styles.conteudo}>
+            <HeroTurmaSection
+              materia={materia}
+              professores={professoresOferta}
+              perfilProfessor={perfilProfessor}
+              semestreBadge={semestreBadge}
+              turmasCount={turmasOfertadas.length}
+              palavrasChave={palavrasChave}
+              onVoltar={onVoltarParaMateria}
+              onAcessarProfessor={
+                onSelectProfessor
+                  ? (slug) => onSelectProfessor(slug, formatarNomeProfessor(materia.nome))
+                  : undefined
+              }
+              onAbrirAvaliacao={handleAbrirAvaliacao}
+            />
+
+            <View nativeID="secao-turma-vibe">
+              {erroAvaliacao ? (
+                <View style={styles.bannerErroAvaliacao}>
+                  <Text style={styles.bannerErroTxt}>{erroAvaliacao}</Text>
+                </View>
+              ) : null}
+              <ConteudoRestritoBlur
+                bloqueado={!autenticado}
+                titulo="Avaliações bloqueadas para visitantes"
+                descricao="Entre com seu e-mail institucional da UnB para ver a vibe da turma, taxas de aprovação e enviar sua avaliação."
+                onEntrar={irParaLogin}
+                onCadastrar={irParaCadastro}
+              >
+                <RaioXTurmaSection
+                  emojiPrincipal={autenticado ? emojiPrincipal : '🤔'}
+                  totalAvaliacoes={
+                    resultadosExibidos.passei +
+                    resultadosExibidos.tranquei +
+                    resultadosExibidos.reprovei
+                  }
+                  emojiContagens={emojiContagensExibidas}
+                  resultados={resultadosExibidos}
+                  desfechosPorSemestre={desfechosExibidos}
+                  analiseTexto={analiseExibida}
+                  onAbrirAvaliacao={handleAbrirAvaliacao}
+                />
+              </ConteudoRestritoBlur>
+            </View>
+
+            <CubeTransition
+              color={theme.colors.white}
+              targetBgColor={theme.colors.secondary}
+              direction="down"
+              flipX={false}
+            />
+
+            <View nativeID="secao-turma-turmas-ofertadas">
+              <TurmasOfertadasSection
+                materia={materia}
+                turmas={turmasOfertadas}
+                todasTurmasMateria={materia.turmas}
+                departamentoNome={materia.departamento?.nome}
+                turmaDestaqueId={turmaInicialId}
+                onIrParaGrade={onNavigateGrade}
+              />
+            </View>
+
+            <CubeTransition
+              color={theme.colors.secondary}
+              targetBgColor={theme.colors.white}
+              direction="down"
+              flipX={true}
+            />
+
+            <View nativeID="secao-turma-raio-x-sala">
+              <ConteudoRestritoBlur
+                bloqueado={!autenticado}
+                titulo="Raio-X exclusivo para estudantes"
+                descricao="Faça login com seu e-mail da UnB para consultar critérios de prova, chamada, monitoria e material online."
+                onEntrar={irParaLogin}
+                onCadastrar={irParaCadastro}
+              >
+                <RaioXSalaDetalhadoSection
+                  indicadores={indicadoresExibidos}
+                  cargaHoraria={materia.carga_horaria}
+                />
+              </ConteudoRestritoBlur>
+            </View>
+
+            <CubeTransition
+              color={theme.colors.white}
+              targetBgColor="#1349EB"
+              direction="down"
+              flipX={false}
+            />
+
+            <View nativeID="secao-turma-comentarios" style={styles.secaoAzul}>
+              <ConteudoRestritoBlur
+                bloqueado={!autenticado}
+                titulo="Comentários protegidos"
+                descricao="Entre com sua conta estudantil para ler os relatos anônimos e comentar sua experiência nesta turma."
+                onEntrar={irParaLogin}
+                onCadastrar={irParaCadastro}
+              >
+                <ComentariosTurmaSection
+                  comentarios={comentariosExibidos}
+                  onAdicionarComentario={
+                    autenticado ? handleAdicionarComentario : () => irParaLogin()
+                  }
+                  onReagirComentario={
+                    autenticado ? handleReagirComentario : () => irParaLogin()
+                  }
+                />
+              </ConteudoRestritoBlur>
+            </View>
+          </View>
+        )}
+
+        <Footer />
+      </ScrollView>
+
+      <ModalAvaliacaoTurma
+        visible={modalAvaliacaoAberto}
+        codigoMateria={materia?.codigo_materia ?? codigoMateria}
+        nomeProfessor={nomeProfPrincipal}
+        onClose={() => setModalAvaliacaoAberto(false)}
+        onSubmit={handleEnviarAvaliacaoModal}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  tela: {
+    flex: 1,
+    backgroundColor: theme.colors.background,
+  },
+  scroll: {
+    flexGrow: 1,
+  },
+  centralizado: {
+    flex: 1,
+    minHeight: 380,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
+    gap: 14,
+  },
+  textoCarregando: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: theme.colors.darkCharcoal,
+  },
+  tituloErro: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: theme.colors.dark,
+  },
+  conteudo: {
+    flex: 1,
+  },
+  secaoVerde: {
+    width: '100%',
+    backgroundColor: theme.colors.secondary,
+    borderBottomWidth: 2.5,
+    borderBottomColor: theme.colors.dark,
+  },
+  secaoAzul: {
+    width: '100%',
+    backgroundColor: '#1349EB',
+  },
+  bannerErroAvaliacao: {
+    marginHorizontal: 24,
+    marginTop: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1.5,
+    borderColor: '#DC2626',
+    borderRadius: 10,
+  },
+  bannerErroTxt: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#991B1B',
+    textAlign: 'center',
+  },
+});
