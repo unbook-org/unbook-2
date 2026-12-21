@@ -19,7 +19,12 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "name": "UnBook 2.0",
+      "shortName": "UnBook",
+      "display": "standalone",
+      "themeColor": "#009A5E",
+      "backgroundColor": "#FAF9F5"
     }
   }
 }
