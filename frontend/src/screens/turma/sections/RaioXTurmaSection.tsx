@@ -19,14 +19,7 @@ import {
   Plus,
   Users,
 } from 'lucide-react-native';
-import Svg, {
-  Circle,
-  Defs,
-  Line,
-  LinearGradient,
-  Path,
-  Stop,
-} from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { AnimatedEmoji } from '../../../components/AnimatedEmoji';
 import { CartoonButton } from '../../../components/CartoonButton';
 import { ScrollRevealView } from '../../../components/ScrollRevealView';
@@ -173,124 +166,212 @@ function BarraRaioXAnimada({
   );
 }
 
-function GraficoDesfechoSemestre({
-  dados,
+function EscudoInsigniaSvg({
+  corExterna,
+  corInterna,
+  width,
+  height,
 }: {
-  dados: DesfechoSemestreItem[];
+  corExterna: string;
+  corInterna: string;
+  width: number;
+  height: number;
 }) {
-  const [indiceAtivo, setIndiceAtivo] = useState<number | null>(null);
+  return (
+    <Svg width={width} height={height} viewBox="0 0 100 112" fill="none">
+      <Path
+        d="M14 8 H86 C92 8 96 12 96 18 V56 C96 84 68 102 50 108 C32 102 4 84 4 56 V18 C4 12 8 8 14 8 Z"
+        fill={corExterna}
+        stroke="#1F1F1F"
+        strokeWidth="3.5"
+      />
+      <Path
+        d="M20 16 H80 C84 16 88 19 88 24 V55 C88 78 65 93 50 98 C35 93 12 78 12 55 V24 C12 19 16 16 20 16 Z"
+        fill={corInterna}
+      />
+      <Path
+        d="M16 56 L66 16 H82 L22 76 C18 70 16 63 16 56 Z"
+        fill="rgba(255, 255, 255, 0.24)"
+      />
+    </Svg>
+  );
+}
 
-  const lista = dados.length > 0 ? dados : [{ semestre: 'Atual', passei: 1, tranquei: 0, reprovei: 0 }];
-  const idxFoco =
-    indiceAtivo !== null && indiceAtivo < lista.length ? indiceAtivo : lista.length - 1;
+function InsigniasVibePodio({
+  topVibes,
+  isMobile,
+}: {
+  topVibes: { emoji: string; badge: string }[];
+  isMobile: boolean;
+}) {
+  const primeiro = topVibes[0] ?? VIBES_TURMA[5];
+  const segundo = topVibes[1] ?? VIBES_TURMA[4];
+  const terceiro = topVibes[2] ?? VIBES_TURMA[3];
 
-  const pontos = lista.map((item, idx) => {
-    const totalSem = Math.max(1, item.passei + item.tranquei + item.reprovei);
-    const pct = Math.round((item.passei / totalSem) * 100);
-    const x = lista.length === 1 ? 150 : 28 + (idx / (lista.length - 1)) * 244;
-    const y = 94 - (pct / 100) * 68;
-    return { ...item, pct, x, y };
-  });
-
-  const linhaPath = pontos
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-    .join(' ');
-
-  const areaPath =
-    pontos.length > 1
-      ? `${linhaPath} L ${pontos[pontos.length - 1].x.toFixed(1)} 104 L ${pontos[0].x.toFixed(1)} 104 Z`
-      : '';
-
-  const pontoFoco = pontos[idxFoco];
-  const tooltipLeftPct = Math.max(12, Math.min(88, (pontoFoco.x / 300) * 100));
+  const mainW = isMobile ? 96 : 112;
+  const mainH = isMobile ? 108 : 124;
+  const sideW = isMobile ? 72 : 84;
+  const sideH = isMobile ? 82 : 94;
 
   return (
-    <View style={styles.widgetGraficoBox}>
-      <View style={styles.widgetSvgContainer}>
-        {/* Tooltip escuro flutuante estilo widget */}
-        <View
-          style={[
-            styles.widgetTooltip,
-            {
-              left: `${tooltipLeftPct}%`,
-            },
-          ]}
-        >
-          <Text style={styles.widgetTooltipVal}>{pontoFoco.pct}% aprov.</Text>
-          <Text style={styles.widgetTooltipSub}>{pontoFoco.semestre}</Text>
+    <View style={styles.insigniasPodioWrap}>
+      {/* Brilhos decorativos */}
+      <View style={[styles.insigniaSparkle, styles.insigniaSparkleTop]} />
+      <View style={[styles.insigniaSparklePeq, styles.insigniaSparkleMid]} />
+      <View style={[styles.insigniaSparkle, styles.insigniaSparkleBot]} />
+
+      {/* Insígnia esquerda (2º mais votado) */}
+      <View
+        style={[
+          styles.insigniaSideLeft,
+          { width: sideW, height: sideH, transform: [{ rotate: '-14deg' }] },
+        ]}
+      >
+        <EscudoInsigniaSvg
+          corExterna="#D99B66"
+          corInterna="#C47F47"
+          width={sideW}
+          height={sideH}
+        />
+        <View style={styles.insigniaEmojiOverlay}>
+          <AnimatedEmoji emoji={segundo.emoji} size={isMobile ? 34 : 40} />
         </View>
+      </View>
 
-        <Svg width="100%" height={112} viewBox="0 0 300 112" preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id="desfechoAreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0%" stopColor="#4F46E5" stopOpacity="0.28" />
-              <Stop offset="100%" stopColor="#4F46E5" stopOpacity="0.03" />
-            </LinearGradient>
-          </Defs>
+      {/* Insígnia direita (3º mais votado) */}
+      <View
+        style={[
+          styles.insigniaSideRight,
+          { width: sideW, height: sideH, transform: [{ rotate: '14deg' }] },
+        ]}
+      >
+        <EscudoInsigniaSvg
+          corExterna="#CBD5E1"
+          corInterna="#94A3B8"
+          width={sideW}
+          height={sideH}
+        />
+        <View style={styles.insigniaEmojiOverlay}>
+          <AnimatedEmoji emoji={terceiro.emoji} size={isMobile ? 34 : 40} />
+        </View>
+      </View>
 
-          {/* Linha vertical tracejada no ponto em foco */}
-          <Line
-            x1={pontoFoco.x}
-            y1={pontoFoco.y}
-            x2={pontoFoco.x}
-            y2={104}
-            stroke="#4F46E5"
-            strokeWidth="1.8"
-            strokeDasharray="3 3"
+      {/* Insígnia central dourada (1º lugar) */}
+      <View style={[styles.insigniaCenter, { width: mainW, height: mainH }]}>
+        <EscudoInsigniaSvg
+          corExterna="#FDE047"
+          corInterna="#FACC15"
+          width={mainW}
+          height={mainH}
+        />
+        <View style={styles.insigniaEmojiOverlay}>
+          <AnimatedEmoji emoji={primeiro.emoji} size={isMobile ? 54 : 64} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function GraficoPizzaDesfecho({
+  pctPassei,
+  pctTranquei,
+  pctReprovei,
+  totalRelatos,
+  desfechosPorSemestre,
+}: {
+  pctPassei: number;
+  pctTranquei: number;
+  pctReprovei: number;
+  totalRelatos: number;
+  desfechosPorSemestre: DesfechoSemestreItem[];
+}) {
+  const size = 152;
+  const strokeWidth = 22;
+  const radius = (size - strokeWidth) / 2;
+  const circunferencia = 2 * Math.PI * radius;
+
+  const fatiaPassei = (pctPassei / 100) * circunferencia;
+  const fatiaTranquei = (pctTranquei / 100) * circunferencia;
+  const fatiaReprovei = Math.max(0, circunferencia - fatiaPassei - fatiaTranquei);
+
+  return (
+    <View style={styles.pizzaDesfechoContainer}>
+      <View style={styles.pizzaWrap}>
+        <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            stroke="#E5E7EB"
+            strokeWidth={strokeWidth}
+            fill="none"
           />
-
-          {/* Área preenchida */}
-          {areaPath ? <Path d={areaPath} fill="url(#desfechoAreaGrad)" /> : null}
-
-          {/* Linha principal */}
-          {pontos.length > 1 ? (
-            <Path
-              d={linhaPath}
+          {pctPassei > 0 ? (
+            <Circle
+              cx={size / 2}
+              cy={size / 2}
+              r={radius}
+              stroke="#10B981"
+              strokeWidth={strokeWidth}
+              strokeDasharray={`${fatiaPassei} ${circunferencia}`}
+              strokeDashoffset={0}
+              strokeLinecap="butt"
               fill="none"
-              stroke="#4F46E5"
-              strokeWidth="2.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+              transform={`rotate(-90 ${size / 2} ${size / 2})`}
             />
           ) : null}
+          {pctTranquei > 0 ? (
+            <Circle
+              cx={size / 2}
+              cy={size / 2}
+              r={radius}
+              stroke="#F59E0B"
+              strokeWidth={strokeWidth}
+              strokeDasharray={`${fatiaTranquei} ${circunferencia}`}
+              strokeDashoffset={-fatiaPassei}
+              strokeLinecap="butt"
+              fill="none"
+              transform={`rotate(-90 ${size / 2} ${size / 2})`}
+            />
+          ) : null}
+          {pctReprovei > 0 ? (
+            <Circle
+              cx={size / 2}
+              cy={size / 2}
+              r={radius}
+              stroke="#EF4444"
+              strokeWidth={strokeWidth}
+              strokeDasharray={`${fatiaReprovei} ${circunferencia}`}
+              strokeDashoffset={-(fatiaPassei + fatiaTranquei)}
+              strokeLinecap="butt"
+              fill="none"
+              transform={`rotate(-90 ${size / 2} ${size / 2})`}
+            />
+          ) : null}
+        </Svg>
 
-          {/* Pontos de cada semestre */}
-          {pontos.map((p, idx) => {
-            const ativo = idx === idxFoco;
+        {/* Elemento central da pizza */}
+        <View style={styles.pizzaCentroBadge}>
+          <Text style={styles.pizzaCentroPct}>{pctPassei}%</Text>
+          <Text style={styles.pizzaCentroSub}>aprovação</Text>
+          <Text style={styles.pizzaCentroRelatos}>{totalRelatos} relatos</Text>
+        </View>
+      </View>
+
+      {desfechosPorSemestre.length > 0 ? (
+        <View style={styles.pizzaSemestresResumo}>
+          {desfechosPorSemestre.slice(-4).map((sem) => {
+            const tot = Math.max(1, sem.passei + sem.tranquei + sem.reprovei);
+            const pct = Math.round((sem.passei / tot) * 100);
             return (
-              <Circle
-                key={p.semestre}
-                cx={p.x}
-                cy={p.y}
-                r={ativo ? 5.5 : 3.5}
-                fill={ativo ? '#4F46E5' : '#FFFFFF'}
-                stroke={ativo ? '#FFFFFF' : '#4F46E5'}
-                strokeWidth={2}
-              />
+              <View key={sem.semestre} style={styles.pizzaSemestrePill}>
+                <Text style={styles.pizzaSemestreLabel}>{sem.semestre}</Text>
+                <Text style={styles.pizzaSemestrePct}>{pct}%</Text>
+              </View>
             );
           })}
-        </Svg>
-      </View>
-
-      {/* Eixo X interativo com os semestres */}
-      <View style={styles.widgetEixoXRow}>
-        {pontos.map((p, idx) => {
-          const ativo = idx === idxFoco;
-          return (
-            <Pressable
-              key={p.semestre}
-              // @ts-expect-error - eventos de mouse no react-native-web
-              onMouseEnter={() => setIndiceAtivo(idx)}
-              onPress={() => setIndiceAtivo(idx)}
-              style={[styles.widgetEixoBtn, ativo && styles.widgetEixoBtnAtivo]}
-            >
-              <Text style={[styles.widgetEixoTxt, ativo && styles.widgetEixoTxtAtivo]}>
-                {p.semestre}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -323,6 +404,13 @@ export function RaioXTurmaSection({
 
   const itemPrincipal =
     VIBES_TURMA.find((item) => item.emoji === emojiPrincipal) ?? VIBES_TURMA[5];
+
+  const vibesOrdenadas = [
+    itemPrincipal,
+    ...VIBES_TURMA.filter((v) => v.emoji !== itemPrincipal.emoji).sort(
+      (a, b) => (emojiContagens[b.emoji] ?? 0) - (emojiContagens[a.emoji] ?? 0),
+    ),
+  ];
 
   const totalVotosEmoji = Math.max(
     1,
@@ -399,9 +487,7 @@ export function RaioXTurmaSection({
             </View>
 
             <View style={styles.vibeHeroInline}>
-              <View style={styles.vibeEmojiDestaqueWrap}>
-                <AnimatedEmoji emoji={itemPrincipal.emoji} size={isMobile ? 76 : 124} />
-              </View>
+              <InsigniasVibePodio topVibes={vibesOrdenadas} isMobile={isMobile} />
               <View style={styles.vibeHeroTextos}>
                 <Text style={styles.vibeHeroBadge}>{itemPrincipal.badge}</Text>
                 <Text style={styles.vibeHeroSub}>Expressão mais escolhida pelos alunos</Text>
@@ -482,19 +568,12 @@ export function RaioXTurmaSection({
               </View>
             </View>
 
-            <GraficoDesfechoSemestre
-              dados={
-                desfechosPorSemestre.length > 0
-                  ? desfechosPorSemestre
-                  : [
-                      {
-                        semestre: 'Atual',
-                        passei: resultados.passei,
-                        tranquei: resultados.tranquei,
-                        reprovei: resultados.reprovei,
-                      },
-                    ]
-              }
+            <GraficoPizzaDesfecho
+              pctPassei={pctPassei}
+              pctTranquei={pctTranquei}
+              pctReprovei={pctReprovei}
+              totalRelatos={totalResultados}
+              desfechosPorSemestre={desfechosPorSemestre}
             />
           </View>
 
@@ -661,6 +740,19 @@ export function RaioXSalaDetalhadoSection({
                     pctSim={provasStats.pctSim}
                     corPositiva={provasVeredito.corBarra}
                   />
+                  <View style={styles.bentoProvasExtrasRow}>
+                    <View style={styles.bentoProvasBadgeBox}>
+                      <ClipboardCheck size={16} color={provasVeredito.cor} strokeWidth={2.3} />
+                      <Text style={styles.bentoProvasBadgeTxt}>
+                        {provasStats.pctSim}% alinhadas ao conteúdo
+                      </Text>
+                    </View>
+                    <View style={styles.bentoProvasDicaPill}>
+                      <Text style={styles.bentoProvasDicaTxt}>
+                        Dica: foque nas listas e provas antigas antes da P1.
+                      </Text>
+                    </View>
+                  </View>
                 </View>
               </View>
             ) : null}
@@ -845,7 +937,7 @@ export function RaioXSalaDetalhadoSection({
                 <Image
                   source={estaTranquilo ? SENHOR_INCRIVEL_TRANQUILO : SENHOR_INCRIVEL_RUIM}
                   style={styles.simuladorSenhorImg}
-                  resizeMode="cover"
+                  resizeMode="contain"
                 />
               </View>
 
@@ -987,12 +1079,73 @@ const styles = StyleSheet.create({
     gap: 18,
     paddingVertical: 6,
   },
-  vibeEmojiDestaqueWrap: {
-    width: 168,
-    height: 168,
-    borderRadius: 14,
+  insigniasPodioWrap: {
+    position: 'relative',
+    width: 196,
+    height: 130,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  insigniaSideLeft: {
+    position: 'absolute',
+    left: 6,
+    bottom: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+  insigniaSideRight: {
+    position: 'absolute',
+    right: 6,
+    bottom: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+  insigniaCenter: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 3,
+  },
+  insigniaEmojiOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 4,
+    left: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  insigniaSparkle: {
+    position: 'absolute',
+    width: 14,
+    height: 14,
+    borderRadius: 3,
+    backgroundColor: '#FEF08A',
+    transform: [{ rotate: '45deg' }],
+    zIndex: 2,
+  },
+  insigniaSparklePeq: {
+    position: 'absolute',
+    width: 9,
+    height: 9,
+    borderRadius: 2,
+    backgroundColor: '#FACC15',
+    transform: [{ rotate: '45deg' }],
+    zIndex: 2,
+  },
+  insigniaSparkleTop: {
+    top: 4,
+    left: 44,
+  },
+  insigniaSparkleMid: {
+    top: 20,
+    left: 34,
+  },
+  insigniaSparkleBot: {
+    bottom: 6,
+    right: 36,
   },
   vibeHeroTextos: {
     flex: 1,
@@ -1092,66 +1245,71 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: theme.colors.dark,
   },
-  widgetGraficoBox: {
+  pizzaDesfechoContainer: {
     backgroundColor: theme.colors.white,
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
     borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingTop: 34,
-    paddingBottom: 10,
-    gap: 8,
+    padding: 14,
+    alignItems: 'center',
+    gap: 12,
   },
-  widgetSvgContainer: {
+  pizzaWrap: {
     position: 'relative',
-    width: '100%',
-    height: 112,
+    width: 152,
+    height: 152,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  widgetTooltip: {
+  pizzaCentroBadge: {
     position: 'absolute',
-    top: -26,
-    transform: [{ translateX: -38 }],
-    backgroundColor: '#18181B',
-    borderRadius: 6,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
     alignItems: 'center',
-    zIndex: 4,
-    ...sombra(2),
+    justifyContent: 'center',
   },
-  widgetTooltipVal: {
-    fontSize: 11,
+  pizzaCentroPct: {
+    fontSize: 22,
     fontWeight: '900',
-    color: theme.colors.white,
+    color: '#065F46',
+    lineHeight: 24,
   },
-  widgetTooltipSub: {
-    fontSize: 9.5,
-    fontWeight: '700',
-    color: '#A1A1AA',
+  pizzaCentroSub: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: theme.colors.dark,
+    textTransform: 'uppercase',
   },
-  widgetEixoXRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 6,
-  },
-  widgetEixoBtn: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 4,
-    borderRadius: 4,
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
-  },
-  widgetEixoBtnAtivo: {
-    backgroundColor: '#EEF2FF',
-  },
-  widgetEixoTxt: {
-    fontSize: 10.5,
+  pizzaCentroRelatos: {
+    fontSize: 10,
     fontWeight: '700',
     color: theme.colors.gray,
   },
-  widgetEixoTxtAtivo: {
+  pizzaSemestresResumo: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 6,
+    width: '100%',
+  },
+  pizzaSemestrePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FAF9F5',
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  pizzaSemestreLabel: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: theme.colors.gray,
+  },
+  pizzaSemestrePct: {
+    fontSize: 11,
     fontWeight: '900',
-    color: '#4F46E5',
+    color: '#065F46',
   },
   raioXBlocoWrapper: {
     gap: 18,
@@ -1305,6 +1463,44 @@ const styles = StyleSheet.create({
   tabelaFaltaPillTxtAtiva: {
     color: theme.colors.warning,
   },
+  bentoProvasExtrasRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 6,
+  },
+  bentoProvasBadgeBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: theme.colors.white,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  bentoProvasBadgeTxt: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
+  bentoProvasDicaPill: {
+    flex: 1,
+    minWidth: 180,
+    backgroundColor: '#FEF9C3',
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    justifyContent: 'center',
+  },
+  bentoProvasDicaTxt: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: theme.colors.darkCharcoal,
+  },
   simuladorSenhorWrap: {
     width: '100%',
     height: 110,
@@ -1312,7 +1508,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: theme.colors.dark,
     overflow: 'hidden',
-    backgroundColor: theme.colors.white,
+    backgroundColor: '#0F172A',
   },
   simuladorSenhorImg: {
     width: '100%',
