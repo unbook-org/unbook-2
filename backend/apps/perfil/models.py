@@ -1,11 +1,20 @@
 import uuid
+from django.conf import settings
 from django.db import models
 
 
 class PerfilEstudante(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    # Relação 1:1 estrita com a tabela auth.users provida pelo Supabase
-    usuario_id = models.UUIDField(unique=True, db_index=True)
+    # Relação 1:1 com User do Django (autenticação local)
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="perfil_estudante",
+    )
+    # Mantido para compatibilidade com registros legados / carteira
+    usuario_id = models.UUIDField(default=uuid.uuid4, unique=True, db_index=True)
     curso = models.ForeignKey(
         "catalog.CursoGraduacao",
         on_delete=models.SET_NULL,
@@ -13,9 +22,12 @@ class PerfilEstudante(models.Model):
         blank=True,
         related_name="estudantes_matriculados"
     )
+    curso_nome = models.CharField(max_length=120, blank=True, default="")
     apelido_anonimo = models.CharField(max_length=60)  # Ex: @CapivaraDoDarcy_84
     sticker_avatar = models.CharField(max_length=50, default="capivara_alfa")
-    semestre_ingresso = models.CharField(max_length=10)  # Ex: 2024.1
+    semestre_ingresso = models.CharField(max_length=10, blank=True, default="")  # Ex: 2024.1
+    exibir_curso_avaliacoes = models.BooleanField(default=True)
+    perfil_privado = models.BooleanField(default=False)
     ira_calculado = models.DecimalField(max_digits=5, decimal_places=4, default=0.0)
     creditos_integralizados = models.PositiveIntegerField(default=0)
     criado_em = models.DateTimeField(auto_now_add=True)

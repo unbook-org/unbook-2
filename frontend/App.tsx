@@ -11,6 +11,9 @@ import { ComoFuncionaScreen } from "./src/screens/como-funciona/ComoFuncionaScre
 import { ComoAjudarScreen } from "./src/screens/como-ajudar/ComoAjudarScreen";
 import { GradeScreen } from "./src/screens/grade/GradeScreen";
 import { ScraperScreen } from "./src/screens/scraper/ScraperScreen";
+import { AuthScreen, type ModoAuth } from "./src/screens/auth";
+import { PerfilScreen } from "./src/screens/perfil";
+import { AuthProvider } from "./src/contexts/AuthContext";
 import {
   PageColorTransition,
   type PageColorTransitionHandle,
@@ -36,6 +39,9 @@ export type TipoTela =
   | "como-funciona"
   | "como-ajudar"
   | "scraper"
+  | "login"
+  | "cadastro"
+  | "perfil"
   | "materia"
   | "turma"
   | "professor";
@@ -97,6 +103,17 @@ function lerRotaAtual(): EstadoRota {
   // Rota de Como Ajudar / Doações / Apoiar: /como-ajudar, /apoiar, /doar, /doacao
   if (pathname.match(/^\/(como-ajudar|apoiar|doar|doacao)\/?$/i)) {
     return { tipo: "como-ajudar", materia: null, turma: null, professorIdentifier: null };
+  }
+
+  // Rotas de Login e Cadastro: /login, /entrar, /cadastro, /cadastre-se, /registro, /register
+  if (pathname.match(/^\/(login|entrar)\/?$/i)) {
+    return { tipo: "login", materia: null, turma: null, professorIdentifier: null };
+  }
+  if (pathname.match(/^\/(cadastro|cadastre-se|registro|register)\/?$/i)) {
+    return { tipo: "cadastro", materia: null, turma: null, professorIdentifier: null };
+  }
+  if (pathname.match(/^\/(perfil|profile|conta)\/?$/i)) {
+    return { tipo: "perfil", materia: null, turma: null, professorIdentifier: null };
   }
 
   // Rota de turma / oferta docente: /materias/MAT123/turma/prof-slug (ou sem prof-slug)
@@ -219,6 +236,14 @@ function atualizarUrlNavegador(novaUrl: string, substituir = false) {
 }
 
 export default function App() {
+  return (
+    <AuthProvider>
+      <AppConteudo />
+    </AuthProvider>
+  );
+}
+
+function AppConteudo() {
   const rotaInicial = lerRotaAtual();
 
   const [telaAtiva, setTelaAtiva] = useState<TipoTela>(rotaInicial.tipo);
@@ -325,6 +350,33 @@ export default function App() {
     });
   }, [telaAtiva, executarComTransicao]);
 
+  const navegarParaLogin = useCallback(() => {
+    if (telaAtiva === "login") return;
+    executarComTransicao(() => {
+      setTelaAtiva("login");
+      setProfessorIdentifier(null);
+      setOrigemProfessorNome(undefined);
+      setMateria(null);
+      atualizarUrlNavegador("/login");
+    });
+  }, [telaAtiva, executarComTransicao]);
+
+  const navegarParaCadastro = useCallback(() => {
+    if (telaAtiva === "cadastro") return;
+    executarComTransicao(() => {
+      setTelaAtiva("cadastro");
+      setProfessorIdentifier(null);
+      setOrigemProfessorNome(undefined);
+      setMateria(null);
+      atualizarUrlNavegador("/cadastro");
+    });
+  }, [telaAtiva, executarComTransicao]);
+
+  const alternarModoAuth = useCallback((modo: ModoAuth) => {
+    setTelaAtiva(modo);
+    atualizarUrlNavegador(modo === "cadastro" ? "/cadastro" : "/login");
+  }, []);
+
   const selecionarMateria = useCallback((codigo: string, nivel: NivelEnsino = NIVEL_PADRAO) => {
     const codigoFormatado = codigo.trim().toUpperCase();
     executarComTransicao(() => {
@@ -408,6 +460,8 @@ export default function App() {
           onNavigateSobre={navegarParaSobre}
           onNavigateComoFunciona={navegarParaComoFunciona}
           onNavigateComoAjudar={navegarParaComoAjudar}
+          onNavigateLogin={navegarParaLogin}
+          onNavigateCadastro={navegarParaCadastro}
         />
       </View>
 
@@ -462,6 +516,26 @@ export default function App() {
         />
       )}
 
+      {(telaAtiva === "login" || telaAtiva === "cadastro") && (
+        <AuthScreen
+          modoInicial={telaAtiva === "cadastro" ? "cadastro" : "login"}
+          onChangeModo={alternarModoAuth}
+          onVoltar={voltarParaHome}
+        />
+      )}
+
+      {telaAtiva === "perfil" && (
+        <PerfilScreen
+          onVoltar={voltarParaHome}
+          onIrParaLogin={navegarParaLogin}
+          onIrParaCadastro={navegarParaCadastro}
+          onNavigateGrade={navegarParaGrade}
+          onAbrirMateria={(codigo, nivelRaw) =>
+            selecionarMateria(codigo, nivelDaApi(nivelRaw) ?? NIVEL_PADRAO)
+          }
+        />
+      )}
+
       {telaAtiva === "materia" && materia !== null && (
         <MateriaScreen
           codigo={materia.codigo}
@@ -472,6 +546,8 @@ export default function App() {
           onSelectTurma={(turmaClicada) =>
             selecionarTurma(turmaClicada, materia.codigo, materia.nivel)
           }
+          onNavigateLogin={navegarParaLogin}
+          onNavigateCadastro={navegarParaCadastro}
         />
       )}
 
@@ -484,6 +560,8 @@ export default function App() {
           onVoltarParaMateria={voltarDaTurma}
           onSelectProfessor={selecionarProfessor}
           onNavigateGrade={navegarParaGrade}
+          onNavigateLogin={navegarParaLogin}
+          onNavigateCadastro={navegarParaCadastro}
         />
       )}
 

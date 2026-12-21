@@ -9,13 +9,19 @@ import {
   Text,
   View,
 } from 'react-native';
-import { CubeTransition, SkeletonTelaDetalhes } from '../../components';
+import {
+  ConteudoRestritoBlur,
+  CubeTransition,
+  SkeletonTelaDetalhes,
+  ofuscarTexto,
+} from '../../components';
 import { CartoonAnimationStyles } from '../../components/CartoonAnimationStyles';
 import { CartoonButton } from '../../components/CartoonButton';
 import { Footer } from '../../components/Footer';
 import { Navbar } from '../../components/Navbar';
 import { NewsBanner } from '../../components/NewsBanner';
 import { theme } from '../../constants/theme';
+import { useAuth } from '../../contexts/AuthContext';
 import { useConsulta } from '../../hooks/useConsulta';
 import { ApiError, getMateria } from '../../services/api';
 import type { MateriaDetalhe, Turma } from '../../types/materia';
@@ -41,6 +47,8 @@ interface MateriaScreenProps {
   onSelectMateria: (codigo: string, nivel: NivelEnsino) => void;
   onSelectProfessor?: (identifier: string, origemNome?: string) => void;
   onSelectTurma?: (turma: Turma) => void;
+  onNavigateLogin?: () => void;
+  onNavigateCadastro?: () => void;
 }
 
 // 404 vira `null` para a tela distinguir "não encontrada" de falhas de rede/servidor.
@@ -64,8 +72,29 @@ export function MateriaScreen({
   onSelectMateria,
   onSelectProfessor,
   onSelectTurma,
+  onNavigateLogin,
+  onNavigateCadastro,
 }: MateriaScreenProps) {
+  const { autenticado } = useAuth();
   const scrollRef = useRef<ScrollView>(null);
+
+  const irParaLogin = () => {
+    if (onNavigateLogin) {
+      onNavigateLogin();
+    } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/login');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
+
+  const irParaCadastro = () => {
+    if (onNavigateCadastro) {
+      onNavigateCadastro();
+    } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/cadastro');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
   const [secaoAtiva, setSecaoAtiva] = useState<SecaoMateria>('ementa');
   const [mostrarSumario, setMostrarSumario] = useState(false);
   const [navbarBottom, setNavbarBottom] = useState(64);
@@ -282,12 +311,54 @@ export function MateriaScreen({
               />
             </Animated.View>
 
-            {/* 3. Feedbacks da matéria (caixa tracejada) */}
+            {/* 3. Feedbacks da matéria (caixa tracejada — restrito com blur + texto embaralhado) */}
             <Animated.View
               nativeID="secao-feedbacks"
               style={[styles.secaoCheia, { transform: [{ translateY: feedbacksTranslateY }] }]}
             >
-              <FeedbacksSection materia={materia} />
+              <ConteudoRestritoBlur
+                bloqueado={!autenticado}
+                titulo="Feedbacks exclusivos para estudantes"
+                descricao="Entre com seu e-mail da UnB para desbloquear opiniões, dicas de preparação e panoramas desta matéria."
+                onEntrar={irParaLogin}
+                onCadastrar={irParaCadastro}
+              >
+                <FeedbacksSection
+                  materia={
+                    autenticado
+                      ? materia
+                      : {
+                          ...materia,
+                          resumo_ia: {
+                            resumo_claro: ofuscarTexto(
+                              materia.resumo_ia?.resumo_claro ??
+                                'Conteudo exclusivo protegido para estudantes verificados da Universidade de Brasilia.',
+                              11,
+                            ),
+                            topicos_chave: [],
+                            o_que_esperar: [
+                              ofuscarTexto(
+                                'Dica protegida sobre o ritmo da disciplina e cobranca em provas.',
+                                19,
+                              ),
+                              ofuscarTexto(
+                                'Orientacao dos estudantes sobre listas, projetos e preparacao.',
+                                29,
+                              ),
+                              ofuscarTexto(
+                                'Resumo das avaliacoes anonimas registradas nas ultimas turmas.',
+                                37,
+                              ),
+                            ],
+                            dicas_preparo: ofuscarTexto(
+                              'Revise os conteudos base e acompanhe o cronograma recomendado pelos alunos que ja cursaram.',
+                              43,
+                            ),
+                          },
+                        }
+                  }
+                />
+              </ConteudoRestritoBlur>
             </Animated.View>
 
             {/* 4. Docentes (faixa amarela com avatares circulares) */}

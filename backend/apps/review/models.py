@@ -40,6 +40,8 @@ class Avaliacao(models.Model):
     professor = models.ForeignKey(
         "catalog.Professor",
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="avaliacoes"
     )
     turma = models.ForeignKey(
@@ -67,9 +69,14 @@ class Avaliacao(models.Model):
         help_text="passei | reprovei | tranquei"
     )
     emoji_vibe = models.CharField(max_length=10, default="😎")  # 🥱, 🤯, 😎, 😡, 🧐
-    cobra_presenca = models.BooleanField(default=False)
-    avaliacao_justa = models.BooleanField(default=True)
-    possui_monitoria = models.BooleanField(default=False)
+    cobra_presenca = models.BooleanField(null=True, blank=True)
+    avaliacao_justa = models.BooleanField(null=True, blank=True)
+    possui_monitoria = models.BooleanField(null=True, blank=True)
+    material_online = models.BooleanField(null=True, blank=True)
+    chamada_status = models.CharField(max_length=20, blank=True, default="nao_sei")
+    palavra_percepcao = models.CharField(max_length=60, blank=True, default="")
+    autor_exibicao = models.CharField(max_length=80, blank=True, default="")
+    curso_autor = models.CharField(max_length=120, blank=True, default="")
     comentario = models.TextField(blank=True, null=True)
     status_moderacao = models.CharField(
         max_length=15,
