@@ -204,6 +204,38 @@ function InsigniasVibePodio({
   topVibes: { emoji: string; badge: string }[];
   isMobile: boolean;
 }) {
+  const [flutuar] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(flutuar, {
+          toValue: 1,
+          duration: 1600,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+        Animated.timing(flutuar, {
+          toValue: 0,
+          duration: 1600,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [flutuar]);
+
+  const translateCentro = flutuar.interpolate({
+    inputRange: [0, 1],
+    outputRange: [3, -5],
+  });
+  const translateLados = flutuar.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-2, 3],
+  });
+
   const primeiro = topVibes[0] ?? VIBES_TURMA[5];
   const segundo = topVibes[1] ?? VIBES_TURMA[4];
   const terceiro = topVibes[2] ?? VIBES_TURMA[3];
@@ -221,10 +253,14 @@ function InsigniasVibePodio({
       <View style={[styles.insigniaSparkle, styles.insigniaSparkleBot]} />
 
       {/* Insígnia esquerda (2º mais votado) */}
-      <View
+      <Animated.View
         style={[
           styles.insigniaSideLeft,
-          { width: sideW, height: sideH, transform: [{ rotate: '-14deg' }] },
+          {
+            width: sideW,
+            height: sideH,
+            transform: [{ rotate: '-14deg' }, { translateY: translateLados }],
+          },
         ]}
       >
         <EscudoInsigniaSvg
@@ -236,13 +272,17 @@ function InsigniasVibePodio({
         <View style={styles.insigniaEmojiOverlay}>
           <AnimatedEmoji emoji={segundo.emoji} size={isMobile ? 34 : 40} />
         </View>
-      </View>
+      </Animated.View>
 
       {/* Insígnia direita (3º mais votado) */}
-      <View
+      <Animated.View
         style={[
           styles.insigniaSideRight,
-          { width: sideW, height: sideH, transform: [{ rotate: '14deg' }] },
+          {
+            width: sideW,
+            height: sideH,
+            transform: [{ rotate: '14deg' }, { translateY: translateLados }],
+          },
         ]}
       >
         <EscudoInsigniaSvg
@@ -254,10 +294,19 @@ function InsigniasVibePodio({
         <View style={styles.insigniaEmojiOverlay}>
           <AnimatedEmoji emoji={terceiro.emoji} size={isMobile ? 34 : 40} />
         </View>
-      </View>
+      </Animated.View>
 
       {/* Insígnia central dourada (1º lugar) */}
-      <View style={[styles.insigniaCenter, { width: mainW, height: mainH }]}>
+      <Animated.View
+        style={[
+          styles.insigniaCenter,
+          {
+            width: mainW,
+            height: mainH,
+            transform: [{ translateY: translateCentro }],
+          },
+        ]}
+      >
         <EscudoInsigniaSvg
           corExterna="#FDE047"
           corInterna="#FACC15"
@@ -267,7 +316,7 @@ function InsigniasVibePodio({
         <View style={styles.insigniaEmojiOverlay}>
           <AnimatedEmoji emoji={primeiro.emoji} size={isMobile ? 54 : 64} />
         </View>
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -1065,7 +1114,7 @@ const styles = StyleSheet.create({
       : {}),
   },
   hoverLift: {
-    transform: [{ translateY: -4 }],
+    transform: [{ translateY: -5 }, { scale: 1.01 }],
   },
   vibeHeaderRow: {
     flexDirection: 'row',
@@ -1503,12 +1552,12 @@ const styles = StyleSheet.create({
   },
   simuladorSenhorWrap: {
     width: '100%',
-    height: 110,
+    height: 200,
     borderRadius: 10,
     borderWidth: 2,
     borderColor: theme.colors.dark,
     overflow: 'hidden',
-    backgroundColor: '#0F172A',
+    backgroundColor: theme.colors.background,
   },
   simuladorSenhorImg: {
     width: '100%',
@@ -1621,7 +1670,7 @@ const styles = StyleSheet.create({
     color: '#E0E7FF',
   },
   bentoCardChamada: {
-    backgroundColor: '#FEF9C3',
+    backgroundColor: '#FF5B24',
     borderWidth: 2.5,
     borderColor: theme.colors.dark,
     borderRadius: 12,

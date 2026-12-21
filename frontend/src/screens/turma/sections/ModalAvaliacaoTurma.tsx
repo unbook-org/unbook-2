@@ -235,33 +235,34 @@ export function ModalAvaliacaoTurma({
 
   // Validação por etapa considerando a trilha escolhida
   const podeProsseguir = (() => {
-    if (etapa === 1) return resultado !== null && semestre.trim().length > 0;
-    if (etapa >= 8 && etapa <= 11) return true;
+    if (etapa === 1) return resultado !== null;
+    if (etapa === 2) return semestre.trim().length > 0;
+    if (etapa >= 9 && etapa <= 11) return true;
 
     if (resultado === 'tranquei') {
-      if (etapa === 2) return motivoTrancamento !== null;
-      if (etapa === 3) return emojiIdx !== null;
-      if (etapa === 4) return materialOnline !== null;
-      if (etapa === 5) return chamada !== null;
-      if (etapa === 6) return tentariaNovamente !== null;
+      if (etapa === 3) return motivoTrancamento !== null;
+      if (etapa === 4) return emojiIdx !== null;
+      if (etapa === 5) return materialOnline !== null;
+      if (etapa === 6) return chamada !== null;
+      if (etapa === 7) return tentariaNovamente !== null;
       return false;
     }
 
     if (resultado === 'reprovei') {
-      if (etapa === 2) return emojiIdx !== null;
-      if (etapa === 3) return obstaculoReprovacao !== null;
-      if (etapa === 4) return provasCondizentes !== null;
-      if (etapa === 5) return monitoria !== null;
-      if (etapa === 6) return materialOnline !== null;
+      if (etapa === 3) return emojiIdx !== null;
+      if (etapa === 4) return obstaculoReprovacao !== null;
+      if (etapa === 5) return provasCondizentes !== null;
+      if (etapa === 6) return monitoria !== null;
+      if (etapa === 7) return materialOnline !== null;
       return false;
     }
 
     // Trilha padrão: PASSEI
-    if (etapa === 2) return emojiIdx !== null;
-    if (etapa === 3) return provasCondizentes !== null;
-    if (etapa === 4) return materialOnline !== null;
-    if (etapa === 5) return chamada !== null;
-    if (etapa === 6) return monitoria !== null;
+    if (etapa === 3) return emojiIdx !== null;
+    if (etapa === 4) return provasCondizentes !== null;
+    if (etapa === 5) return materialOnline !== null;
+    if (etapa === 6) return chamada !== null;
+    if (etapa === 7) return monitoria !== null;
     return false;
   })();
 
@@ -282,7 +283,7 @@ export function ModalAvaliacaoTurma({
           e.preventDefault();
           if (etapa === 11) {
             finalizar(true);
-          } else if (etapa >= 8 && etapa < 11) {
+          } else if (etapa === 2 || (etapa >= 9 && etapa < 11)) {
             irParaEtapa(etapa + 1);
           }
         }
@@ -296,7 +297,7 @@ export function ModalAvaliacaoTurma({
         e.preventDefault();
         if (etapa === 11) {
           finalizar(true);
-        } else if (etapa < 7 || (etapa >= 8 && etapa < 11)) {
+        } else if (etapa < 8 || (etapa >= 9 && etapa < 11)) {
           irParaEtapa(etapa + 1);
         }
       }
@@ -317,12 +318,12 @@ export function ModalAvaliacaoTurma({
   };
 
   // Número de etapas exibido somente após a Etapa 1 (quando a trilha é definida)
-  const totalEtapasTrilha = etapa >= 8 && etapa <= 11 ? 11 : 7;
+  const totalEtapasTrilha = etapa >= 9 && etapa <= 11 ? 11 : 8;
   const mostrarContadorTotal = etapa > 1 && etapa < 12 && resultado !== null;
 
   const ehEtapaEmoji =
-    (resultado === 'tranquei' && etapa === 3) ||
-    (resultado !== 'tranquei' && etapa === 2);
+    (resultado === 'tranquei' && etapa === 4) ||
+    (resultado !== 'tranquei' && etapa === 3);
   const vibeEscolhida = emojiIdx !== null ? OPCOES_EMOJI[emojiIdx] : null;
   const fundoCorpoEtapa = ehEtapaEmoji && vibeEscolhida ? vibeEscolhida.bg : '#FAF9F5';
 
@@ -379,10 +380,10 @@ export function ModalAvaliacaoTurma({
         {/* Barra de progresso clicável (aparece com número exato após escolher o resultado) */}
         <View style={styles.progressoHeader}>
           <View style={styles.segmentosRow}>
-            {Array.from({ length: etapa === 1 ? 7 : totalEtapasTrilha }).map((_, idx) => {
+            {Array.from({ length: etapa === 1 ? 8 : totalEtapasTrilha }).map((_, idx) => {
               const etapaAlvo = idx + 1;
               const cor = CORES_SEGMENTOS[idx % CORES_SEGMENTOS.length];
-              const visitada = etapaAlvo <= maxEtapaVisitada && etapa !== 12 && etapaAlvo <= 7;
+              const visitada = etapaAlvo <= maxEtapaVisitada && etapa !== 12 && etapaAlvo <= 8;
               const concluida = etapa === 12 || etapa > etapaAlvo;
               const atual = etapa !== 12 && etapa === etapaAlvo;
               return (
@@ -497,24 +498,6 @@ export function ModalAvaliacaoTurma({
                     onPress={() => setResultado('passei')}
                   />
                 </View>
-
-                <View style={{ marginTop: 18, alignItems: 'center', gap: 10, width: '100%' }}>
-                  <Text style={styles.pergunta}>
-                    EM QUAL <Text style={styles.perguntaDestaque}>SEMESTRE</Text> VOCÊ CURSOU?
-                  </Text>
-                  <View style={styles.semestresPills}>
-                    {SEMESTRES_SUGERIDOS.map((s) => (
-                      <BotaoOpcao
-                        key={s}
-                        label={s}
-                        bg="#FEF08A"
-                        selecionado={semestre === s}
-                        compacto
-                        onPress={() => setSemestre(s)}
-                      />
-                    ))}
-                  </View>
-                </View>
               </View>
 
               <View style={styles.rodapeFixo}>
@@ -531,8 +514,47 @@ export function ModalAvaliacaoTurma({
             </View>
           )}
 
+          {/* ETAPA 2: Semestre cursado (aba exclusiva) */}
+          {etapa === 2 && (
+            <View style={styles.etapaLayout}>
+              <View style={styles.etapaCentro}>
+                <Text style={styles.subetapaTag}>SEMESTRE CURSADO • CTRL + ENTER AVANÇA</Text>
+                <Text style={styles.pergunta}>
+                  EM QUAL <Text style={styles.perguntaDestaque}>SEMESTRE</Text> VOCÊ CURSOU?
+                </Text>
+
+                <View style={styles.semestresPills}>
+                  {SEMESTRES_SUGERIDOS.map((s) => (
+                    <BotaoOpcao
+                      key={s}
+                      label={s}
+                      bg="#FEF08A"
+                      selecionado={semestre === s}
+                      compacto
+                      onPress={() => setSemestre(s)}
+                    />
+                  ))}
+                </View>
+
+                <TextInput
+                  value={semestre}
+                  onChangeText={setSemestre}
+                  placeholder={`Ou digite outro (ex: ${semestreAtual()})`}
+                  placeholderTextColor={theme.colors.gray}
+                  style={styles.inputSolo}
+                />
+              </View>
+
+              <RodapeDuplo
+                podeProsseguir={podeProsseguir}
+                onVoltar={() => irParaEtapa(1)}
+                onProsseguir={() => irParaEtapa(3)}
+              />
+            </View>
+          )}
+
           {/* ================= TRILHA TRANQUEI ================= */}
-          {resultado === 'tranquei' && etapa === 2 && (
+          {resultado === 'tranquei' && etapa === 3 && (
             <View style={styles.etapaLayout}>
               <View style={styles.etapaCentro}>
                 <Text style={styles.pergunta}>
@@ -573,27 +595,17 @@ export function ModalAvaliacaoTurma({
 
               <RodapeDuplo
                 podeProsseguir={podeProsseguir}
-                onVoltar={() => irParaEtapa(1)}
-                onProsseguir={() => irParaEtapa(3)}
+                onVoltar={() => irParaEtapa(2)}
+                onProsseguir={() => irParaEtapa(4)}
               />
             </View>
           )}
 
-          {resultado === 'tranquei' && etapa === 3 && (
+          {resultado === 'tranquei' && etapa === 4 && (
             <BlocoEtapaEmoji
               emojiIdx={emojiIdx}
               vibeEscolhida={vibeEscolhida}
               onSelect={selecionarEmoji}
-              podeProsseguir={podeProsseguir}
-              onVoltar={() => irParaEtapa(2)}
-              onProsseguir={() => irParaEtapa(4)}
-            />
-          )}
-
-          {resultado === 'tranquei' && etapa === 4 && (
-            <BlocoEtapaMaterial
-              materialOnline={materialOnline}
-              onSelect={setMaterialOnline}
               podeProsseguir={podeProsseguir}
               onVoltar={() => irParaEtapa(3)}
               onProsseguir={() => irParaEtapa(5)}
@@ -601,10 +613,9 @@ export function ModalAvaliacaoTurma({
           )}
 
           {resultado === 'tranquei' && etapa === 5 && (
-            <BlocoEtapaChamada
-              chamada={chamada}
-              isMobile={isMobile}
-              onSelect={setChamada}
+            <BlocoEtapaMaterial
+              materialOnline={materialOnline}
+              onSelect={setMaterialOnline}
               podeProsseguir={podeProsseguir}
               onVoltar={() => irParaEtapa(4)}
               onProsseguir={() => irParaEtapa(6)}
@@ -612,6 +623,17 @@ export function ModalAvaliacaoTurma({
           )}
 
           {resultado === 'tranquei' && etapa === 6 && (
+            <BlocoEtapaChamada
+              chamada={chamada}
+              isMobile={isMobile}
+              onSelect={setChamada}
+              podeProsseguir={podeProsseguir}
+              onVoltar={() => irParaEtapa(5)}
+              onProsseguir={() => irParaEtapa(7)}
+            />
+          )}
+
+          {resultado === 'tranquei' && etapa === 7 && (
             <View style={styles.etapaLayout}>
               <View style={styles.etapaCentro}>
                 <Text style={styles.pergunta}>
@@ -643,25 +665,25 @@ export function ModalAvaliacaoTurma({
 
               <RodapeDuplo
                 podeProsseguir={podeProsseguir}
-                onVoltar={() => irParaEtapa(5)}
-                onProsseguir={() => irParaEtapa(7)}
+                onVoltar={() => irParaEtapa(6)}
+                onProsseguir={() => irParaEtapa(8)}
               />
             </View>
           )}
 
           {/* ================= TRILHA REPROVEI ================= */}
-          {resultado === 'reprovei' && etapa === 2 && (
+          {resultado === 'reprovei' && etapa === 3 && (
             <BlocoEtapaEmoji
               emojiIdx={emojiIdx}
               vibeEscolhida={vibeEscolhida}
               onSelect={selecionarEmoji}
               podeProsseguir={podeProsseguir}
-              onVoltar={() => irParaEtapa(1)}
-              onProsseguir={() => irParaEtapa(3)}
+              onVoltar={() => irParaEtapa(2)}
+              onProsseguir={() => irParaEtapa(4)}
             />
           )}
 
-          {resultado === 'reprovei' && etapa === 3 && (
+          {resultado === 'reprovei' && etapa === 4 && (
             <View style={styles.etapaLayout}>
               <View style={styles.etapaCentro}>
                 <Text style={styles.pergunta}>
@@ -703,26 +725,16 @@ export function ModalAvaliacaoTurma({
 
               <RodapeDuplo
                 podeProsseguir={podeProsseguir}
-                onVoltar={() => irParaEtapa(2)}
-                onProsseguir={() => irParaEtapa(4)}
+                onVoltar={() => irParaEtapa(3)}
+                onProsseguir={() => irParaEtapa(5)}
               />
             </View>
           )}
 
-          {resultado === 'reprovei' && etapa === 4 && (
+          {resultado === 'reprovei' && etapa === 5 && (
             <BlocoEtapaProvas
               provasCondizentes={provasCondizentes}
               onSelect={setProvasCondizentes}
-              podeProsseguir={podeProsseguir}
-              onVoltar={() => irParaEtapa(3)}
-              onProsseguir={() => irParaEtapa(5)}
-            />
-          )}
-
-          {resultado === 'reprovei' && etapa === 5 && (
-            <BlocoEtapaMonitoria
-              monitoria={monitoria}
-              onSelect={setMonitoria}
               podeProsseguir={podeProsseguir}
               onVoltar={() => irParaEtapa(4)}
               onProsseguir={() => irParaEtapa(6)}
@@ -730,59 +742,6 @@ export function ModalAvaliacaoTurma({
           )}
 
           {resultado === 'reprovei' && etapa === 6 && (
-            <BlocoEtapaMaterial
-              materialOnline={materialOnline}
-              onSelect={setMaterialOnline}
-              podeProsseguir={podeProsseguir}
-              onVoltar={() => irParaEtapa(5)}
-              onProsseguir={() => irParaEtapa(7)}
-            />
-          )}
-
-          {/* ================= TRILHA PASSEI ================= */}
-          {resultado === 'passei' && etapa === 2 && (
-            <BlocoEtapaEmoji
-              emojiIdx={emojiIdx}
-              vibeEscolhida={vibeEscolhida}
-              onSelect={selecionarEmoji}
-              podeProsseguir={podeProsseguir}
-              onVoltar={() => irParaEtapa(1)}
-              onProsseguir={() => irParaEtapa(3)}
-            />
-          )}
-
-          {resultado === 'passei' && etapa === 3 && (
-            <BlocoEtapaProvas
-              provasCondizentes={provasCondizentes}
-              onSelect={setProvasCondizentes}
-              podeProsseguir={podeProsseguir}
-              onVoltar={() => irParaEtapa(2)}
-              onProsseguir={() => irParaEtapa(4)}
-            />
-          )}
-
-          {resultado === 'passei' && etapa === 4 && (
-            <BlocoEtapaMaterial
-              materialOnline={materialOnline}
-              onSelect={setMaterialOnline}
-              podeProsseguir={podeProsseguir}
-              onVoltar={() => irParaEtapa(3)}
-              onProsseguir={() => irParaEtapa(5)}
-            />
-          )}
-
-          {resultado === 'passei' && etapa === 5 && (
-            <BlocoEtapaChamada
-              chamada={chamada}
-              isMobile={isMobile}
-              onSelect={setChamada}
-              podeProsseguir={podeProsseguir}
-              onVoltar={() => irParaEtapa(4)}
-              onProsseguir={() => irParaEtapa(6)}
-            />
-          )}
-
-          {resultado === 'passei' && etapa === 6 && (
             <BlocoEtapaMonitoria
               monitoria={monitoria}
               onSelect={setMonitoria}
@@ -792,8 +751,71 @@ export function ModalAvaliacaoTurma({
             />
           )}
 
-          {/* ETAPA 7: Quase lá */}
-          {etapa === 7 && (
+          {resultado === 'reprovei' && etapa === 7 && (
+            <BlocoEtapaMaterial
+              materialOnline={materialOnline}
+              onSelect={setMaterialOnline}
+              podeProsseguir={podeProsseguir}
+              onVoltar={() => irParaEtapa(6)}
+              onProsseguir={() => irParaEtapa(8)}
+            />
+          )}
+
+          {/* ================= TRILHA PASSEI ================= */}
+          {resultado === 'passei' && etapa === 3 && (
+            <BlocoEtapaEmoji
+              emojiIdx={emojiIdx}
+              vibeEscolhida={vibeEscolhida}
+              onSelect={selecionarEmoji}
+              podeProsseguir={podeProsseguir}
+              onVoltar={() => irParaEtapa(2)}
+              onProsseguir={() => irParaEtapa(4)}
+            />
+          )}
+
+          {resultado === 'passei' && etapa === 4 && (
+            <BlocoEtapaProvas
+              provasCondizentes={provasCondizentes}
+              onSelect={setProvasCondizentes}
+              podeProsseguir={podeProsseguir}
+              onVoltar={() => irParaEtapa(3)}
+              onProsseguir={() => irParaEtapa(5)}
+            />
+          )}
+
+          {resultado === 'passei' && etapa === 5 && (
+            <BlocoEtapaMaterial
+              materialOnline={materialOnline}
+              onSelect={setMaterialOnline}
+              podeProsseguir={podeProsseguir}
+              onVoltar={() => irParaEtapa(4)}
+              onProsseguir={() => irParaEtapa(6)}
+            />
+          )}
+
+          {resultado === 'passei' && etapa === 6 && (
+            <BlocoEtapaChamada
+              chamada={chamada}
+              isMobile={isMobile}
+              onSelect={setChamada}
+              podeProsseguir={podeProsseguir}
+              onVoltar={() => irParaEtapa(5)}
+              onProsseguir={() => irParaEtapa(7)}
+            />
+          )}
+
+          {resultado === 'passei' && etapa === 7 && (
+            <BlocoEtapaMonitoria
+              monitoria={monitoria}
+              onSelect={setMonitoria}
+              podeProsseguir={podeProsseguir}
+              onVoltar={() => irParaEtapa(6)}
+              onProsseguir={() => irParaEtapa(8)}
+            />
+          )}
+
+          {/* ETAPA 8: Quase lá */}
+          {etapa === 8 && (
             <View style={styles.etapaLayout}>
               <View style={styles.etapaCentro}>
                 <Text style={styles.tituloGrande}>Quase lá!</Text>
@@ -819,7 +841,7 @@ export function ModalAvaliacaoTurma({
                   </Pressable>
 
                   <Pressable
-                    onPress={() => irParaEtapa(8)}
+                    onPress={() => irParaEtapa(9)}
                     style={({ pressed }) => [
                       styles.escolhaCard,
                       styles.escolhaCardVerde,
@@ -828,7 +850,7 @@ export function ModalAvaliacaoTurma({
                   >
                     <Text style={styles.escolhaCardTituloBranco}>DETALHAR AVALIAÇÃO</Text>
                     <Text style={styles.escolhaCardSubBranco}>
-                      1 palavra, semestre, nota e relato
+                      1 palavra, nota e relato
                     </Text>
                     <View style={styles.escolhaPremioPill}>
                       <Text style={styles.escolhaPremioTxt}>+40 UNBOOKINS</Text>
@@ -843,18 +865,18 @@ export function ModalAvaliacaoTurma({
                   <BotaoNavegacao
                     label="‹ VOLTAR"
                     variant="neutral"
-                    onPress={() => irParaEtapa(6)}
+                    onPress={() => irParaEtapa(7)}
                   />
                 </View>
               </View>
             </View>
           )}
 
-          {/* ETAPAS 8–11: 1 input por etapa com atalho Ctrl + Enter */}
-          {etapa === 8 && (
+          {/* ETAPAS 9–11: 1 input por etapa com atalho Ctrl + Enter */}
+          {etapa === 9 && (
             <View style={styles.etapaLayout}>
               <View style={styles.etapaCentro}>
-                <Text style={styles.subetapaTag}>DETALHAMENTO 1 DE 4 • CTRL + ENTER AVANÇA</Text>
+                <Text style={styles.subetapaTag}>DETALHAMENTO 1 DE 3 • CTRL + ENTER AVANÇA</Text>
                 <Text style={styles.pergunta}>
                   DEFINA EM <Text style={styles.perguntaDestaque}>UMA PALAVRA</Text> SUA PERCEPÇÃO
                 </Text>
@@ -863,44 +885,6 @@ export function ModalAvaliacaoTurma({
                   value={palavraPercepcao}
                   onChangeText={setPalavraPercepcao}
                   placeholder="Ex.: justa, didática, puxada, tranquila"
-                  placeholderTextColor={theme.colors.gray}
-                  style={styles.inputSolo}
-                />
-              </View>
-
-              <RodapeDuplo
-                podeProsseguir
-                onVoltar={() => irParaEtapa(7)}
-                onProsseguir={() => irParaEtapa(9)}
-              />
-            </View>
-          )}
-
-          {etapa === 9 && (
-            <View style={styles.etapaLayout}>
-              <View style={styles.etapaCentro}>
-                <Text style={styles.subetapaTag}>DETALHAMENTO 2 DE 4 • CTRL + ENTER AVANÇA</Text>
-                <Text style={styles.pergunta}>
-                  EM QUAL <Text style={styles.perguntaDestaque}>SEMESTRE</Text> VOCÊ CURSOU?
-                </Text>
-
-                <View style={styles.semestresPills}>
-                  {SEMESTRES_SUGERIDOS.map((sem) => (
-                    <BotaoOpcao
-                      key={sem}
-                      label={sem}
-                      bg="#FEF08A"
-                      selecionado={semestre === sem}
-                      compacto
-                      onPress={() => setSemestre(sem)}
-                    />
-                  ))}
-                </View>
-
-                <TextInput
-                  value={semestre}
-                  onChangeText={setSemestre}
-                  placeholder={`Ou digite outro (ex: ${semestreAtual()})`}
                   placeholderTextColor={theme.colors.gray}
                   style={styles.inputSolo}
                 />
@@ -917,7 +901,7 @@ export function ModalAvaliacaoTurma({
           {etapa === 10 && (
             <View style={styles.etapaLayout}>
               <View style={styles.etapaCentro}>
-                <Text style={styles.subetapaTag}>DETALHAMENTO 3 DE 4</Text>
+                <Text style={styles.subetapaTag}>DETALHAMENTO 2 DE 3</Text>
                 <Text style={styles.pergunta}>
                   QUAL <Text style={styles.perguntaDestaque}>NOTA GERAL</Text> VOCÊ DÁ PARA ESSA
                   OFERTA?
@@ -948,7 +932,7 @@ export function ModalAvaliacaoTurma({
           {etapa === 11 && (
             <View style={styles.etapaLayout}>
               <View style={styles.etapaCentro}>
-                <Text style={styles.subetapaTag}>DETALHAMENTO 4 DE 4 • CTRL + ENTER ENVIA</Text>
+                <Text style={styles.subetapaTag}>DETALHAMENTO 3 DE 3 • CTRL + ENTER ENVIA</Text>
                 <Text style={styles.pergunta}>
                   CONTE COMO FOI SUA <Text style={styles.perguntaDestaque}>EXPERIÊNCIA</Text> EM
                   SALA
