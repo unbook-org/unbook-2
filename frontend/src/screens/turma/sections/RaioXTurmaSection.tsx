@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -24,7 +24,9 @@ import { AnimatedEmoji } from '../../../components/AnimatedEmoji';
 import { CartoonButton } from '../../../components/CartoonButton';
 import { ScrollRevealView } from '../../../components/ScrollRevealView';
 import { VIBES_TURMA } from '../../../components/VibeIcon';
+import { curva, curvaCss } from '../../../constants/motion';
 import { theme } from '../../../constants/theme';
+import { useReducedMotion } from '../../../hooks/useReducedMotion';
 import { sombra } from '../../materia/estilos';
 import { TituloSecao } from '../../materia/sections/TituloSecao';
 import type {
@@ -130,39 +132,214 @@ function obterInsightDesfecho(
   };
 }
 
+const DURACAO_BARRA_MS = 700;
+const DURACAO_SVG_MS = 750;
+const STAGGER_GRAFICO_MS = 80;
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+function useViewportOnce(
+  ref: React.RefObject<unknown>,
+  reducedMotion: boolean,
+): boolean {
+  const [visivel, setVisivel] = useState(false);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+
+    let raf1: number | null = null;
+    let raf2: number | null = null;
+    const ativar = () => {
+      if (typeof requestAnimationFrame !== 'function') {
+        raf1 = setTimeout(() => setVisivel(true), 16) as unknown as number;
+        return;
+      }
+      raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => setVisivel(true));
+      });
+    };
+    const limparRaf = () => {
+      if (raf1 !== null) {
+        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf1);
+        else clearTimeout(raf1);
+      }
+      if (raf2 !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(raf2);
+      }
+    };
+
+    if (Platform.OS !== 'web' || typeof IntersectionObserver === 'undefined') {
+      ativar();
+      return limparRaf;
+    }
+
+    const node = ref.current as Element | null;
+    if (!node) {
+      ativar();
+      return limparRaf;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          ativar();
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.15, rootMargin: '0px 0px -24px 0px' },
+    );
+
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      limparRaf();
+    };
+  }, [ref, reducedMotion]);
+
+  return reducedMotion || visivel;
+}
+
 function BarraRaioXAnimada({
   pctSim,
   corPositiva,
+  staggerIndex = 0,
 }: {
   pctSim: number;
   corPositiva: string;
+  staggerIndex?: number;
 }) {
+  const reducedMotion = useReducedMotion();
+  const barraRef = useRef<unknown>(null);
+  const visivel = useViewportOnce(barraRef, reducedMotion);
   const [progresso] = useState(() => new Animated.Value(0));
 
-  useEffect(() => {
-    Animated.timing(progresso, {
-      toValue: Math.max(0, Math.min(100, pctSim)),
-      duration: 850,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-  }, [progresso, pctSim]);
+  const pctClamped = Math.max(0, Math.min(100, pctSim));
+  const atrasoMs = staggerIndex * STAGGER_GRAFICO_MS;
 
-  const widthAnim = progresso.interpolate({
-    inputRange: [0, 100],
-    outputRange: ['0%', '100%'],
-  });
+  useEffect(() => {
+    if (Platform.OS === 'web' || !visivel || reducedMotion) return;
+    Animated.timing(progresso, {
+      toValue: 1,
+      duration: DURACAO_BARRA_MS,
+      delay: atrasoMs,
+      easing: curva.saida,
+      useNativeDriver: true,
+    }).start();
+  }, [atrasoMs, progresso, reducedMotion, visivel]);
 
   return (
-    <View style={styles.linhaMetricaBarra}>
+    <View
+      // @ts-expect-error - ref aceita HTMLElement no react-native-web
+      ref={barraRef}
+      style={styles.linhaMetricaBarra}
+    >
       <View style={styles.linhaMetricaNegativaBg} />
-      <Animated.View
+      {Platform.OS === 'web' ? (
+        <View
+          style={[
+            styles.linhaMetricaFill,
+            {
+              width: `${pctClamped}%`,
+              backgroundColor: corPositiva,
+              transform: [{ scaleX: visivel ? 1 : 0 }],
+            },
+            {
+              transformOrigin: 'left center',
+              ...(reducedMotion
+                ? null
+                : {
+                    transitionProperty: 'transform',
+                    transitionDuration: `${DURACAO_BARRA_MS}ms`,
+                    transitionTimingFunction: curvaCss.saida,
+                    transitionDelay: `${atrasoMs}ms`,
+                    willChange: 'transform',
+                  }),
+            } as object,
+          ]}
+        />
+      ) : (
+        <Animated.View
+          style={[
+            styles.linhaMetricaFill,
+            {
+              width: `${pctClamped}%`,
+              backgroundColor: corPositiva,
+              transform: [{ scaleX: reducedMotion ? 1 : progresso }],
+              transformOrigin: 'left center',
+            },
+          ]}
+        />
+      )}
+    </View>
+  );
+}
+
+function BarraSegmentoVibeFill({
+  visivel,
+  cor,
+  staggerIndex,
+  reducedMotion,
+}: {
+  visivel: boolean;
+  cor: string;
+  staggerIndex: number;
+  reducedMotion: boolean;
+}) {
+  const [progresso] = useState(() => new Animated.Value(0));
+  const atrasoMs = staggerIndex * STAGGER_GRAFICO_MS;
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !visivel || reducedMotion) return;
+    Animated.timing(progresso, {
+      toValue: 1,
+      duration: DURACAO_BARRA_MS,
+      delay: atrasoMs,
+      easing: curva.saida,
+      useNativeDriver: true,
+    }).start();
+  }, [atrasoMs, progresso, reducedMotion, visivel]);
+
+  const fillBase = {
+    position: 'absolute' as const,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: cor,
+  };
+
+  if (Platform.OS === 'web') {
+    return (
+      <View
         style={[
-          styles.linhaMetricaFill,
-          { width: widthAnim, backgroundColor: corPositiva },
+          fillBase,
+          { transform: [{ scaleX: visivel ? 1 : 0 }] },
+          {
+            transformOrigin: 'left center',
+            ...(reducedMotion
+              ? null
+              : {
+                  transitionProperty: 'transform',
+                  transitionDuration: `${DURACAO_BARRA_MS}ms`,
+                  transitionTimingFunction: curvaCss.saida,
+                  transitionDelay: `${atrasoMs}ms`,
+                  willChange: 'transform',
+                }),
+          } as object,
         ]}
       />
-    </View>
+    );
+  }
+
+  return (
+    <Animated.View
+      style={[
+        fillBase,
+        {
+          transform: [{ scaleX: reducedMotion ? 1 : progresso }],
+          transformOrigin: 'left center',
+        },
+      ]}
+    />
   );
 }
 
@@ -321,6 +498,99 @@ function InsigniasVibePodio({
   );
 }
 
+function ArcoDesfechoAnimado({
+  cx,
+  cy,
+  r,
+  cor,
+  strokeWidth,
+  circunferencia,
+  fatia,
+  anguloInicial,
+  visivel,
+  staggerIndex,
+  reducedMotion,
+}: {
+  cx: number;
+  cy: number;
+  r: number;
+  cor: string;
+  strokeWidth: number;
+  circunferencia: number;
+  fatia: number;
+  anguloInicial: number;
+  visivel: boolean;
+  staggerIndex: number;
+  reducedMotion: boolean;
+}) {
+  const [progresso] = useState(() => new Animated.Value(0));
+  const atrasoMs = staggerIndex * STAGGER_GRAFICO_MS;
+  const offsetFinal = circunferencia - fatia;
+  const offsetAtual = visivel ? offsetFinal : circunferencia;
+
+  useEffect(() => {
+    if (Platform.OS === 'web' || !visivel || reducedMotion) return;
+    Animated.timing(progresso, {
+      toValue: 1,
+      duration: DURACAO_SVG_MS,
+      delay: atrasoMs,
+      easing: curva.saida,
+      useNativeDriver: false,
+    }).start();
+  }, [atrasoMs, progresso, reducedMotion, visivel]);
+
+  if (Platform.OS === 'web') {
+    return (
+      <Circle
+        cx={cx}
+        cy={cy}
+        r={r}
+        stroke={cor}
+        strokeWidth={strokeWidth}
+        strokeDasharray={`${circunferencia} ${circunferencia}`}
+        strokeDashoffset={offsetAtual}
+        strokeLinecap="butt"
+        fill="none"
+        transform={`rotate(${anguloInicial} ${cx} ${cy})`}
+        // @ts-expect-error - react-native-svg web encaminha style para o elemento SVG
+        style={
+          {
+            strokeDashoffset: String(offsetAtual),
+            ...(reducedMotion
+              ? {}
+              : {
+                  transitionProperty: 'stroke-dashoffset',
+                  transitionDuration: `${DURACAO_SVG_MS}ms`,
+                  transitionTimingFunction: curvaCss.saida,
+                  transitionDelay: `${atrasoMs}ms`,
+                }),
+          } as object
+        }
+      />
+    );
+  }
+
+  const offsetAnim = progresso.interpolate({
+    inputRange: [0, 1],
+    outputRange: [circunferencia, offsetFinal],
+  });
+
+  return (
+    <AnimatedCircle
+      cx={cx}
+      cy={cy}
+      r={r}
+      stroke={cor}
+      strokeWidth={strokeWidth}
+      strokeDasharray={`${circunferencia} ${circunferencia}`}
+      strokeDashoffset={reducedMotion ? offsetFinal : offsetAnim}
+      strokeLinecap="butt"
+      fill="none"
+      transform={`rotate(${anguloInicial} ${cx} ${cy})`}
+    />
+  );
+}
+
 function GraficoPizzaDesfecho({
   pctPassei,
   pctTranquei,
@@ -334,6 +604,10 @@ function GraficoPizzaDesfecho({
   totalRelatos: number;
   desfechosPorSemestre: DesfechoSemestreItem[];
 }) {
+  const reducedMotion = useReducedMotion();
+  const pizzaRef = useRef<unknown>(null);
+  const visivel = useViewportOnce(pizzaRef, reducedMotion);
+
   const size = 152;
   const strokeWidth = 22;
   const radius = (size - strokeWidth) / 2;
@@ -343,9 +617,35 @@ function GraficoPizzaDesfecho({
   const fatiaTranquei = (pctTranquei / 100) * circunferencia;
   const fatiaReprovei = Math.max(0, circunferencia - fatiaPassei - fatiaTranquei);
 
+  const fatias = [
+    pctPassei > 0
+      ? { key: 'passei', cor: '#10B981', fatia: fatiaPassei, anguloInicial: -90 }
+      : null,
+    pctTranquei > 0
+      ? {
+          key: 'tranquei',
+          cor: '#F59E0B',
+          fatia: fatiaTranquei,
+          anguloInicial: -90 + (pctPassei / 100) * 360,
+        }
+      : null,
+    pctReprovei > 0
+      ? {
+          key: 'reprovei',
+          cor: '#EF4444',
+          fatia: fatiaReprovei,
+          anguloInicial: -90 + ((pctPassei + pctTranquei) / 100) * 360,
+        }
+      : null,
+  ].filter((item): item is NonNullable<typeof item> => item !== null);
+
   return (
     <View style={styles.pizzaDesfechoContainer}>
-      <View style={styles.pizzaWrap}>
+      <View
+        // @ts-expect-error - ref aceita HTMLElement no react-native-web
+        ref={pizzaRef}
+        style={styles.pizzaWrap}
+      >
         <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
           <Circle
             cx={size / 2}
@@ -355,48 +655,22 @@ function GraficoPizzaDesfecho({
             strokeWidth={strokeWidth}
             fill="none"
           />
-          {pctPassei > 0 ? (
-            <Circle
+          {fatias.map((item, idx) => (
+            <ArcoDesfechoAnimado
+              key={item.key}
               cx={size / 2}
               cy={size / 2}
               r={radius}
-              stroke="#10B981"
+              cor={item.cor}
               strokeWidth={strokeWidth}
-              strokeDasharray={`${fatiaPassei} ${circunferencia}`}
-              strokeDashoffset={0}
-              strokeLinecap="butt"
-              fill="none"
-              transform={`rotate(-90 ${size / 2} ${size / 2})`}
+              circunferencia={circunferencia}
+              fatia={item.fatia}
+              anguloInicial={item.anguloInicial}
+              visivel={visivel}
+              staggerIndex={idx}
+              reducedMotion={reducedMotion}
             />
-          ) : null}
-          {pctTranquei > 0 ? (
-            <Circle
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              stroke="#F59E0B"
-              strokeWidth={strokeWidth}
-              strokeDasharray={`${fatiaTranquei} ${circunferencia}`}
-              strokeDashoffset={-fatiaPassei}
-              strokeLinecap="butt"
-              fill="none"
-              transform={`rotate(-90 ${size / 2} ${size / 2})`}
-            />
-          ) : null}
-          {pctReprovei > 0 ? (
-            <Circle
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              stroke="#EF4444"
-              strokeWidth={strokeWidth}
-              strokeDasharray={`${fatiaReprovei} ${circunferencia}`}
-              strokeDashoffset={-(fatiaPassei + fatiaTranquei)}
-              strokeLinecap="butt"
-              fill="none"
-              transform={`rotate(-90 ${size / 2} ${size / 2})`}
-            />
-          ) : null}
+          ))}
         </Svg>
 
         {/* Elemento central da pizza */}
@@ -448,8 +722,14 @@ export function RaioXTurmaSection({
   const isMobile = width < 768;
   const isDesktop = width >= 980;
 
+  const reducedMotion = useReducedMotion();
+  const vibesBarRef = useRef<unknown>(null);
+  const vibesVisivel = useViewportOnce(vibesBarRef, reducedMotion);
+
   const [hoverEmojiCard, setHoverEmojiCard] = useState(false);
   const [hoverDesfecho, setHoverDesfecho] = useState(false);
+
+  const vibesAtivas = VIBES_TURMA.filter((item) => (emojiContagens[item.emoji] ?? 0) > 0);
 
   const itemPrincipal =
     VIBES_TURMA.find((item) => item.emoji === emojiPrincipal) ?? VIBES_TURMA[5];
@@ -543,10 +823,13 @@ export function RaioXTurmaSection({
               </View>
             </View>
 
-            <View style={styles.barraSegmentadaVibesWrap}>
-              {VIBES_TURMA.map((item) => {
+            <View
+              // @ts-expect-error - ref aceita HTMLElement no react-native-web
+              ref={vibesBarRef}
+              style={styles.barraSegmentadaVibesWrap}
+            >
+              {vibesAtivas.map((item, idx) => {
                 const qtd = emojiContagens[item.emoji] ?? 0;
-                if (qtd <= 0) return null;
                 const corBloco = CORES_BLOCOS_VIBE[item.emoji] ?? theme.colors.primary;
                 const textoEscuro = item.emoji === '🥱';
                 return (
@@ -554,18 +837,43 @@ export function RaioXTurmaSection({
                     key={item.emoji}
                     style={[
                       styles.blocoSegmentadoVibe,
-                      { flex: qtd, backgroundColor: corBloco },
+                      { flex: qtd },
                     ]}
                   >
-                    <AnimatedEmoji emoji={item.emoji} size={20} />
-                    <Text
+                    <BarraSegmentoVibeFill
+                      visivel={vibesVisivel}
+                      cor={corBloco}
+                      staggerIndex={idx}
+                      reducedMotion={reducedMotion}
+                    />
+                    <View
                       style={[
-                        styles.blocoSegmentadoQtd,
-                        textoEscuro && styles.blocoSegmentadoQtdEscura,
+                        styles.blocoSegmentadoConteudo,
+                        Platform.OS === 'web'
+                          ? ({
+                              opacity: vibesVisivel ? 1 : 0,
+                              ...(reducedMotion
+                                ? {}
+                                : {
+                                    transitionProperty: 'opacity',
+                                    transitionDuration: '300ms',
+                                    transitionTimingFunction: curvaCss.saida,
+                                    transitionDelay: `${idx * STAGGER_GRAFICO_MS + 180}ms`,
+                                  }),
+                            } as object)
+                          : null,
                       ]}
                     >
-                      {qtd}
-                    </Text>
+                      <AnimatedEmoji emoji={item.emoji} size={20} />
+                      <Text
+                        style={[
+                          styles.blocoSegmentadoQtd,
+                          textoEscuro && styles.blocoSegmentadoQtdEscura,
+                        ]}
+                      >
+                        {qtd}
+                      </Text>
+                    </View>
                   </View>
                 );
               })}
@@ -788,6 +1096,7 @@ export function RaioXSalaDetalhadoSection({
                   <BarraRaioXAnimada
                     pctSim={provasStats.pctSim}
                     corPositiva={provasVeredito.corBarra}
+                    staggerIndex={0}
                   />
                   <View style={styles.bentoProvasExtrasRow}>
                     <View style={styles.bentoProvasBadgeBox}>
@@ -853,6 +1162,7 @@ export function RaioXSalaDetalhadoSection({
                     <BarraRaioXAnimada
                       pctSim={monitoriaStats.pctSim}
                       corPositiva="#FACC15"
+                      staggerIndex={1}
                     />
                   </View>
                 </View>
@@ -888,6 +1198,7 @@ export function RaioXSalaDetalhadoSection({
                     <BarraRaioXAnimada
                       pctSim={chamadaStats.pctSim}
                       corPositiva={chamadaVeredito.corBarra}
+                      staggerIndex={2}
                     />
                     <View style={styles.tabelaFaltasMiniBox}>
                       <Text style={styles.tabelaFaltasMiniTitulo}>GUIA DE FALTAS UNB (75%)</Text>
@@ -952,6 +1263,7 @@ export function RaioXSalaDetalhadoSection({
                 <BarraRaioXAnimada
                   pctSim={materialStats.pctSim}
                   corPositiva={materialVeredito.corBarra}
+                  staggerIndex={3}
                 />
               </View>
             ) : null}
@@ -1224,12 +1536,20 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   blocoSegmentadoVibe: {
+    position: 'relative',
+    overflow: 'hidden',
     minWidth: 72,
     height: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
+  },
+  blocoSegmentadoConteudo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
   },
   blocoSegmentadoQtd: {
     fontSize: 13,

@@ -133,10 +133,6 @@ export function HeroTurmaSection({
           ) : (
             <View />
           )}
-
-          <View style={styles.badgeSemestreCapa}>
-            <Text style={styles.badgeSemestreCapaTxt}>SEMESTRE {semestreBadge}</Text>
-          </View>
         </View>
       </View>
 
