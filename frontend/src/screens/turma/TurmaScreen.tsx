@@ -424,6 +424,7 @@ export function TurmaScreen({
                 indicadores={indicadores}
                 resultados={resultados}
                 analiseTexto={analiseTexto}
+                cargaHoraria={materia.carga_horaria}
                 onAbrirAvaliacao={() => setModalAvaliacaoAberto(true)}
               />
             </View>
