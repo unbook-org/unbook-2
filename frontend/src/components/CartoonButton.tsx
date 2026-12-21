@@ -10,6 +10,8 @@ import {
   TextStyle,
 } from 'react-native';
 import { theme } from '../constants/theme';
+import { curvaCss, duracao, transicaoCss } from '../constants/motion';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 export interface CartoonButtonProps {
   children: React.ReactNode;
@@ -37,6 +39,7 @@ export function CartoonButton({
   testID,
 }: CartoonButtonProps) {
   const [isHovered, setIsHovered] = useState(false);
+  const reducedMotion = useReducedMotion();
 
   const getVariantStyles = () => {
     switch (variant) {
@@ -130,13 +133,13 @@ export function CartoonButton({
           paddingVertical: sStyles.paddingVertical,
           paddingHorizontal: sStyles.paddingHorizontal,
         },
-        isHovered && styles.hoveredButton,
-        pressed && styles.pressedButton,
+        !reducedMotion && isHovered && styles.hoveredButton,
+        !reducedMotion && pressed && styles.pressedButton,
         style,
       ]}
     >
       {/* Feixe animado de luz 100% gradiente (Slide Shine Effect suave sem corte quadrado) */}
-      {Platform.OS === 'web' && (
+      {Platform.OS === 'web' && !reducedMotion && (
         <View
           style={[
             styles.shineBeam,
@@ -204,27 +207,29 @@ const styles = StyleSheet.create({
           boxShadow: '4px 4px 0px #1F1F1F',
           cursor: 'pointer',
           userSelect: 'none',
-          WebkitMaskImage: '-webkit-radial-gradient(white, black)', // Previne bug de corte de overflow em webkit
-          transition:
-            'transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s cubic-bezier(0.34, 1.56, 0.64, 1)',
-        } as any)
+          WebkitMaskImage: '-webkit-radial-gradient(white, black)',
+          transition: transicaoCss(['transform', 'box-shadow'], duracao.rapida, 'saida'),
+        } as object)
       : {}),
   },
   hoveredButton: {
     ...(Platform.OS === 'web'
       ? ({
-          transform: 'translateY(-3px) scale(1.02)',
+          transform: 'translateY(-2px)',
           boxShadow: '6px 6px 0px #1F1F1F',
-        } as any)
+        } as object)
       : {}),
   },
   pressedButton: {
     ...(Platform.OS === 'web'
       ? ({
-          transform: 'translate(2px, 2px) scale(0.98)',
+          transform: 'translate(1px, 1px) scale(0.97)',
           boxShadow: '1px 1px 0px #1F1F1F',
-        } as any)
-      : {}),
+          transition: transicaoCss(['transform', 'box-shadow'], duracao.micro, 'padrao'),
+        } as object)
+      : {
+          transform: [{ scale: 0.97 }],
+        }),
   },
   shineBeam: {
     position: 'absolute',
@@ -274,15 +279,15 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     ...(Platform.OS === 'web'
       ? ({
-          transition: 'transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1)',
-        } as any)
+          transition: `transform ${duracao.rapida}ms ${curvaCss.saida}`,
+        } as object)
       : {}),
   },
   slideArrowHovered: {
     ...(Platform.OS === 'web'
       ? ({
-          transform: 'translateX(4px)',
-        } as any)
+          transform: 'translateX(3px)',
+        } as object)
       : {}),
   },
 });

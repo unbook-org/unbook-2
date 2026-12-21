@@ -51,6 +51,13 @@ export interface ResumoIAMateria {
   atualizado_em?: string | null;
 }
 
+export interface PanoramaAvaliacoes {
+  total_avaliacoes: number;
+  didatico_percentual: number | null;
+  dificuldade_label: string | null;
+  moleza_percentual: number | null;
+}
+
 export interface MateriaDetalhe extends MateriaResumo {
   id: string;
   slug: string;
@@ -67,6 +74,7 @@ export interface MateriaDetalhe extends MateriaResumo {
   equivalencia_arvore: ArvoreRequisito | ArvoreRequisito[] | null;
   // Ainda não exposto pelo endpoint de detalhes; a tela trata a ausência.
   turmas?: Turma[];
+  panorama_avaliacoes?: PanoramaAvaliacoes | null;
 }
 
 export interface Pagina<Item> {

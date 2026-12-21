@@ -756,3 +756,161 @@ class CatalogoLogTestCase(CatalogoBaseTestCase):
             captura.records[0].getMessage(),
             "Busca de matérias termo='xyzw': nenhum resultado",
         )
+
+
+class MateriaNivelDistincaoTestCase(CatalogoBaseTestCase):
+    def _criar_par_mesmo_codigo(self):
+        grad = Materia.objects.create(
+            departamento=self.departamento_cic,
+            codigo_materia="TST0004",
+            nome="ALGORITMOS E PROGRAMAÇÃO DE COMPUTADORES",
+            slug="tst0004-algoritmos",
+            nivel_de_ensino="GRADUAÇÃO",
+        )
+        esp = Materia.objects.create(
+            departamento=self.departamento_cic,
+            codigo_materia="TST0004",
+            nome="ECONOMIA LOCAL E INOVAÇÃO PEDAGÓGICA",
+            slug="tst0004-economia-local",
+            nivel_de_ensino="LATO SENSU - ESPECIALIZAÇÃO",
+        )
+        return grad, esp
+
+    def test_constraint_permite_mesmo_codigo_em_niveis_diferentes(self):
+        from django.db import IntegrityError, transaction
+
+        grad, esp = self._criar_par_mesmo_codigo()
+        self.assertNotEqual(grad.id, esp.id)
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Materia.objects.create(
+                    departamento=self.departamento_cic,
+                    codigo_materia="TST0004",
+                    nome="DUPLICADA GRAD",
+                    slug="tst0004-dup-grad",
+                    nivel_de_ensino="GRADUAÇÃO",
+                )
+
+    def test_distingue_mesmo_codigo_por_nivel(self):
+        from apps.catalog.services import (
+            _buscar_nomes_por_codigo,
+            get_materia_por_codigo,
+        )
+
+        grad, esp = self._criar_par_mesmo_codigo()
+        self.assertEqual(
+            get_materia_por_codigo("TST0004", "graduacao").nome, grad.nome
+        )
+        self.assertEqual(
+            get_materia_por_codigo("TST0004", "lato-sensu-especializacao").nome,
+            esp.nome,
+        )
+        self.assertEqual(
+            _buscar_nomes_por_codigo(["TST0004"], nivel_preferido="LATO SENSU - ESPECIALIZAÇÃO"),
+            {"TST0004": esp.nome},
+        )
+        self.assertEqual(
+            _buscar_nomes_por_codigo(["TST0004"], nivel_preferido="GRADUAÇÃO"),
+            {"TST0004": grad.nome},
+        )
+
+    def test_sem_nivel_prioriza_graduacao(self):
+        from apps.catalog.services import get_materia_por_codigo
+
+        grad, _esp = self._criar_par_mesmo_codigo()
+        self.assertEqual(get_materia_por_codigo("TST0004").nome, grad.nome)
+
+    def test_comando_fix_turmas_materia_nivel_corrige_dados(self):
+        from django.core.management import call_command
+
+        grad, esp = self._criar_par_mesmo_codigo()
+        prof = Professor.objects.create(
+            departamento=self.departamento_cic,
+            nome_completo="Prof Teste",
+            slug="prof-teste-fix",
+        )
+        turma_mislinked = Turma.objects.create(
+            materia=esp,
+            professor=prof,
+            semestre="2027.1",
+            codigo_turma="01",
+            horario_bruto="24M12",
+        )
+        turma_mislinked.professores.add(prof)
+
+        # Duplicata com nivel vazio e colisão de turma
+        vazia_a = Materia.objects.create(
+            departamento=self.departamento_cic,
+            codigo_materia="FCE9999",
+            nome="MATERIA VAZIA",
+            slug="fce9999-a",
+            nivel_de_ensino="",
+        )
+        vazia_b = Materia.objects.create(
+            departamento=self.departamento_cic,
+            codigo_materia="FCE9999",
+            nome="MATERIA VAZIA",
+            slug="fce9999-b",
+            nivel_de_ensino=None,
+        )
+        t_a = Turma.objects.create(
+            materia=vazia_a,
+            semestre="2026.2",
+            codigo_turma="01",
+            horario_bruto="35T12",
+        )
+        t_b = Turma.objects.create(
+            materia=vazia_b,
+            professor=prof,
+            semestre="2026.2",
+            codigo_turma="01",
+            horario_bruto="35T12",
+        )
+        t_b.professores.add(prof)
+
+        # Dry-run não persiste
+        call_command("fix_turmas_materia_nivel")
+        self.assertEqual(esp.turmas.count(), 1)
+        self.assertEqual(grad.turmas.count(), 0)
+        self.assertEqual(Materia.objects.filter(codigo_materia="FCE9999").count(), 2)
+
+        # Apply persiste
+        call_command("fix_turmas_materia_nivel", "--apply")
+        self.assertEqual(esp.turmas.count(), 0)
+        self.assertEqual(grad.turmas.count(), 1)
+        self.assertEqual(Materia.objects.filter(codigo_materia="FCE9999").count(), 1)
+        unica_fce = Materia.objects.get(codigo_materia="FCE9999")
+        self.assertEqual(unica_fce.nivel_de_ensino, "GRADUAÇÃO")
+        self.assertEqual(unica_fce.turmas.count(), 1)
+        turma_fce = unica_fce.turmas.first()
+        self.assertEqual(turma_fce.professor_id, prof.id)
+        self.assertIn(prof, list(turma_fce.professores.all()))
+        self.assertTrue(t_a.id or t_b.id)
+
+    def test_autocomplete_todos_fallback_postgres_sem_meilisearch(self):
+        from unittest.mock import patch
+
+        grad, _esp = self._criar_par_mesmo_codigo()
+        prof = Professor.objects.create(
+            departamento=self.departamento_cic,
+            nome_completo="Prof Fallback",
+            slug="prof-fallback",
+        )
+        Turma.objects.create(
+            materia=grad,
+            professor=prof,
+            semestre="2026.2",
+            codigo_turma="01",
+            horario_bruto="24M12",
+        )
+
+        with patch("apps.catalog.api.buscar_autocomplete_meili", return_value=None):
+            resp = self.client.get("/api/catalog/autocomplete?termo=TST0004&tipo=todos")
+
+        self.assertEqual(resp.status_code, 200)
+        dados = resp.json()
+        self.assertEqual(dados["fonte"], "postgres")
+        self.assertEqual(dados["disciplinas"][0]["id"], str(grad.id))
+        self.assertEqual(dados["disciplinas"][0]["total_turmas"], 1)
+        self.assertEqual(dados["docentes"][0]["slug"], "prof-fallback")

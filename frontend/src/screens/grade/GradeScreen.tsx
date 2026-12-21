@@ -14,6 +14,7 @@ import { theme } from '../../constants/theme';
 import { Navbar } from '../../components/Navbar';
 import { NewsBanner } from '../../components/NewsBanner';
 import { Footer } from '../../components/Footer';
+import { FitaPolicia, ModalEmDesenvolvimento } from '../../components/EmDesenvolvimento';
 import {
   GradeHeroSection,
   InstitutosStripSection,
@@ -49,6 +50,7 @@ export function GradeScreen({
   onSelectMateria,
 }: GradeScreenProps) {
   const [startModalOpen, setStartModalOpen] = useState(false);
+  const [devModalOpen, setDevModalOpen] = useState(false);
   const [campusSelecionado, setCampusSelecionado] = useState<'Darcy' | 'FGA' | 'FCE' | 'FAL'>('Darcy');
 
   const handleOpenExplore = () => {
@@ -77,11 +79,39 @@ export function GradeScreen({
           onPressDonate={onNavigateComoAjudar}
         />
 
-        {/* 1. HERO: FUNDO QUADRICULADO + BLUR AZUL + WORKSPACE EM 3 COLUNAS COM CRONOGRAMA */}
-        <GradeHeroSection
-          onPressStartBuilding={() => setStartModalOpen(true)}
-          onPressExploreCatalog={handleOpenExplore}
+        {/* Faixa de isolamento (em desenvolvimento) */}
+        <FitaPolicia
+          texto="FAIXA ISOLADA • PLANEJADOR DE GRADE EM DESENVOLVIMENTO • CLIQUE PARA SABER MAIS"
+          onPress={() => setDevModalOpen(true)}
+          patternId="fita-grade-topo"
         />
+
+        {/* 1. HERO: FUNDO QUADRICULADO + BLUR AZUL + WORKSPACE EM 3 COLUNAS COM CRONOGRAMA */}
+        <View style={styles.heroIsoladoWrapper}>
+          <GradeHeroSection
+            onPressStartBuilding={() => setDevModalOpen(true)}
+            onPressExploreCatalog={handleOpenExplore}
+          />
+          <View style={styles.faixasCruzadasOverlay} pointerEvents="box-none">
+            <View style={styles.faixaDiagonalUm}>
+              <FitaPolicia
+                texto="EM DESENVOLVIMENTO • GRADE E CARRINHO EM BREVE"
+                inclinacao="-3deg"
+                onPress={() => setDevModalOpen(true)}
+                patternId="fita-grade-diag-1"
+              />
+            </View>
+            <View style={styles.faixaDiagonalDois}>
+              <FitaPolicia
+                texto="ÁREA EM TESTES • CLIQUE PARA DETALHES"
+                inclinacao="2.5deg"
+                compacta
+                onPress={() => setDevModalOpen(true)}
+                patternId="fita-grade-diag-2"
+              />
+            </View>
+          </View>
+        </View>
 
         {/* 2. FAIXA DE INSTITUTOS E CAMPI UNB */}
         <InstitutosStripSection />
@@ -100,7 +130,7 @@ export function GradeScreen({
 
         {/* 7. BANNER FINAL HORIZONTAL */}
         <CtaGradeSection
-          onPressStartBuilding={() => setStartModalOpen(true)}
+          onPressStartBuilding={() => setDevModalOpen(true)}
           onPressExploreCatalog={handleOpenExplore}
         />
 
@@ -111,6 +141,23 @@ export function GradeScreen({
           onPressDonate={onNavigateComoAjudar}
         />
       </ScrollView>
+
+      <ModalEmDesenvolvimento
+        visible={devModalOpen}
+        titulo="Planejador de Grade & Carrinho"
+        funcionalidade="ÁREA ISOLADA • EM DESENVOLVIMENTO"
+        descricao="O simulador de grade e o carrinho de turmas ainda estão sendo construídos pela equipe. Enquanto isso, já dá para testar busca, matérias, turmas, avaliações reais com UnBookins e o seu perfil!"
+        itensEmConstrucao={[
+          'Carrinho de turmas para montar a grade do semestre',
+          'Detecção automática de choques de horário',
+          'Simulador de créditos, IRA e exportação',
+        ]}
+        onClose={() => setDevModalOpen(false)}
+        onExplorar={() => {
+          setDevModalOpen(false);
+          handleOpenExplore();
+        }}
+      />
 
       {/* Modal Rápido de Início da Mochila de Turmas */}
       <Modal
@@ -226,6 +273,27 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
+  },
+  heroIsoladoWrapper: {
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  faixasCruzadasOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 10,
+  },
+  faixaDiagonalUm: {
+    width: '108%',
+    marginBottom: 14,
+  },
+  faixaDiagonalDois: {
+    width: '108%',
   },
   modalOverlay: {
     flex: 1,

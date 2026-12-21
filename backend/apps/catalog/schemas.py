@@ -75,6 +75,13 @@ class TurmaOut(Schema):
     materia: Optional[MateriaSimpleOut] = None
 
 
+class PanoramaAvaliacoesOut(Schema):
+    total_avaliacoes: int = 0
+    didatico_percentual: Optional[int] = None
+    dificuldade_label: Optional[str] = None
+    moleza_percentual: Optional[int] = None
+
+
 class MateriaDetalheOut(Schema):
     id: UUID
     codigo_materia: str
@@ -93,6 +100,7 @@ class MateriaDetalheOut(Schema):
     co_requisito_arvore: dict[str, Any] | list[Any] | None = None
     equivalencia_arvore: dict[str, Any] | list[Any] | None = None
     turmas: list[TurmaOut] = []
+    panorama_avaliacoes: Optional[PanoramaAvaliacoesOut] = None
 
 
 class MateriaBuscaOut(Schema):

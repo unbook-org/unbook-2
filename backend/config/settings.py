@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 import os
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -42,6 +43,9 @@ ALLOWED_HOSTS = [
     for host in os.getenv('ALLOWED_HOSTS', '*').split(',')
     if host.strip()
 ]
+RENDER_EXTERNAL_HOSTNAME = os.getenv('RENDER_EXTERNAL_HOSTNAME')
+if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
 
 
 # Application definition
@@ -99,9 +103,39 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 
 TESTING = (len(sys.argv) > 1 and sys.argv[1] == 'test') or 'pytest' in sys.modules
+DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
 POSTGRES_DB = os.getenv('POSTGRES_DB')
+USE_DATABASE_URL = os.getenv('USE_DATABASE_URL', '').lower() in ('true', '1', 'yes')
 
-if POSTGRES_DB and not TESTING:
+if DATABASE_URL and (not POSTGRES_DB or USE_DATABASE_URL) and not TESTING:
+    parsed_db = urlparse(DATABASE_URL)
+    db_query = parse_qs(parsed_db.query)
+    db_host = parsed_db.hostname or ''
+    is_local_db = db_host in ('localhost', '127.0.0.1', 'db', '')
+    sslmode_default = 'prefer' if is_local_db else 'require'
+    sslmode = (
+        os.getenv('POSTGRES_SSLMODE')
+        or (db_query.get('sslmode', [None])[0])
+        or sslmode_default
+    )
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': (parsed_db.path or '').lstrip('/'),
+            'USER': unquote(parsed_db.username or ''),
+            'PASSWORD': unquote(parsed_db.password or ''),
+            'HOST': db_host,
+            'PORT': str(parsed_db.port or 5432),
+            'CONN_MAX_AGE': int(os.getenv('POSTGRES_CONN_MAX_AGE', '60')),
+            'DISABLE_SERVER_SIDE_CURSORS': os.getenv(
+                'POSTGRES_DISABLE_SERVER_SIDE_CURSORS', 'False'
+            ).lower() in ('true', '1', 'yes'),
+            'OPTIONS': {
+                'sslmode': sslmode,
+            },
+        }
+    }
+elif POSTGRES_DB and not TESTING:
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
@@ -173,7 +207,7 @@ MAILERS = {
 }
 
 # CORS Configuration
-CORS_ALLOW_ALL_ORIGINS = DEBUG
+CORS_ALLOW_ALL_ORIGINS = os.getenv('CORS_ALLOW_ALL_ORIGINS', str(DEBUG)).lower() in ('true', '1', 'yes')
 
 CORS_ALLOWED_ORIGINS = [
     origin.strip()

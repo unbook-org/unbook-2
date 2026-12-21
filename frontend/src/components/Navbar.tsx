@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import Svg, { Path, Circle, Line } from 'react-native-svg';
 import { UnbookLogo } from './UnbookLogo';
+import { useAuth } from '../contexts/AuthContext';
+import { obterEmojiAvatar } from '../screens/perfil';
 
 // Ícone vetorial de Sol/Lua para alternar tema (estilo neo-brutalista)
 function SunMoonIcon({ size = 18, color = '#1F1F1F' }: { size?: number; color?: string }) {
@@ -51,6 +53,7 @@ export interface NavbarProps {
   onPressDonate?: () => void;
   onPressLogin?: () => void;
   onPressRegister?: () => void;
+  onPressProfile?: () => void;
   onPressLogo?: () => void;
 }
 
@@ -62,10 +65,12 @@ export function Navbar({
   onPressDonate,
   onPressLogin,
   onPressRegister,
+  onPressProfile,
   onPressLogo,
 }: NavbarProps) {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
+  const { usuario } = useAuth();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authModal, setAuthModal] = useState<'login' | 'register' | 'theme' | null>(null);
@@ -81,13 +86,34 @@ export function Navbar({
   const [registerBtnHovered, setRegisterBtnHovered] = useState(false);
 
   const handleOpenLogin = () => {
-    if (onPressLogin) onPressLogin();
-    else setAuthModal('login');
+    if (onPressLogin) {
+      onPressLogin();
+    } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/login');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    } else {
+      setAuthModal('login');
+    }
   };
 
   const handleOpenRegister = () => {
-    if (onPressRegister) onPressRegister();
-    else setAuthModal('register');
+    if (onPressRegister) {
+      onPressRegister();
+    } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/cadastro');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    } else {
+      setAuthModal('register');
+    }
+  };
+
+  const handleOpenProfile = () => {
+    if (onPressProfile) {
+      onPressProfile();
+    } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/perfil');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
   };
 
   const handleOpenGrade = () => {
@@ -228,37 +254,62 @@ export function Navbar({
             </Pressable>
 
             {!isMobile && (
-              <>
-                {/* Botão Login */}
+              usuario ? (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={handleOpenLogin}
+                  accessibilityLabel={`Abrir perfil de ${usuario.apelido_anonimo}`}
+                  onPress={handleOpenProfile}
                   onHoverIn={() => setLoginBtnHovered(true)}
                   onHoverOut={() => setLoginBtnHovered(false)}
                   style={({ pressed }) => [
-                    styles.loginButton,
+                    styles.profilePillBtn,
                     loginBtnHovered && styles.buttonHovered,
                     pressed && styles.buttonPressed,
                   ]}
                 >
-                  <Text style={styles.loginButtonText}>Login</Text>
+                  <Text style={styles.profilePillEmoji}>
+                    {obterEmojiAvatar(usuario.sticker_avatar)}
+                  </Text>
+                  <Text style={styles.profilePillName} numberOfLines={1}>
+                    {usuario.apelido_anonimo}
+                  </Text>
+                  <View style={styles.profileCoinBadge}>
+                    <Text style={styles.profileCoinTxt}>U$ {usuario.unbookins}</Text>
+                  </View>
                 </Pressable>
+              ) : (
+                <>
+                  {/* Botão Login */}
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={handleOpenLogin}
+                    onHoverIn={() => setLoginBtnHovered(true)}
+                    onHoverOut={() => setLoginBtnHovered(false)}
+                    style={({ pressed }) => [
+                      styles.loginButton,
+                      loginBtnHovered && styles.buttonHovered,
+                      pressed && styles.buttonPressed,
+                    ]}
+                  >
+                    <Text style={styles.loginButtonText}>Login</Text>
+                  </Pressable>
 
-                {/* Botão Cadastre-se */}
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={handleOpenRegister}
-                  onHoverIn={() => setRegisterBtnHovered(true)}
-                  onHoverOut={() => setRegisterBtnHovered(false)}
-                  style={({ pressed }) => [
-                    styles.registerButton,
-                    registerBtnHovered && styles.registerButtonHovered,
-                    pressed && styles.buttonPressed,
-                  ]}
-                >
-                  <Text style={styles.registerButtonText}>Cadastre-se</Text>
-                </Pressable>
-              </>
+                  {/* Botão Cadastre-se */}
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={handleOpenRegister}
+                    onHoverIn={() => setRegisterBtnHovered(true)}
+                    onHoverOut={() => setRegisterBtnHovered(false)}
+                    style={({ pressed }) => [
+                      styles.registerButton,
+                      registerBtnHovered && styles.registerButtonHovered,
+                      pressed && styles.buttonPressed,
+                    ]}
+                  >
+                    <Text style={styles.registerButtonText}>Cadastre-se</Text>
+                  </Pressable>
+                </>
+              )
             )}
 
             {/* Menu Hambúrguer para Telas Pequenas */}
@@ -354,25 +405,47 @@ export function Navbar({
             </View>
 
             <View style={styles.mobileAuthRow}>
-              <Pressable
-                style={styles.loginButton}
-                onPress={() => {
-                  setMobileMenuOpen(false);
-                  handleOpenLogin();
-                }}
-              >
-                <Text style={styles.loginButtonText}>Login</Text>
-              </Pressable>
+              {usuario ? (
+                <Pressable
+                  style={styles.profilePillBtn}
+                  onPress={() => {
+                    setMobileMenuOpen(false);
+                    handleOpenProfile();
+                  }}
+                >
+                  <Text style={styles.profilePillEmoji}>
+                    {obterEmojiAvatar(usuario.sticker_avatar)}
+                  </Text>
+                  <Text style={styles.profilePillName} numberOfLines={1}>
+                    {usuario.apelido_anonimo}
+                  </Text>
+                  <View style={styles.profileCoinBadge}>
+                    <Text style={styles.profileCoinTxt}>U$ {usuario.unbookins}</Text>
+                  </View>
+                </Pressable>
+              ) : (
+                <>
+                  <Pressable
+                    style={styles.loginButton}
+                    onPress={() => {
+                      setMobileMenuOpen(false);
+                      handleOpenLogin();
+                    }}
+                  >
+                    <Text style={styles.loginButtonText}>Login</Text>
+                  </Pressable>
 
-              <Pressable
-                style={styles.registerButton}
-                onPress={() => {
-                  setMobileMenuOpen(false);
-                  handleOpenRegister();
-                }}
-              >
-                <Text style={styles.registerButtonText}>Cadastre-se</Text>
-              </Pressable>
+                  <Pressable
+                    style={styles.registerButton}
+                    onPress={() => {
+                      setMobileMenuOpen(false);
+                      handleOpenRegister();
+                    }}
+                  >
+                    <Text style={styles.registerButtonText}>Cadastre-se</Text>
+                  </Pressable>
+                </>
+              )}
             </View>
           </Pressable>
         </Pressable>
@@ -674,6 +747,47 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     justifyContent: 'center',
+  },
+  profilePillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
+    borderColor: '#1F1F1F',
+    borderRadius: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    maxWidth: 240,
+    ...(Platform.OS === 'web'
+      ? ({
+          boxShadow: '2px 2px 0px #1F1F1F',
+          cursor: 'pointer',
+          transition: 'transform 0.14s ease, box-shadow 0.14s ease',
+        } as object)
+      : {}),
+  },
+  profilePillEmoji: {
+    fontSize: 16,
+  },
+  profilePillName: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#1F1F1F',
+    maxWidth: 110,
+  },
+  profileCoinBadge: {
+    backgroundColor: '#FAE100',
+    borderWidth: 1.5,
+    borderColor: '#1F1F1F',
+    borderRadius: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  profileCoinTxt: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: '#1F1F1F',
   },
   authModalCard: {
     width: '100%',

@@ -2,7 +2,6 @@ export * from './HeroSection';
 export * from './FeaturesSection';
 export * from './SearchSection';
 export * from './MarqueeSection';
-export * from './StatsSection';
 export * from './CommunitySection';
 export * from './SecuritySection';
 export * from './TestimonialsSection';

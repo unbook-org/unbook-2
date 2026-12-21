@@ -16,5 +16,5 @@ COPY . ./
 # Porta padrão de exposição
 EXPOSE 8080
 
-# Comando padrão para ambiente de desenvolvimento com hot-reload
-CMD ["uvicorn", "config.asgi:application", "--host", "0.0.0.0", "--port", "8080", "--reload"]
+# Comando padrão para produção (Render injeta $PORT); docker-compose local sobrescreve com --reload
+CMD ["sh", "-c", "uvicorn config.asgi:application --host 0.0.0.0 --port ${PORT:-8080}"]

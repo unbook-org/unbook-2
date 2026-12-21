@@ -105,23 +105,49 @@ export function FeedbacksSection({ materia }: FeedbacksSectionProps) {
 
               <View style={[styles.cartaoPanorama, empilhado && styles.cartaoPanoramaEmpilhado]}>
                 <Text style={styles.rotuloPanorama}>PANORAMA</Text>
-                <View style={styles.metricasPanorama}>
-                  <View style={styles.metricaPanoramaItem}>
-                    <Text style={styles.metricaPanoramaValor}>—</Text>
-                    <Text style={styles.metricaPanoramaLabel}>Didático</Text>
-                  </View>
-                  <View style={styles.metricaPanoramaItem}>
-                    <Text style={styles.metricaPanoramaValor}>—</Text>
-                    <Text style={styles.metricaPanoramaLabel}>Dificuldade</Text>
-                  </View>
-                  <View style={styles.metricaPanoramaItem}>
-                    <Text style={styles.metricaPanoramaValor}>—</Text>
-                    <Text style={styles.metricaPanoramaLabel}>Moleza</Text>
-                  </View>
-                </View>
-                <Text style={styles.avisoPanorama}>
-                  Média agregada das avaliações das turmas (em breve).
-                </Text>
+                {(() => {
+                  const panorama = materia.panorama_avaliacoes;
+                  const temDados = Boolean(panorama && panorama.total_avaliacoes > 0);
+                  return (
+                    <>
+                      <View style={styles.metricasPanorama}>
+                        <View style={styles.metricaPanoramaItem}>
+                          <Text style={styles.metricaPanoramaValor}>
+                            {temDados && panorama?.didatico_percentual !== null
+                              ? `${panorama?.didatico_percentual}%`
+                              : '—'}
+                          </Text>
+                          <Text style={styles.metricaPanoramaLabel}>Didático</Text>
+                        </View>
+                        <View style={styles.metricaPanoramaItem}>
+                          <Text style={styles.metricaPanoramaValor}>
+                            {temDados && panorama?.dificuldade_label
+                              ? panorama.dificuldade_label
+                              : '—'}
+                          </Text>
+                          <Text style={styles.metricaPanoramaLabel}>Dificuldade</Text>
+                        </View>
+                        <View style={styles.metricaPanoramaItem}>
+                          <Text style={styles.metricaPanoramaValor}>
+                            {temDados && panorama?.moleza_percentual !== null
+                              ? `${panorama?.moleza_percentual}%`
+                              : '—'}
+                          </Text>
+                          <Text style={styles.metricaPanoramaLabel}>Aprovação</Text>
+                        </View>
+                      </View>
+                      <Text style={styles.avisoPanorama}>
+                        {temDados
+                          ? `Baseado em ${panorama!.total_avaliacoes} ${
+                              panorama!.total_avaliacoes === 1
+                                ? 'avaliação real'
+                                : 'avaliações reais'
+                            } das turmas.`
+                          : 'Ainda sem avaliações nas turmas. Avalie uma turma e ganhe +10 U$!'}
+                      </Text>
+                    </>
+                  );
+                })()}
               </View>
             </View>
           </View>

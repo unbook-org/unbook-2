@@ -10,8 +10,10 @@ import {
 import { Scale } from 'lucide-react-native';
 import { CartoonButton } from '../../../components/CartoonButton';
 import { CartaoTurmaUnificado } from '../../../components/CartaoTurmaUnificado';
+import { ScrollRevealView } from '../../../components/ScrollRevealView';
 import { theme } from '../../../constants/theme';
 import type { MateriaDetalhe, Turma } from '../../../types/materia';
+import { formatarNomeProfessor } from '../../../utils/formatadorTexto';
 import { estruturarHorario, semestreAtual } from '../../../utils/horario';
 import { sombra } from '../../materia/estilos';
 import { TituloSecao } from '../../materia/sections/TituloSecao';
@@ -19,6 +21,7 @@ import { TituloSecao } from '../../materia/sections/TituloSecao';
 interface TurmasOfertadasSectionProps {
   materia?: MateriaDetalhe;
   turmas: Turma[];
+  todasTurmasMateria?: Turma[];
   departamentoNome?: string | null;
   turmaDestaqueId?: string | null;
   onIrParaGrade?: () => void;
@@ -63,6 +66,7 @@ function resumirFaixaHora(horarioBruto: string): string {
 export function TurmasOfertadasSection({
   materia,
   turmas,
+  todasTurmasMateria,
   departamentoNome,
   turmaDestaqueId,
   onIrParaGrade,
@@ -78,11 +82,20 @@ export function TurmasOfertadasSection({
 
   const [semestreSel, setSemestreSel] = useState(semestres[0]);
   const semestreAtivo = semestres.includes(semestreSel) ? semestreSel : semestres[0];
+  const [modoCompararDocentes, setModoCompararDocentes] = useState(false);
 
   const turmasDoSemestre = useMemo(
     () => turmas.filter((t) => t.semestre === semestreAtivo),
     [turmas, semestreAtivo],
   );
+
+  const outrasTurmasOutrosProfs = useMemo(() => {
+    if (!todasTurmasMateria) return [];
+    const idsDocente = new Set(turmasDoSemestre.map((t) => t.id));
+    return todasTurmasMateria.filter(
+      (t) => t.semestre === semestreAtivo && !idsDocente.has(t.id),
+    );
+  }, [todasTurmasMateria, turmasDoSemestre, semestreAtivo]);
 
   const [salvasIds, setSalvasIds] = useState<string[]>([]);
   const [compararIds, setCompararIds] = useState<string[]>([]);
@@ -107,7 +120,7 @@ export function TurmasOfertadasSection({
   );
 
   return (
-    <View style={styles.faixa}>
+    <ScrollRevealView style={styles.faixa}>
       <View style={[styles.container, isMobile && styles.containerMobile]}>
         {/* Cabeçalho com TituloSecao */}
         <TituloSecao
@@ -118,29 +131,107 @@ export function TurmasOfertadasSection({
           subtitulo="Confira os horários e vagas das turmas deste professor antes de adicionar à sua grade."
           temaEscuro={true}
           acessorio={
-            semestres.length > 1 ? (
-              <View style={styles.semestresRow}>
-                {semestres.map((sem) => {
-                  const ativo = sem === semestreAtivo;
-                  return (
-                    <Pressable
-                      key={sem}
-                      onPress={() => setSemestreSel(sem)}
-                      style={[styles.semPill, ativo && styles.semPillAtivo]}
-                    >
-                      <Text style={[styles.semPillTxt, ativo && styles.semPillTxtAtivo]}>
-                        {sem}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : undefined
+            <View style={styles.acessoriosRow}>
+              {outrasTurmasOutrosProfs.length > 0 ? (
+                <Pressable
+                  onPress={() => setModoCompararDocentes((prev) => !prev)}
+                  style={[
+                    styles.semPill,
+                    styles.btnCompararProfs,
+                    modoCompararDocentes && styles.semPillAtivo,
+                  ]}
+                >
+                  <Scale size={14} color={theme.colors.dark} strokeWidth={2.4} />
+                  <Text style={styles.semPillTxt}>
+                    {modoCompararDocentes
+                      ? 'Fechar comparativo entre docentes'
+                      : `Comparar com outros docentes (${outrasTurmasOutrosProfs.length})`}
+                  </Text>
+                </Pressable>
+              ) : null}
+              {semestres.length > 1
+                ? semestres.map((sem) => {
+                    const ativo = sem === semestreAtivo;
+                    return (
+                      <Pressable
+                        key={sem}
+                        onPress={() => setSemestreSel(sem)}
+                        style={[styles.semPill, ativo && styles.semPillAtivo]}
+                      >
+                        <Text style={[styles.semPillTxt, ativo && styles.semPillTxtAtivo]}>
+                          {sem}
+                        </Text>
+                      </Pressable>
+                    );
+                  })
+                : null}
+            </View>
           }
         />
 
-        {/* Grade 2 colunas de cards de turma */}
-        {turmasDoSemestre.length === 0 ? (
+        {/* Modo tela dividida: este docente vs outros docentes */}
+        {modoCompararDocentes && outrasTurmasOutrosProfs.length > 0 ? (
+          <View
+            style={[
+              styles.splitCompareGrid,
+              Platform.OS === 'web'
+                ? ({
+                    display: 'grid',
+                    gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
+                    gap: '20px',
+                    alignItems: 'start',
+                  } as object)
+                : null,
+            ]}
+          >
+            <View style={styles.splitColumn}>
+              <Text style={styles.splitColHeader}>TURMAS DESTE DOCENTE</Text>
+              <View style={styles.splitCardsList}>
+                {turmasDoSemestre.map((turma) => (
+                  <CartaoTurmaUnificado
+                    key={turma.id}
+                    codigoTurma={turma.codigo_turma}
+                    semestre={turma.semestre}
+                    horarioBruto={turma.horario_bruto}
+                    localSala={turma.local_sala}
+                    vagasOfertadas={turma.vagas_ofertadas}
+                    vagasOcupadas={turma.vagas_ocupadas}
+                  />
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.splitColumn}>
+              <Text style={styles.splitColHeader}>OUTROS DOCENTES NA MATÉRIA</Text>
+              <View style={styles.splitCardsList}>
+                {outrasTurmasOutrosProfs.map((turma) => {
+                  const profs =
+                    turma.professores && turma.professores.length > 0
+                      ? turma.professores
+                      : turma.professor
+                        ? [turma.professor]
+                        : [];
+                  const nomes = profs
+                    .map((p) => formatarNomeProfessor(p.nome_completo))
+                    .join(' + ');
+                  return (
+                    <CartaoTurmaUnificado
+                      key={turma.id}
+                      codigoTurma={turma.codigo_turma}
+                      semestre={turma.semestre}
+                      horarioBruto={turma.horario_bruto}
+                      localSala={turma.local_sala}
+                      vagasOfertadas={turma.vagas_ofertadas}
+                      vagasOcupadas={turma.vagas_ocupadas}
+                      professores={profs}
+                      tituloTopo={nomes ? `OFERTA DE ${nomes.toUpperCase()}` : undefined}
+                    />
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+        ) : turmasDoSemestre.length === 0 ? (
           <View style={styles.vazioBox}>
             <Text style={styles.vazioTexto}>
               Nenhuma turma registrada para o semestre {semestreAtivo}.
@@ -244,7 +335,7 @@ export function TurmasOfertadasSection({
           </View>
         ) : null}
       </View>
-    </View>
+    </ScrollRevealView>
   );
 }
 
@@ -303,6 +394,38 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  acessoriosRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  btnCompararProfs: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  splitCompareGrid: {
+    gap: 20,
+  },
+  splitColumn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    borderRadius: 10,
+    padding: 14,
+    gap: 12,
+  },
+  splitColHeader: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: theme.colors.white,
+    letterSpacing: 0.8,
+  },
+  splitCardsList: {
+    gap: 14,
   },
   semPill: {
     backgroundColor: theme.colors.white,

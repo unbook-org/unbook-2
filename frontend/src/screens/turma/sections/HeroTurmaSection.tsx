@@ -56,8 +56,18 @@ function BlocoMetricaTurma({
   corTexto?: string;
   icone: React.ReactNode;
 }) {
+  const [hover, setHover] = useState(false);
+
   return (
-    <View style={[styles.metricaCard, { backgroundColor: cor }]}>
+    <Pressable
+      onHoverIn={() => setHover(true)}
+      onHoverOut={() => setHover(false)}
+      style={[
+        styles.metricaCard,
+        { backgroundColor: cor },
+        hover && styles.metricaCardHover,
+      ]}
+    >
       <View style={styles.metricaEsquerda}>
         <View style={styles.metricaIcone}>{icone}</View>
         <Text style={[styles.metricaValor, { color: corTexto }]}>{valor}</Text>
@@ -68,7 +78,7 @@ function BlocoMetricaTurma({
           {subrotulo}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -86,6 +96,7 @@ export function HeroTurmaSection({
   const isMobile = width < 768;
   const isDesktop = width >= 980;
   const [profCardHover, setProfCardHover] = useState(false);
+  const [resumoHover, setResumoHover] = useState(false);
 
   const nomeMateria = formatarNomeProfessor(materia.nome);
   const deptoNome = formatarNomeDepartamentoLimpo(
@@ -122,10 +133,6 @@ export function HeroTurmaSection({
           ) : (
             <View />
           )}
-
-          <View style={styles.badgeSemestreCapa}>
-            <Text style={styles.badgeSemestreCapaTxt}>SEMESTRE {semestreBadge}</Text>
-          </View>
         </View>
       </View>
 
@@ -203,7 +210,12 @@ export function HeroTurmaSection({
               )}
 
               {/* Sumário / Resumo padrão da matéria no lugar das palavras-chave */}
-              <View style={styles.blocoResumoMateria}>
+              <View
+                // @ts-expect-error - eventos de mouse no react-native-web
+                onMouseEnter={() => setResumoHover(true)}
+                onMouseLeave={() => setResumoHover(false)}
+                style={[styles.blocoResumoMateria, resumoHover && styles.resumoHoverLift]}
+              >
                 <View style={styles.resumoTopo}>
                   <View style={styles.resumoBadge}>
                     <Text style={styles.resumoBadgeTxt}>RESUMO DA MATÉRIA</Text>
@@ -404,10 +416,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tagMateria: {
-    backgroundColor: theme.colors.dark,
+    backgroundColor: '#1349EB',
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
     borderRadius: 3,
     paddingHorizontal: 10,
     paddingVertical: 4,
+    ...sombra(2),
   },
   textoTagMateria: {
     fontSize: 11,
@@ -547,6 +562,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     ...sombra(3),
+    ...(Platform.OS === 'web'
+      ? ({
+          cursor: 'pointer',
+          transition: 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease',
+        } as object)
+      : {}),
+  },
+  metricaCardHover: {
+    transform: [{ translateY: -3 }],
+    ...sombra(5),
   },
   metricaEsquerda: {
     flexDirection: 'row',
@@ -590,6 +615,12 @@ const styles = StyleSheet.create({
     borderTopWidth: 1.5,
     borderTopColor: 'rgba(31, 31, 31, 0.16)',
     gap: 8,
+    ...(Platform.OS === 'web'
+      ? ({ transition: 'transform 0.18s ease' } as object)
+      : {}),
+  },
+  resumoHoverLift: {
+    transform: [{ translateY: -2 }],
   },
   resumoTopo: {
     flexDirection: 'row',

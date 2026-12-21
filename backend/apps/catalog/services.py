@@ -1,7 +1,9 @@
 from collections.abc import Iterable
 import logging
 import math
+import re
 from typing import Any, Dict, Optional
+import unicodedata
 from uuid import UUID
 import uuid
 
@@ -19,6 +21,7 @@ from apps.catalog.schemas import (
     MateriaBuscaOut,
     MateriaDetalheOut,
     MateriaSimpleOut,
+    PanoramaAvaliacoesOut,
     ProfessorListItemOut,
     ProfessorProfileOut,
     ProfessorResumoOut,
@@ -57,16 +60,36 @@ def extrair_codigos_requisito(arvore: Any) -> list[str]:
     return list(dict.fromkeys(_coletar_codigos(arvore)))
 
 
-def _buscar_nomes_por_codigo(codigos: Iterable[str]) -> dict[str, str]:
+def _buscar_nomes_por_codigo(
+    codigos: Iterable[str], nivel_preferido: str | None = None
+) -> dict[str, str]:
     """Busca no banco, em uma única consulta, o nome de cada código de matéria."""
     codigos_unicos = set(codigos)
     if not codigos_unicos:
         return {}
-    return dict(
-        Materia.objects.filter(codigo_materia__in=codigos_unicos).values_list(
-            "codigo_materia", "nome"
-        )
-    )
+
+    alvo_slug = _normalizar_nivel_slug(nivel_preferido) if nivel_preferido else ""
+    candidatos: dict[str, list[tuple[str, str | None]]] = {}
+    for codigo, nome, nivel in Materia.objects.filter(
+        codigo_materia__in=codigos_unicos
+    ).values_list("codigo_materia", "nome", "nivel_de_ensino"):
+        candidatos.setdefault(codigo, []).append((nome, nivel))
+
+    resultado: dict[str, str] = {}
+    for codigo, opcoes in candidatos.items():
+        escolhido = None
+        if alvo_slug:
+            for nome, nivel in opcoes:
+                if _normalizar_nivel_slug(nivel) == alvo_slug:
+                    escolhido = nome
+                    break
+        if escolhido is None:
+            for nome, nivel in opcoes:
+                if _normalizar_nivel_slug(nivel) == "graduacao":
+                    escolhido = nome
+                    break
+        resultado[codigo] = escolhido if escolhido is not None else opcoes[0][0]
+    return resultado
 
 
 def _avisar_requisitos_nao_cadastrados(
@@ -135,32 +158,60 @@ def _serializar_turma(turma: Turma) -> TurmaOut:
     )
 
 
-def _buscar_materia_por_codigo(codigo: str) -> Materia:
-    """Encontra a matéria pelo código ignorando espaços e caixa; lança 404 se não existir."""
-    codigo_normalizado = codigo.strip().upper()
-    materia = (
-        Materia.objects.select_related("departamento")
-        .filter(codigo_materia=codigo_normalizado)
-        .first()
+def _normalizar_nivel_slug(nivel: str | None) -> str:
+    """Converte o nível (ex.: 'LATO SENSU - ESPECIALIZAÇÃO') para slug comparável."""
+    if not nivel:
+        return ""
+    sem_acento = "".join(
+        ch for ch in unicodedata.normalize("NFD", nivel) if unicodedata.category(ch) != "Mn"
     )
-    if materia is None:
+    return re.sub(r"[^a-z0-9]+", "-", sem_acento.lower()).strip("-")
+
+
+def _buscar_materia_por_codigo(codigo: str, nivel: str | None = None) -> Materia:
+    codigo_normalizado = codigo.strip().upper()
+    candidatas = list(
+        Materia.objects.select_related("departamento").filter(codigo_materia=codigo_normalizado)
+    )
+    if not candidatas:
         raise NotFoundException(f"Matéria {codigo_normalizado} não encontrada.")
-    return materia
+
+    if nivel and nivel.strip():
+        alvo = _normalizar_nivel_slug(nivel)
+        for materia in candidatas:
+            if _normalizar_nivel_slug(materia.nivel_de_ensino) == alvo:
+                return materia
+        if alvo == "graduacao":
+            for materia in candidatas:
+                if not _normalizar_nivel_slug(materia.nivel_de_ensino):
+                    return materia
+        if len(candidatas) == 1:
+            return candidatas[0]
+        raise NotFoundException(f"Matéria {codigo_normalizado} ({nivel}) não encontrada.")
+
+    for materia in candidatas:
+        if _normalizar_nivel_slug(materia.nivel_de_ensino) == "graduacao":
+            return materia
+    for materia in candidatas:
+        if not _normalizar_nivel_slug(materia.nivel_de_ensino):
+            return materia
+    return candidatas[0]
 
 
-def get_materia_por_codigo(codigo: str) -> MateriaDetalheOut:
+def get_materia_por_codigo(codigo: str, nivel: str | None = None) -> MateriaDetalheOut:
     """Retorna todos os dados da matéria, com requisitos em lista (código e nome) e em árvore."""
-    materia = _buscar_materia_por_codigo(codigo)
+    materia = _buscar_materia_por_codigo(codigo, nivel)
     pre_requisitos = extrair_codigos_requisito(materia.pre_requisito)
     co_requisitos = extrair_codigos_requisito(materia.co_requisito)
     equivalencias = extrair_codigos_requisito(materia.equivalencia)
 
     # Inclui outras matérias com o mesmo nome e código diferente (duplicidades do SIGAA)
-    duplicadas_mesmo_nome = list(
-        Materia.objects.filter(nome__iexact=materia.nome)
-        .exclude(codigo_materia=materia.codigo_materia)
-        .values_list("codigo_materia", "nome")
+    qs_duplicadas = Materia.objects.filter(nome__iexact=materia.nome).exclude(
+        codigo_materia=materia.codigo_materia
     )
+    if materia.nivel_de_ensino:
+        qs_duplicadas = qs_duplicadas.filter(nivel_de_ensino=materia.nivel_de_ensino)
+    duplicadas_mesmo_nome = list(qs_duplicadas.values_list("codigo_materia", "nome"))
     equivalencias_set = set(equivalencias)
     for cod_dup, _ in duplicadas_mesmo_nome:
         if cod_dup not in equivalencias_set:
@@ -168,7 +219,9 @@ def get_materia_por_codigo(codigo: str) -> MateriaDetalheOut:
             equivalencias_set.add(cod_dup)
 
     todos_requisitos = pre_requisitos + co_requisitos + equivalencias
-    nomes_por_codigo = _buscar_nomes_por_codigo(todos_requisitos)
+    nomes_por_codigo = _buscar_nomes_por_codigo(
+        todos_requisitos, nivel_preferido=materia.nivel_de_ensino
+    )
     for cod_dup, nome_dup in duplicadas_mesmo_nome:
         nomes_por_codigo.setdefault(cod_dup, nome_dup)
     _avisar_requisitos_nao_cadastrados(materia, todos_requisitos, nomes_por_codigo)
@@ -178,6 +231,10 @@ def get_materia_por_codigo(codigo: str) -> MateriaDetalheOut:
         .prefetch_related("professores")
         .order_by("-semestre", "codigo_turma")
     )
+
+    from apps.review.services import obter_panorama_materia
+
+    panorama = obter_panorama_materia(materia.id)
 
     return MateriaDetalheOut(
         id=materia.id,
@@ -197,6 +254,12 @@ def get_materia_por_codigo(codigo: str) -> MateriaDetalheOut:
         co_requisito_arvore=materia.co_requisito,
         equivalencia_arvore=materia.equivalencia,
         turmas=[_serializar_turma(turma) for turma in turmas],
+        panorama_avaliacoes=PanoramaAvaliacoesOut(
+            total_avaliacoes=panorama.total_avaliacoes,
+            didatico_percentual=panorama.didatico_percentual,
+            dificuldade_label=panorama.dificuldade_label,
+            moleza_percentual=panorama.moleza_percentual,
+        ),
     )
 
 
