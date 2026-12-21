@@ -48,6 +48,10 @@ function BlocoMetricaTurma({
   cor,
   corTexto = theme.colors.dark,
   icone,
+  rotacao = '0deg',
+  deslocamentoX = 0,
+  sobreposicaoTop = 0,
+  zIndexBase = 1,
 }: {
   valor: string;
   rotulo: string;
@@ -55,9 +59,30 @@ function BlocoMetricaTurma({
   cor: string;
   corTexto?: string;
   icone: React.ReactNode;
+  rotacao?: string;
+  deslocamentoX?: number;
+  sobreposicaoTop?: number;
+  zIndexBase?: number;
 }) {
+  const [hover, setHover] = useState(false);
+
   return (
-    <View style={[styles.metricaCard, { backgroundColor: cor }]}>
+    <Pressable
+      onHoverIn={() => setHover(true)}
+      onHoverOut={() => setHover(false)}
+      style={[
+        styles.metricaCard,
+        {
+          backgroundColor: cor,
+          marginTop: sobreposicaoTop,
+          zIndex: hover ? 20 : zIndexBase,
+          transform: hover
+            ? [{ translateX: 0 }, { translateY: -5 }, { rotate: '0deg' }, { scale: 1.02 }]
+            : [{ translateX: deslocamentoX }, { rotate: rotacao }],
+        } as object,
+        hover && styles.metricaCardHover,
+      ]}
+    >
       <View style={styles.metricaEsquerda}>
         <View style={styles.metricaIcone}>{icone}</View>
         <Text style={[styles.metricaValor, { color: corTexto }]}>{valor}</Text>
@@ -68,7 +93,7 @@ function BlocoMetricaTurma({
           {subrotulo}
         </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -86,6 +111,7 @@ export function HeroTurmaSection({
   const isMobile = width < 768;
   const isDesktop = width >= 980;
   const [profCardHover, setProfCardHover] = useState(false);
+  const [resumoHover, setResumoHover] = useState(false);
 
   const nomeMateria = formatarNomeProfessor(materia.nome);
   const deptoNome = formatarNomeDepartamentoLimpo(
@@ -203,7 +229,12 @@ export function HeroTurmaSection({
               )}
 
               {/* Sumário / Resumo padrão da matéria no lugar das palavras-chave */}
-              <View style={styles.blocoResumoMateria}>
+              <View
+                // @ts-expect-error - eventos de mouse no react-native-web
+                onMouseEnter={() => setResumoHover(true)}
+                onMouseLeave={() => setResumoHover(false)}
+                style={[styles.blocoResumoMateria, resumoHover && styles.resumoHoverLift]}
+              >
                 <View style={styles.resumoTopo}>
                   <View style={styles.resumoBadge}>
                     <Text style={styles.resumoBadgeTxt}>RESUMO DA MATÉRIA</Text>
@@ -233,6 +264,10 @@ export function HeroTurmaSection({
                 subrotulo="Créditos da disciplina"
                 cor={theme.colors.warning}
                 icone={<IconeDocumento tamanho={16} cor={theme.colors.dark} />}
+                rotacao={isDesktop ? '-1.8deg' : '0deg'}
+                deslocamentoX={isDesktop ? -6 : 0}
+                sobreposicaoTop={0}
+                zIndexBase={1}
               />
               <BlocoMetricaTurma
                 valor={`${materia.carga_horaria}h`}
@@ -240,6 +275,10 @@ export function HeroTurmaSection({
                 subrotulo="Carga horária total"
                 cor={coresMateria.horas}
                 icone={<IconeRelogio tamanho={16} cor={theme.colors.dark} />}
+                rotacao={isDesktop ? '1.6deg' : '0deg'}
+                deslocamentoX={isDesktop ? 8 : 0}
+                sobreposicaoTop={isDesktop ? -6 : 0}
+                zIndexBase={2}
               />
               <BlocoMetricaTurma
                 valor={String(turmasCount).padStart(2, '0')}
@@ -248,6 +287,10 @@ export function HeroTurmaSection({
                 cor={theme.colors.secondary}
                 corTexto={theme.colors.white}
                 icone={<IconeCapelo tamanho={16} cor={theme.colors.white} />}
+                rotacao={isDesktop ? '-1.2deg' : '0deg'}
+                deslocamentoX={isDesktop ? -4 : 0}
+                sobreposicaoTop={isDesktop ? -6 : 0}
+                zIndexBase={3}
               />
 
               <CartoonButton
@@ -550,6 +593,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     ...sombra(3),
+    ...(Platform.OS === 'web'
+      ? ({
+          cursor: 'pointer',
+          transition: 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease',
+        } as object)
+      : {}),
+  },
+  metricaCardHover: {
+    ...sombra(6),
   },
   metricaEsquerda: {
     flexDirection: 'row',
@@ -593,6 +645,12 @@ const styles = StyleSheet.create({
     borderTopWidth: 1.5,
     borderTopColor: 'rgba(31, 31, 31, 0.16)',
     gap: 8,
+    ...(Platform.OS === 'web'
+      ? ({ transition: 'transform 0.18s ease' } as object)
+      : {}),
+  },
+  resumoHoverLift: {
+    transform: [{ translateY: -2 }],
   },
   resumoTopo: {
     flexDirection: 'row',

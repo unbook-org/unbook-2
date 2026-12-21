@@ -24,12 +24,9 @@ import {
   ComentariosTurmaSection,
   HeroTurmaSection,
   ModalAvaliacaoTurma,
+  RaioXTurmaSection,
   TurmasOfertadasSection,
 } from './sections';
-import {
-  EmojiVibeSection,
-  ExperienciaSalaSection,
-} from './sections/RaioXTurmaSection';
 import type {
   AvaliacaoCompletaPayload,
   AvaliacaoTurmaComentario,
@@ -420,18 +417,21 @@ export function TurmaScreen({
             />
 
             <View nativeID="secao-turma-vibe">
-              <EmojiVibeSection
+              <RaioXTurmaSection
                 emojiPrincipal={emojiPrincipal}
                 totalAvaliacoes={resultados.passei + resultados.tranquei + resultados.reprovei}
                 emojiContagens={emojiContagens}
+                indicadores={indicadores}
+                resultados={resultados}
+                analiseTexto={analiseTexto}
                 onAbrirAvaliacao={() => setModalAvaliacaoAberto(true)}
               />
             </View>
 
             <CubeTransition
-              color={theme.colors.secondary}
-              targetBgColor={theme.colors.background}
-              direction="up"
+              color={theme.colors.white}
+              targetBgColor={theme.colors.secondary}
+              direction="down"
               flipX={false}
             />
 
@@ -448,23 +448,6 @@ export function TurmaScreen({
 
             <CubeTransition
               color={theme.colors.secondary}
-              targetBgColor={theme.colors.white}
-              direction="down"
-              flipX={false}
-            />
-
-            <View nativeID="secao-turma-avaliacoes">
-              <ExperienciaSalaSection
-                totalAvaliacoes={resultados.passei + resultados.tranquei + resultados.reprovei}
-                indicadores={indicadores}
-                resultados={resultados}
-                analiseTexto={analiseTexto}
-                onAbrirAvaliacao={() => setModalAvaliacaoAberto(true)}
-              />
-            </View>
-
-            <CubeTransition
-              color="#FFFFFF"
               targetBgColor="#1349EB"
               direction="down"
               flipX={true}

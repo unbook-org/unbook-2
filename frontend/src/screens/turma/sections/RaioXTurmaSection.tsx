@@ -138,6 +138,7 @@ export function EmojiVibeSection({
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
   const [hoverEmoji, setHoverEmoji] = useState(false);
+  const [hoverQuadro, setHoverQuadro] = useState(false);
 
   const itemPrincipal =
     VIBES_TURMA.find((item) => item.emoji === emojiPrincipal) ?? VIBES_TURMA[5];
@@ -181,7 +182,12 @@ export function EmojiVibeSection({
           </View>
 
           {/* Abaixo: Distribuição proporcional colorida */}
-          <View style={styles.quadroSegmentado}>
+          <View
+            // @ts-expect-error - eventos de mouse no react-native-web
+            onMouseEnter={() => setHoverQuadro(true)}
+            onMouseLeave={() => setHoverQuadro(false)}
+            style={[styles.quadroSegmentado, hoverQuadro && styles.hoverLift]}
+          >
             <View style={styles.segmentadoTopo}>
               <Text style={styles.quadroTitulo}>DISTRIBUIÇÃO DAS EXPRESSÕES</Text>
               <Text style={styles.segmentadoTotalTxt}>
@@ -469,31 +475,26 @@ const styles = StyleSheet.create({
     maxWidth: 1400,
     alignSelf: 'center',
     paddingHorizontal: 32,
-    paddingTop: 18,
-    paddingBottom: 0,
+    paddingTop: 26,
+    paddingBottom: 12,
   },
   containerCompactoMobile: {
     paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 0,
+    paddingTop: 18,
+    paddingBottom: 8,
   },
   caixaConectada: {
     width: '100%',
     alignItems: 'center',
-    borderTopWidth: 2.5,
-    borderLeftWidth: 2.5,
-    borderRightWidth: 2.5,
-    borderBottomWidth: 0,
+    borderWidth: 2.5,
     borderColor: theme.colors.dark,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    backgroundColor: 'rgba(255, 255, 255, 0.88)',
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
     paddingHorizontal: 22,
     paddingTop: 20,
-    paddingBottom: 20,
+    paddingBottom: 22,
     gap: 16,
+    ...sombra(4),
   },
   caixaConectadaMobile: {
     paddingHorizontal: 14,
@@ -546,6 +547,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
     ...sombra(3),
+    ...(Platform.OS === 'web'
+      ? ({ transition: 'transform 0.18s ease, box-shadow 0.18s ease' } as object)
+      : {}),
   },
   segmentadoTopo: {
     flexDirection: 'row',

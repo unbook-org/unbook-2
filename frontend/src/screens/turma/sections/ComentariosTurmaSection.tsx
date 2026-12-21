@@ -555,7 +555,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     backgroundColor: theme.colors.white,
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+    ...(Platform.OS === 'web'
+      ? ({
+          cursor: 'pointer',
+          transition: 'transform 0.16s ease, box-shadow 0.16s ease',
+        } as object)
+      : {}),
   },
   sortPillAtivo: {
     backgroundColor: theme.colors.dark,
@@ -969,7 +974,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     backgroundColor: theme.colors.white,
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+    ...(Platform.OS === 'web'
+      ? ({
+          cursor: 'pointer',
+          transition: 'transform 0.15s ease',
+        } as object)
+      : {}),
   },
   reacaoTxt: {
     fontSize: 13,
