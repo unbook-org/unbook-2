@@ -12,8 +12,12 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-MEILI_URL = os.getenv("MEILISEARCH_URL", "http://meilisearch:7700").rstrip("/")
+MEILI_URL = os.getenv("MEILISEARCH_URL", "http://meilisearch:7700").strip().rstrip("/")
 MEILI_KEY = os.getenv("MEILISEARCH_MASTER_KEY", "unbook_meili_master_key_local")
+
+
+def _meili_habilitado() -> bool:
+    return bool(MEILI_URL) and MEILI_URL.lower() not in ("disabled", "none", "off")
 
 UNB_SYNONYMS: dict[str, list[str]] = {
     "c1": ["calculo 1"],
@@ -179,6 +183,9 @@ def buscar_autocomplete_meili(
     Executa busca instantânea no Meilisearch e retorna hits + sugestao_tab.
     Retorna None caso o Meilisearch esteja indisponível (para fallback no Postgres).
     """
+    if not _meili_habilitado():
+        return None
+
     index_uid = "professores" if tipo == "docentes" else "materias"
     payload: dict[str, Any] = {
         "q": termo.strip(),
