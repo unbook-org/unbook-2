@@ -802,33 +802,6 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
                   DOCENTES
                 </Text>
               </Pressable>
-
-              <Pressable
-                accessibilityRole="tab"
-                onPress={() => trocarAba('ia')}
-                style={({ pressed }) => [
-                  styles.filterTab,
-                  activeTab === 'ia'
-                    ? styles.filterTabIaActive
-                    : styles.filterTabInactive,
-                  pressed && styles.filterTabPressed,
-                ]}
-              >
-                <LightningIcon
-                  size={14}
-                  color={activeTab === 'ia' ? '#FFFFFF' : '#1F1F1F'}
-                />
-                <Text
-                  style={[
-                    styles.filterTabText,
-                    activeTab === 'ia'
-                      ? styles.filterTabTextActive
-                      : styles.filterTabTextInactive,
-                  ]}
-                >
-                  PESQUISA INTELIGENTE
-                </Text>
-              </Pressable>
             </View>
 
             {/* Ações da Direita: FILTROS e PESQUISAR */}
@@ -2235,8 +2208,10 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   filterTabsRowMobile: {
+    width: '100%',
     gap: 6,
     justifyContent: 'flex-start',
+    flexWrap: 'wrap',
   },
   filterTab: {
     flexDirection: 'row',
