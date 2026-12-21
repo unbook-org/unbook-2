@@ -7,7 +7,9 @@ import type {
 import type { ProfessorListItem, ProfessorProfile } from '../types/professor';
 import type { NivelEnsino } from '../utils/nivelEnsino';
 
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080/api';
+export const API_URL = (
+  process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080/api'
+).replace(/\/+$/, '');
 
 export const TAMANHO_MINIMO_BUSCA = 3;
 
