@@ -31,6 +31,7 @@ import {
 import type {
   AvaliacaoCompletaPayload,
   AvaliacaoTurmaComentario,
+  DesfechoSemestreItem,
   EstatisticasResultado,
   IndicadorMetodologia,
 } from './types';
@@ -162,6 +163,12 @@ export function TurmaScreen({
     tranquei: 3,
     reprovei: 2,
   });
+  const [desfechosPorSemestre, setDesfechosPorSemestre] = useState<DesfechoSemestreItem[]>([
+    { semestre: '2025.1', passei: 4, tranquei: 1, reprovei: 1 },
+    { semestre: '2025.2', passei: 5, tranquei: 1, reprovei: 0 },
+    { semestre: '2026.1', passei: 4, tranquei: 1, reprovei: 1 },
+    { semestre: '2026.2', passei: 5, tranquei: 0, reprovei: 0 },
+  ]);
   const [emojiPrincipal, setEmojiPrincipal] = useState('😎');
   const [emojiContagens, setEmojiContagens] = useState<Record<string, number>>({
     '😎': 11,
@@ -243,6 +250,26 @@ export function TurmaScreen({
       ...prev,
       [payload.resultado]: prev[payload.resultado] + 1,
     }));
+    const semAlvo = payload.semestre || semestreBadge;
+    setDesfechosPorSemestre((prev) => {
+      const existe = prev.some((item) => item.semestre === semAlvo);
+      if (existe) {
+        return prev.map((item) =>
+          item.semestre === semAlvo
+            ? { ...item, [payload.resultado]: item[payload.resultado] + 1 }
+            : item,
+        );
+      }
+      return [
+        ...prev,
+        {
+          semestre: semAlvo,
+          passei: payload.resultado === 'passei' ? 1 : 0,
+          tranquei: payload.resultado === 'tranquei' ? 1 : 0,
+          reprovei: payload.resultado === 'reprovei' ? 1 : 0,
+        },
+      ].sort((a, b) => a.semestre.localeCompare(b.semestre));
+    });
 
     setIndicadores((prev) =>
       prev.map((ind) => {
@@ -423,6 +450,7 @@ export function TurmaScreen({
                 totalAvaliacoes={resultados.passei + resultados.tranquei + resultados.reprovei}
                 emojiContagens={emojiContagens}
                 resultados={resultados}
+                desfechosPorSemestre={desfechosPorSemestre}
                 analiseTexto={analiseTexto}
                 onAbrirAvaliacao={() => setModalAvaliacaoAberto(true)}
               />

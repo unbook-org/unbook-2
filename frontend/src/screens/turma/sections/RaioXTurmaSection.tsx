@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Animated,
   Easing,
+  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -25,7 +26,23 @@ import { VIBES_TURMA } from '../../../components/VibeIcon';
 import { theme } from '../../../constants/theme';
 import { sombra } from '../../materia/estilos';
 import { TituloSecao } from '../../materia/sections/TituloSecao';
-import type { EstatisticasResultado, IndicadorMetodologia } from '../types';
+import type {
+  DesfechoSemestreItem,
+  EstatisticasResultado,
+  IndicadorMetodologia,
+} from '../types';
+
+const SENHOR_INCRIVEL_TRANQUILO = require('../../../../assets/senhor-incrivel-1.jpeg');
+const SENHOR_INCRIVEL_RUIM = require('../../../../assets/senhor-incrivel-2.png');
+
+const TABELA_FALTAS_UNB = [
+  { horas: 30, faltas: 7 },
+  { horas: 45, faltas: 11 },
+  { horas: 60, faltas: 15 },
+  { horas: 75, faltas: 18 },
+  { horas: 90, faltas: 22 },
+  { horas: 120, faltas: 30 },
+];
 
 export const OPCOES_EMOJI_TURMA = VIBES_TURMA;
 
@@ -153,6 +170,7 @@ interface RaioXTurmaSectionProps {
   totalAvaliacoes: number;
   emojiContagens: Record<string, number>;
   resultados: EstatisticasResultado;
+  desfechosPorSemestre?: DesfechoSemestreItem[];
   analiseTexto: string;
   onAbrirAvaliacao: () => void;
 }
@@ -162,6 +180,7 @@ export function RaioXTurmaSection({
   totalAvaliacoes,
   emojiContagens,
   resultados,
+  desfechosPorSemestre = [],
   analiseTexto,
   onAbrirAvaliacao,
 }: RaioXTurmaSectionProps) {
@@ -333,25 +352,49 @@ export function RaioXTurmaSection({
               </View>
             </View>
 
-            <View style={styles.barraSegmentadaWrap}>
-              <View
-                style={[
-                  styles.blocoSegmentado,
-                  { flex: Math.max(8, pctPassei), backgroundColor: '#10B981' },
-                ]}
-              />
-              <View
-                style={[
-                  styles.blocoSegmentado,
-                  { flex: Math.max(4, pctTranquei), backgroundColor: '#F59E0B' },
-                ]}
-              />
-              <View
-                style={[
-                  styles.blocoSegmentado,
-                  { flex: Math.max(4, pctReprovei), backgroundColor: '#EF4444' },
-                ]}
-              />
+            <View style={styles.desfechoSemestreChartWrap}>
+              {(desfechosPorSemestre.length > 0
+                ? desfechosPorSemestre
+                : [
+                    {
+                      semestre: 'Atual',
+                      passei: resultados.passei,
+                      tranquei: resultados.tranquei,
+                      reprovei: resultados.reprovei,
+                    },
+                  ]
+              ).map((item) => {
+                const totalSem = Math.max(1, item.passei + item.tranquei + item.reprovei);
+                const pctAprovSem = Math.round((item.passei / totalSem) * 100);
+                const pctTrancSem = Math.round((item.tranquei / totalSem) * 100);
+                const pctReprSem = Math.max(0, 100 - pctAprovSem - pctTrancSem);
+                return (
+                  <View key={item.semestre} style={styles.desfechoColunaSemestre}>
+                    <Text style={styles.desfechoColPct}>{pctAprovSem}%</Text>
+                    <View style={styles.desfechoLinhaVerticalTrack}>
+                      <View
+                        style={[
+                          styles.desfechoSegmentoVert,
+                          { flex: Math.max(4, pctReprSem), backgroundColor: '#EF4444' },
+                        ]}
+                      />
+                      <View
+                        style={[
+                          styles.desfechoSegmentoVert,
+                          { flex: Math.max(4, pctTrancSem), backgroundColor: '#F59E0B' },
+                        ]}
+                      />
+                      <View
+                        style={[
+                          styles.desfechoSegmentoVert,
+                          { flex: Math.max(8, pctAprovSem), backgroundColor: '#10B981' },
+                        ]}
+                      />
+                    </View>
+                    <Text style={styles.desfechoColLabel}>{item.semestre}</Text>
+                  </View>
+                );
+              })}
             </View>
           </View>
 
@@ -376,7 +419,12 @@ interface RaioXSalaDetalhadoSectionProps {
 }
 
 const OPCOES_DIAS_PERDIDOS = [0, 1, 2, 4, 6, 7];
-const ALTURAS_BARRAS_BENTO = [38, 56, 86, 48, 32, 24, 20, 18];
+
+function obterMaxFaltasUnb(cargaHoraria: number): number {
+  const encontrado = TABELA_FALTAS_UNB.find((item) => item.horas === cargaHoraria);
+  if (encontrado) return encontrado.faltas;
+  return Math.floor(cargaHoraria * 0.25);
+}
 
 function calcularPctSim(ind?: IndicadorMetodologia) {
   if (!ind) return { pctSim: 0, pctNeg: 100 };
@@ -400,11 +448,10 @@ export function RaioXSalaDetalhadoSection({
 
   // Regra da UnB: mínimo 75% de presença => máx 25% de faltas; 1 dia perdido = 2 faltas
   const cargaEfetiva = cargaHoraria > 0 ? cargaHoraria : 60;
-  const maxFaltas = Math.floor(cargaEfetiva * 0.25);
+  const maxFaltas = obterMaxFaltasUnb(cargaEfetiva);
   const maxDiasPerdidos = Math.max(1, Math.floor(maxFaltas / 2));
   const faltasTotais = diasPerdidos * 2;
-  const faltasRestantes = Math.max(0, maxFaltas - faltasTotais);
-  const diasRestantes = Math.floor(faltasRestantes / 2);
+  const estaTranquilo = faltasTotais <= Math.max(2, maxFaltas - 2);
   const pctPresenca = Math.max(
     0,
     Math.round(((cargaEfetiva - faltasTotais) / cargaEfetiva) * 100),
@@ -453,11 +500,6 @@ export function RaioXSalaDetalhadoSection({
   const chamadaStats = calcularPctSim(indChamada);
   const chamadaVeredito = obterVereditoPorcentagem('chamada', chamadaStats.pctSim);
 
-  const barrasUsadas = Math.min(
-    ALTURAS_BARRAS_BENTO.length,
-    Math.round((faltasTotais / Math.max(1, maxFaltas)) * ALTURAS_BARRAS_BENTO.length),
-  );
-
   return (
     <ScrollRevealView style={styles.faixaExperiencia}>
       <View style={[styles.container, isMobile && styles.containerMobile]}>
@@ -494,14 +536,6 @@ export function RaioXSalaDetalhadoSection({
                 style={[
                   styles.bentoCardLightWide,
                   hoverCard === 'provas' && styles.hoverLift,
-                  Platform.OS === 'web'
-                    ? ({
-                        display: 'grid',
-                        gridTemplateColumns: isMobile ? '1fr' : '1.1fr 0.9fr',
-                        gap: '20px',
-                        alignItems: 'center',
-                      } as object)
-                    : null,
                 ]}
               >
                 <View style={styles.bentoWideTextCol}>
@@ -519,27 +553,14 @@ export function RaioXSalaDetalhadoSection({
                   </Text>
                 </View>
 
-                <View style={styles.bentoMiniWindow}>
-                  <View style={styles.bentoMiniWindowTop}>
-                    <Text style={styles.bentoMiniWindowTitle}>Raio-X das Provas</Text>
-                    <View style={styles.bentoWindowDots}>
-                      <View style={[styles.bentoDot, { backgroundColor: '#1349EB' }]} />
-                      <View style={[styles.bentoDot, { backgroundColor: '#009A5E' }]} />
-                      <View style={[styles.bentoDot, { backgroundColor: '#FACC15' }]} />
-                    </View>
-                  </View>
-                  <View style={styles.bentoMiniDashedBox}>
-                    <Text style={[styles.bentoMiniPctBig, { color: provasVeredito.cor }]}>
-                      {provasStats.pctSim}% Sim
-                    </Text>
-                    <BarraRaioXAnimada
-                      pctSim={provasStats.pctSim}
-                      corPositiva={provasVeredito.corBarra}
-                    />
-                    <Text style={styles.bentoMiniLegenda}>
-                      {provasStats.pctSim}% condizentes • {provasStats.pctNeg}% discrepantes
-                    </Text>
-                  </View>
+                <View style={styles.bentoProvasLinhaBox}>
+                  <Text style={[styles.bentoProvasPctTxt, { color: provasVeredito.cor }]}>
+                    {provasStats.pctSim}% Sim ({provasStats.pctNeg}% Não)
+                  </Text>
+                  <BarraRaioXAnimada
+                    pctSim={provasStats.pctSim}
+                    corPositiva={provasVeredito.corBarra}
+                  />
                 </View>
               </View>
             ) : null}
@@ -627,10 +648,32 @@ export function RaioXSalaDetalhadoSection({
                       pctSim={chamadaStats.pctSim}
                       corPositiva={chamadaVeredito.corBarra}
                     />
-                    <Text style={styles.chamadaNotaTxt}>
-                      Regra UnB: mínimo de 75% de frequência ({cargaEfetiva}h). 1 dia perdido = 2
-                      faltas.
-                    </Text>
+                    <View style={styles.tabelaFaltasMiniBox}>
+                      <Text style={styles.tabelaFaltasMiniTitulo}>GUIA DE FALTAS UNB (75%)</Text>
+                      <View style={styles.tabelaFaltasPillsWrap}>
+                        {TABELA_FALTAS_UNB.map((item) => {
+                          const atual = item.horas === cargaEfetiva;
+                          return (
+                            <View
+                              key={item.horas}
+                              style={[
+                                styles.tabelaFaltaPill,
+                                atual && styles.tabelaFaltaPillAtiva,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.tabelaFaltaPillTxt,
+                                  atual && styles.tabelaFaltaPillTxtAtiva,
+                                ]}
+                              >
+                                {item.horas}h → {item.faltas}f
+                              </Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    </View>
                   </View>
                 </View>
               ) : null}
@@ -697,73 +740,49 @@ export function RaioXSalaDetalhadoSection({
                 </View>
               </View>
 
-              {/* Gráfico em barras verticais estilo Bento Verde */}
-              <View style={styles.bentoVerdeChartRow}>
-                {ALTURAS_BARRAS_BENTO.map((altura, idx) => {
-                  const usada = idx < barrasUsadas;
-                  return (
-                    <View
-                      key={idx}
-                      style={[
-                        styles.bentoVerdeBar,
-                        {
-                          height: `${altura}%`,
-                          backgroundColor: usada
-                            ? faltasTotais > maxFaltas
-                              ? '#FCA5A5'
-                              : '#FFFFFF'
-                            : 'rgba(255, 255, 255, 0.28)',
-                        },
-                      ]}
-                    />
-                  );
-                })}
+              {/* Imagem de reação do Senhor Incrível no lugar do gráfico */}
+              <View style={styles.simuladorSenhorWrap}>
+                <Image
+                  source={estaTranquilo ? SENHOR_INCRIVEL_TRANQUILO : SENHOR_INCRIVEL_RUIM}
+                  style={styles.simuladorSenhorImg}
+                  resizeMode="cover"
+                />
               </View>
 
               <View style={styles.simuladorVerdeControlsBox}>
-                <Text style={styles.simuladorVerdeTitulo}>Simulador de Faltas (UnB)</Text>
-                <Text style={styles.simuladorVerdeRegra}>
-                  Na UnB, 1 dia perdido = 2 faltas. Limite: {maxFaltas} faltas ({maxDiasPerdidos}{' '}
-                  dias).
-                </Text>
+                <View style={styles.stepperWrapCentralizado}>
+                  <Pressable
+                    onPress={() => atualizarDias(diasPerdidos - 1)}
+                    style={styles.stepperBtn}
+                    accessibilityLabel="Diminuir dias perdidos"
+                  >
+                    <Minus size={15} color={theme.colors.dark} strokeWidth={2.5} />
+                  </Pressable>
 
-                <View style={styles.simuladorControlesRow}>
-                  <Text style={styles.simuladorVerdeLabel}>Dias perdidos:</Text>
-
-                  <View style={styles.stepperWrap}>
-                    <Pressable
-                      onPress={() => atualizarDias(diasPerdidos - 1)}
-                      style={styles.stepperBtn}
-                      accessibilityLabel="Diminuir dias perdidos"
-                    >
-                      <Minus size={15} color={theme.colors.dark} strokeWidth={2.5} />
-                    </Pressable>
-
-                    <View style={styles.stepperInputBox}>
-                      <TextInput
-                        value={diasInput}
-                        onChangeText={aoDigitarDias}
-                        keyboardType="numeric"
-                        maxLength={2}
-                        style={styles.stepperTextInput}
-                        accessibilityLabel="Quantidade de dias perdidos"
-                      />
-                      <Text style={styles.stepperHorasTxt}>
-                        {diasPerdidos === 1 ? 'dia' : 'dias'} = {faltasTotais} faltas
-                      </Text>
-                    </View>
-
-                    <Pressable
-                      onPress={() => atualizarDias(diasPerdidos + 1)}
-                      style={styles.stepperBtn}
-                      accessibilityLabel="Aumentar dias perdidos"
-                    >
-                      <Plus size={15} color={theme.colors.dark} strokeWidth={2.5} />
-                    </Pressable>
+                  <View style={styles.stepperInputBox}>
+                    <TextInput
+                      value={diasInput}
+                      onChangeText={aoDigitarDias}
+                      keyboardType="numeric"
+                      maxLength={2}
+                      style={styles.stepperTextInput}
+                      accessibilityLabel="Quantidade de dias perdidos"
+                    />
+                    <Text style={styles.stepperHorasTxt}>
+                      {diasPerdidos === 1 ? 'dia' : 'dias'} = {faltasTotais}f
+                    </Text>
                   </View>
+
+                  <Pressable
+                    onPress={() => atualizarDias(diasPerdidos + 1)}
+                    style={styles.stepperBtn}
+                    accessibilityLabel="Aumentar dias perdidos"
+                  >
+                    <Plus size={15} color={theme.colors.dark} strokeWidth={2.5} />
+                  </Pressable>
                 </View>
 
-                <View style={styles.simuladorPresetsPills}>
+                <View style={styles.simuladorPresetsPillsCentral}>
                   {OPCOES_DIAS_PERDIDOS.map((qtdDias) => {
                     const ativo = diasPerdidos === qtdDias;
                     return (
@@ -787,12 +806,6 @@ export function RaioXSalaDetalhadoSection({
                     );
                   })}
                 </View>
-
-                <Text style={styles.simuladorVerdeRodape}>
-                  {faltasTotais > maxFaltas
-                    ? `Ultrapassou o limite em ${faltasTotais - maxFaltas} faltas.`
-                    : `Restam ${faltasRestantes} faltas (${diasRestantes} ${diasRestantes === 1 ? 'dia livre' : 'dias livres'}) dentro dos 25%.`}
-                </Text>
               </View>
             </View>
           </View>
@@ -878,12 +891,8 @@ const styles = StyleSheet.create({
     width: 168,
     height: 168,
     borderRadius: 14,
-    backgroundColor: theme.colors.white,
-    borderWidth: 2,
-    borderColor: theme.colors.dark,
     alignItems: 'center',
     justifyContent: 'center',
-    ...sombra(3),
   },
   vibeHeroTextos: {
     flex: 1,
@@ -983,6 +992,42 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: theme.colors.dark,
   },
+  desfechoSemestreChartWrap: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-around',
+    gap: 10,
+    paddingTop: 6,
+    height: 120,
+  },
+  desfechoColunaSemestre: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 4,
+    height: '100%',
+  },
+  desfechoColPct: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#065F46',
+  },
+  desfechoLinhaVerticalTrack: {
+    flex: 1,
+    width: 14,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    overflow: 'hidden',
+    flexDirection: 'column',
+  },
+  desfechoSegmentoVert: {
+    width: '100%',
+  },
+  desfechoColLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
   raioXBlocoWrapper: {
     gap: 18,
   },
@@ -1064,7 +1109,9 @@ const styles = StyleSheet.create({
   bentoCardLightWide: {
     backgroundColor: '#FAF9F5',
     borderWidth: 2.5,
+    height: 350,
     borderColor: theme.colors.dark,
+    alignContent: 'center',
     borderRadius: 12,
     padding: 22,
     gap: 18,
@@ -1091,14 +1138,73 @@ const styles = StyleSheet.create({
     color: theme.colors.darkCharcoal,
     lineHeight: 20,
   },
-  bentoMiniWindow: {
+  bentoProvasLinhaBox: {
+    gap: 8,
+    width: '100%',
+  },
+  bentoProvasPctTxt: {
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  tabelaFaltasMiniBox: {
+    gap: 6,
+    marginTop: 2,
+  },
+  tabelaFaltasMiniTitulo: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    letterSpacing: 0.5,
+  },
+  tabelaFaltasPillsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 5,
+  },
+  tabelaFaltaPill: {
     backgroundColor: theme.colors.white,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  tabelaFaltaPillAtiva: {
+    backgroundColor: theme.colors.dark,
+  },
+  tabelaFaltaPillTxt: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
+  tabelaFaltaPillTxtAtiva: {
+    color: theme.colors.warning,
+  },
+  simuladorSenhorWrap: {
+    width: '100%',
+    height: 110,
+    borderRadius: 10,
     borderWidth: 2,
     borderColor: theme.colors.dark,
-    borderRadius: 10,
-    padding: 14,
-    gap: 12,
-    ...sombra(2),
+    overflow: 'hidden',
+    backgroundColor: theme.colors.white,
+  },
+  simuladorSenhorImg: {
+    width: '100%',
+    height: '100%',
+  },
+  stepperWrapCentralizado: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    width: '100%',
+  },
+  simuladorPresetsPillsCentral: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 6,
   },
   bentoMiniWindowTop: {
     flexDirection: 'row',

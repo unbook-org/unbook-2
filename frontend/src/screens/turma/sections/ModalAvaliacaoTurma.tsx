@@ -235,7 +235,7 @@ export function ModalAvaliacaoTurma({
 
   // Validação por etapa considerando a trilha escolhida
   const podeProsseguir = (() => {
-    if (etapa === 1) return resultado !== null;
+    if (etapa === 1) return resultado !== null && semestre.trim().length > 0;
     if (etapa >= 8 && etapa <= 11) return true;
 
     if (resultado === 'tranquei') {
@@ -496,6 +496,24 @@ export function ModalAvaliacaoTurma({
                     selecionado={resultado === 'passei'}
                     onPress={() => setResultado('passei')}
                   />
+                </View>
+
+                <View style={{ marginTop: 18, alignItems: 'center', gap: 10, width: '100%' }}>
+                  <Text style={styles.pergunta}>
+                    EM QUAL <Text style={styles.perguntaDestaque}>SEMESTRE</Text> VOCÊ CURSOU?
+                  </Text>
+                  <View style={styles.semestresPills}>
+                    {SEMESTRES_SUGERIDOS.map((s) => (
+                      <BotaoOpcao
+                        key={s}
+                        label={s}
+                        bg="#FEF08A"
+                        selecionado={semestre === s}
+                        compacto
+                        onPress={() => setSemestre(s)}
+                      />
+                    ))}
+                  </View>
                 </View>
               </View>
 

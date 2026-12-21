@@ -16,6 +16,10 @@ export interface EstatisticasResultado {
   reprovei: number;
 }
 
+export interface DesfechoSemestreItem extends EstatisticasResultado {
+  semestre: string;
+}
+
 export interface AvaliacaoTurmaComentario {
   id: string;
   autor: string;
