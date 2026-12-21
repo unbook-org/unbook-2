@@ -907,6 +907,10 @@ class MateriaNivelDistincaoTestCase(CatalogoBaseTestCase):
 
         with patch("apps.catalog.api.buscar_autocomplete_meili", return_value=None):
             resp = self.client.get("/api/catalog/autocomplete?termo=TST0004&tipo=todos")
+            resp_disc = self.client.get("/api/catalog/autocomplete?termo=ts&tipo=disciplinas")
+            resp_doc = self.client.get(
+                f"/api/catalog/autocomplete?termo=pr&tipo=docentes&departamento={self.departamento_cic.id}"
+            )
 
         self.assertEqual(resp.status_code, 200)
         dados = resp.json()
@@ -914,3 +918,11 @@ class MateriaNivelDistincaoTestCase(CatalogoBaseTestCase):
         self.assertEqual(dados["disciplinas"][0]["id"], str(grad.id))
         self.assertEqual(dados["disciplinas"][0]["total_turmas"], 1)
         self.assertEqual(dados["docentes"][0]["slug"], "prof-fallback")
+
+        self.assertEqual(resp_disc.status_code, 200)
+        self.assertEqual(resp_disc.json()["fonte"], "postgres")
+        self.assertEqual(resp_disc.json()["items"][0]["id"], str(grad.id))
+
+        self.assertEqual(resp_doc.status_code, 200)
+        self.assertEqual(resp_doc.json()["fonte"], "postgres")
+        self.assertEqual(resp_doc.json()["items"][0]["slug"], "prof-fallback")

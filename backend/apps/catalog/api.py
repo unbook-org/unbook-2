@@ -104,6 +104,125 @@ def autocomplete_catalogo(
             "fonte": "meilisearch",
         }
 
+    def _buscar_disciplinas_postgres(
+        termo_q: str, depto_id: str | None, limite: int
+    ) -> tuple[list[dict], int, str | None]:
+        qs_mat = Materia.objects.select_related("departamento").annotate(
+            total_turmas=Count("turmas", distinct=True)
+        )
+        if depto_id:
+            qs_mat = qs_mat.filter(departamento_id=depto_id)
+        if termo_q:
+            qs_mat = (
+                qs_mat.filter(
+                    Q(codigo_materia__icontains=termo_q) | Q(nome__icontains=termo_q)
+                )
+                .annotate(
+                    prioridade_match=Case(
+                        When(codigo_materia__iexact=termo_q, then=Value(0)),
+                        When(codigo_materia__istartswith=termo_q, then=Value(1)),
+                        When(nome__istartswith=termo_q, then=Value(2)),
+                        default=Value(3),
+                        output_field=IntegerField(),
+                    ),
+                    prioridade_nivel=Case(
+                        When(nivel_de_ensino__iexact="GRADUAÇÃO", then=Value(0)),
+                        default=Value(1),
+                        output_field=IntegerField(),
+                    ),
+                )
+                .order_by("prioridade_match", "prioridade_nivel", "-total_turmas", "nome")
+            )
+        else:
+            qs_mat = qs_mat.order_by("-total_turmas", "nome")
+
+        total_count = qs_mat.count()
+        mats_rows = list(qs_mat[:limite])
+        items_out = [
+            {
+                "id": str(m.id),
+                "codigo_materia": m.codigo_materia,
+                "nome": m.nome,
+                "creditos": m.creditos,
+                "total_turmas": m.total_turmas,
+                "nivel_de_ensino": m.nivel_de_ensino,
+                "departamento": (
+                    {"codigo": m.departamento.codigo, "nome": m.departamento.nome}
+                    if m.departamento
+                    else None
+                ),
+                "destaque": None,
+            }
+            for m in mats_rows
+        ]
+        sug_tab = None
+        if termo_q and mats_rows:
+            top_m = mats_rows[0]
+            if (
+                top_m.codigo_materia.lower().startswith(termo_q.lower())
+                and len(top_m.codigo_materia) > len(termo_q)
+            ):
+                sug_tab = termo_q + top_m.codigo_materia[len(termo_q):]
+            elif (
+                top_m.nome.lower().startswith(termo_q.lower())
+                and len(top_m.nome) > len(termo_q)
+            ):
+                sug_tab = termo_q + top_m.nome[len(termo_q):]
+        return items_out, total_count, sug_tab
+
+    def _buscar_docentes_postgres(
+        termo_q: str, depto_id: str | None, limite: int
+    ) -> tuple[list[dict], int, str | None]:
+        qs_prof = Professor.objects.select_related("departamento")
+        if depto_id:
+            qs_prof = qs_prof.filter(departamento_id=depto_id)
+        if termo_q:
+            qs_prof = (
+                qs_prof.filter(nome_completo__icontains=termo_q)
+                .annotate(
+                    prioridade_match=Case(
+                        When(nome_completo__istartswith=termo_q, then=Value(0)),
+                        default=Value(1),
+                        output_field=IntegerField(),
+                    )
+                )
+                .order_by("prioridade_match", "nome_completo")
+            )
+        else:
+            qs_prof = qs_prof.order_by("nome_completo")
+
+        total_count = qs_prof.count()
+        profs_rows = list(qs_prof[:limite])
+        items_out = [
+            {
+                "id": str(p.id),
+                "nome_completo": p.nome_completo,
+                "slug": p.slug,
+                "url_foto": p.url_foto,
+                "titulo_academico": p.titulo_academico,
+                "departamento": (
+                    {
+                        "id": str(p.departamento_id),
+                        "codigo": p.departamento.codigo,
+                        "nome": p.departamento.nome,
+                    }
+                    if p.departamento
+                    else None
+                ),
+                "destaque": None,
+            }
+            for p in profs_rows
+        ]
+        sug_tab = None
+        if termo_q and profs_rows:
+            top_p = profs_rows[0]
+            if (
+                top_p.nome_completo.lower().startswith(termo_q.lower())
+                and len(top_p.nome_completo) > len(termo_q)
+            ):
+                sug_tab = termo_q + top_p.nome_completo[len(termo_q):]
+        return items_out, total_count, sug_tab
+
     if tipo == "todos":
         res_mat = buscar_autocomplete_meili(
             termo=termo_limpo, tipo="disciplinas", departamento_id=dept_str, limit=3
@@ -120,84 +239,16 @@ def autocomplete_catalogo(
 
         # Fallback instantâneo para PostgreSQL quando Meilisearch estiver desativado/indisponível
         if res_mat is None:
-            qs_mat = Materia.objects.select_related("departamento").annotate(
-                total_turmas=Count("turmas", distinct=True)
+            disciplinas, total_disc, sug_mat = _buscar_disciplinas_postgres(
+                termo_limpo, dept_str, 3
             )
-            if dept_str:
-                qs_mat = qs_mat.filter(departamento_id=dept_str)
-            if termo_limpo:
-                qs_mat = qs_mat.filter(
-                    Q(codigo_materia__icontains=termo_limpo) | Q(nome__icontains=termo_limpo)
-                ).annotate(
-                    prioridade_match=Case(
-                        When(codigo_materia__iexact=termo_limpo, then=Value(0)),
-                        When(codigo_materia__istartswith=termo_limpo, then=Value(1)),
-                        When(nome__istartswith=termo_limpo, then=Value(2)),
-                        default=Value(3),
-                        output_field=IntegerField(),
-                    ),
-                    prioridade_nivel=Case(
-                        When(nivel_de_ensino__iexact="GRADUAÇÃO", then=Value(0)),
-                        default=Value(1),
-                        output_field=IntegerField(),
-                    ),
-                ).order_by("prioridade_match", "prioridade_nivel", "-total_turmas", "nome")
-            else:
-                qs_mat = qs_mat.order_by("-total_turmas", "nome")
-
-            total_disc = qs_mat.count()
-            mats_fallback = list(qs_mat[:3])
-            disciplinas = [
-                {
-                    "id": str(m.id),
-                    "codigo_materia": m.codigo_materia,
-                    "nome": m.nome,
-                    "creditos": m.creditos,
-                    "total_turmas": m.total_turmas,
-                    "nivel_de_ensino": m.nivel_de_ensino,
-                    "departamento": (
-                        {"codigo": m.departamento.codigo, "nome": m.departamento.nome}
-                        if m.departamento
-                        else None
-                    ),
-                    "destaque": None,
-                }
-                for m in mats_fallback
-            ]
-            if not sugestao and termo_limpo and mats_fallback:
-                top_m = mats_fallback[0]
-                if top_m.codigo_materia.lower().startswith(termo_limpo.lower()) and len(top_m.codigo_materia) > len(termo_limpo):
-                    sugestao = termo_limpo + top_m.codigo_materia[len(termo_limpo):]
-                elif top_m.nome.lower().startswith(termo_limpo.lower()) and len(top_m.nome) > len(termo_limpo):
-                    sugestao = termo_limpo + top_m.nome[len(termo_limpo):]
+            sugestao = sugestao or sug_mat
 
         if res_prof is None:
-            qs_prof = Professor.objects.select_related("departamento")
-            if dept_str:
-                qs_prof = qs_prof.filter(departamento_id=dept_str)
-            if termo_limpo:
-                qs_prof = qs_prof.filter(nome_completo__icontains=termo_limpo)
-            total_doc = qs_prof.count()
-            docentes = [
-                {
-                    "id": str(p.id),
-                    "nome_completo": p.nome_completo,
-                    "slug": p.slug,
-                    "url_foto": p.url_foto,
-                    "titulo_academico": p.titulo_academico,
-                    "departamento": (
-                        {
-                            "id": str(p.departamento_id),
-                            "codigo": p.departamento.codigo,
-                            "nome": p.departamento.nome,
-                        }
-                        if p.departamento
-                        else None
-                    ),
-                    "destaque": None,
-                }
-                for p in qs_prof.order_by("nome_completo")[:2]
-            ]
+            docentes, total_doc, sug_prof = _buscar_docentes_postgres(
+                termo_limpo, dept_str, 2
+            )
+            sugestao = sugestao or sug_prof
 
         # Se a busca encontrou matérias mas poucos docentes pelo nome, busca docentes que dão essas matérias
         if disciplinas and len(docentes) < 2:
@@ -274,25 +325,25 @@ def autocomplete_catalogo(
 
     # Fallback para PostgreSQL se o Meilisearch não responder
     if tipo == "docentes":
-        pag = fetch_professores_list(
-            page=1, page_size=limit_seguro, busca=termo_limpo or None, departamento=dept_str
+        items, total_est, sugestao = _buscar_docentes_postgres(
+            termo_limpo, dept_str, limit_seguro
         )
         return {
-            "items": pag["items"],
-            "total_estimado": pag["meta"]["total_items"],
+            "items": items,
+            "total_estimado": total_est,
             "tempo_ms": 0,
-            "sugestao_tab": None,
+            "sugestao_tab": sugestao,
             "fonte": "postgres",
         }
 
-    pag = fetch_materias_busca(
-        termo=termo_limpo or None, departamento=departamento, page=1, page_size=limit_seguro
+    items, total_est, sugestao = _buscar_disciplinas_postgres(
+        termo_limpo, dept_str, limit_seguro
     )
     return {
-        "items": pag["items"],
-        "total_estimado": pag["meta"]["total_items"],
+        "items": items,
+        "total_estimado": total_est,
         "tempo_ms": 0,
-        "sugestao_tab": None,
+        "sugestao_tab": sugestao,
         "fonte": "postgres",
     }
 

@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Animated,
+  Easing,
   View,
   Text,
   StyleSheet,
@@ -10,6 +12,7 @@ import {
   ScrollView,
 } from 'react-native';
 import Svg, { Path, Line } from 'react-native-svg';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 // Ícone vetorial de Megafone / Alto-falante
 function MegaphoneIcon({ size = 18, color = '#1F1F1F' }: { size?: number; color?: string }) {
@@ -65,6 +68,35 @@ export function NewsBanner({
   const [linkHovered, setLinkHovered] = useState(false);
   const { width } = useWindowDimensions();
   const isMobile = width < 640;
+  const reducedMotion = useReducedMotion();
+  const [marqueeX] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (!isVisible || !isMobile || reducedMotion) {
+      marqueeX.setValue(0);
+      return;
+    }
+    const deslocamento = Math.max(width, 320);
+    marqueeX.setValue(deslocamento * 0.15);
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.delay(1000),
+        Animated.timing(marqueeX, {
+          toValue: -(deslocamento * 1.15),
+          duration: 11000,
+          easing: Easing.linear,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+        Animated.timing(marqueeX, {
+          toValue: deslocamento * 0.15,
+          duration: 0,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [isVisible, isMobile, reducedMotion, width, marqueeX]);
 
   if (!isVisible) return null;
 
@@ -85,26 +117,62 @@ export function NewsBanner({
     <>
       <View style={styles.bannerWrapper}>
         <View style={[styles.bannerContainer, isMobile && styles.bannerContainerMobile]}>
-          {/* Conteúdo Central com Ícone de Megafone e Texto */}
-          <View style={styles.centerContent}>
-            <View style={styles.iconWrapper}>
-              <MegaphoneIcon size={17} color="#1F1F1F" />
-            </View>
+          {isMobile ? (
+            <Pressable
+              onPress={handleAction}
+              style={styles.mobileMarqueeMask}
+              accessibilityRole="button"
+              accessibilityLabel={`${message} ${actionText}`}
+            >
+              {reducedMotion ? (
+                <View style={styles.mobileStaticRow}>
+                  <MegaphoneIcon size={15} color="#1F1F1F" />
+                  <Text
+                    style={styles.mobileStaticText}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
+                    {message} {actionText}
+                  </Text>
+                </View>
+              ) : (
+                <Animated.View
+                  style={[
+                    styles.mobileMarqueeTrack,
+                    { transform: [{ translateX: marqueeX }] },
+                  ]}
+                >
+                  <View style={styles.iconWrapper}>
+                    <MegaphoneIcon size={15} color="#1F1F1F" />
+                  </View>
+                  <Text style={styles.mobileMarqueeText} numberOfLines={1}>
+                    {message}{' '}
+                    <Text style={styles.actionLinkText}>{actionText}</Text>
+                  </Text>
+                </Animated.View>
+              )}
+            </Pressable>
+          ) : (
+            <View style={styles.centerContent}>
+              <View style={styles.iconWrapper}>
+                <MegaphoneIcon size={17} color="#1F1F1F" />
+              </View>
 
-            <Text style={styles.messageText}>
-              {message}{' '}
-              <Text
-                onPress={handleAction}
-                // @ts-ignore - Eventos web de hover
-                onMouseEnter={() => setLinkHovered(true)}
-                // @ts-ignore - Eventos web de hover
-                onMouseLeave={() => setLinkHovered(false)}
-                style={[styles.actionLinkText, linkHovered && styles.actionLinkTextHovered]}
-              >
-                {actionText}
+              <Text style={styles.messageText}>
+                {message}{' '}
+                <Text
+                  onPress={handleAction}
+                  // @ts-ignore - Eventos web de hover
+                  onMouseEnter={() => setLinkHovered(true)}
+                  // @ts-ignore - Eventos web de hover
+                  onMouseLeave={() => setLinkHovered(false)}
+                  style={[styles.actionLinkText, linkHovered && styles.actionLinkTextHovered]}
+                >
+                  {actionText}
+                </Text>
               </Text>
-            </Text>
-          </View>
+            </View>
+          )}
 
           {/* Botão Fechar no Canto Direito */}
           <Pressable
@@ -205,8 +273,40 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   bannerContainerMobile: {
-    paddingRight: 40,
+    paddingLeft: 12,
+    paddingRight: 42,
     justifyContent: 'flex-start',
+    overflow: 'hidden',
+  },
+  mobileMarqueeMask: {
+    flex: 1,
+    overflow: 'hidden',
+    justifyContent: 'center',
+  },
+  mobileMarqueeTrack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    alignSelf: 'flex-start',
+    ...(Platform.OS === 'web' ? ({ whiteSpace: 'nowrap' } as object) : {}),
+  },
+  mobileMarqueeText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#1F1F1F',
+    ...(Platform.OS === 'web' ? ({ whiteSpace: 'nowrap' } as object) : {}),
+  },
+  mobileStaticRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    width: '100%',
+  },
+  mobileStaticText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#1F1F1F',
   },
   centerContent: {
     flexDirection: 'row',

@@ -69,7 +69,7 @@ export function FeedbacksSection({ materia }: FeedbacksSectionProps) {
 
           <View style={[styles.grid, empilhado && styles.gridEmpilhado]}>
             {/* Coluna esquerda: O que você vai enfrentar */}
-            <View style={styles.colunaEsquerda}>
+            <View style={[styles.colunaEsquerda, empilhado && styles.colunaEmpilhada]}>
               <Text style={styles.subtituloColuna}>O que você vai enfrentar</Text>
               <View style={styles.lista}>
                 {itens.map((item, idx) => {
@@ -94,7 +94,7 @@ export function FeedbacksSection({ materia }: FeedbacksSectionProps) {
             </View>
 
             {/* Coluna direita: Cartão azul de dica + Panorama sobreposto */}
-            <View style={styles.colunaDireita}>
+            <View style={[styles.colunaDireita, empilhado && styles.colunaDireitaEmpilhada]}>
               <View style={styles.cartaoDica}>
                 <View style={styles.pilulaDica}>
                   <Text style={styles.textoPilulaDica}>DICA DE PREPARAÇÃO</Text>
@@ -136,7 +136,7 @@ export function FeedbacksSection({ materia }: FeedbacksSectionProps) {
                           <Text style={styles.metricaPanoramaLabel}>Aprovação</Text>
                         </View>
                       </View>
-                      <Text style={styles.avisoPanorama}>
+                      <Text style={[styles.avisoPanorama, empilhado && styles.textoCentralizado]}>
                         {temDados
                           ? `Baseado em ${panorama!.total_avaliacoes} ${
                               panorama!.total_avaliacoes === 1
@@ -195,6 +195,12 @@ const styles = StyleSheet.create({
     flex: 1.15,
     gap: 16,
   },
+  colunaEmpilhada: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    width: '100%',
+  },
   subtituloColuna: {
     fontSize: 16,
     fontWeight: '900',
@@ -242,6 +248,16 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     alignItems: 'flex-end',
+  },
+  colunaDireitaEmpilhada: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    width: '100%',
+    alignItems: 'center',
+  },
+  textoCentralizado: {
+    textAlign: 'center',
   },
   cartaoDica: {
     width: '100%',

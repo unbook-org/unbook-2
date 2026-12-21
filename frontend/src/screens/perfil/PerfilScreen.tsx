@@ -357,7 +357,7 @@ export function PerfilScreen({
                 </Pressable>
 
                 <View style={[styles.headerRow, !isDesktop && styles.headerRowStack]}>
-                  <View style={styles.headerTituloCol}>
+                  <View style={[styles.headerTituloCol, !isDesktop && styles.colFullWidth]}>
                     <TituloSecao
                       tag="01 / MEU PERFIL"
                       corTag={theme.colors.primary}
@@ -368,16 +368,16 @@ export function PerfilScreen({
                   </View>
 
                   <View style={[styles.kpisRow, isMobile && styles.kpisRowMobile]}>
-                    <View style={[styles.kpiBox, styles.kpiAmarelo]}>
-                      <Text style={styles.kpiValor}>U$ {saldoExibido}</Text>
+                    <View style={[styles.kpiBox, styles.kpiAmarelo, isMobile && styles.kpiBoxMobile]}>
+                      <Text style={[styles.kpiValor, isMobile && styles.kpiValorMobile]}>U$ {saldoExibido}</Text>
                       <Text style={styles.kpiLabel}>UNBOOKINS</Text>
                     </View>
-                    <View style={[styles.kpiBox, styles.kpiAzul]}>
-                      <Text style={styles.kpiValor}>{usuario.avaliacoes_count}</Text>
+                    <View style={[styles.kpiBox, styles.kpiAzul, isMobile && styles.kpiBoxMobile]}>
+                      <Text style={[styles.kpiValor, isMobile && styles.kpiValorMobile]}>{usuario.avaliacoes_count}</Text>
                       <Text style={styles.kpiLabel}>AVALIAÇÕES</Text>
                     </View>
-                    <View style={[styles.kpiBox, styles.kpiVerde]}>
-                      <Text style={styles.kpiValor}>{usuario.semestre_ingresso || 'UnB'}</Text>
+                    <View style={[styles.kpiBox, styles.kpiVerde, isMobile && styles.kpiBoxMobile]}>
+                      <Text style={[styles.kpiValor, isMobile && styles.kpiValorMobile]}>{usuario.semestre_ingresso || 'UnB'}</Text>
                       <Text style={styles.kpiLabel}>INGRESSO</Text>
                     </View>
                   </View>
@@ -399,7 +399,7 @@ export function PerfilScreen({
 
                   <View style={[styles.editGrid, !isDesktop && styles.editGridStack]}>
                     {/* Coluna esquerda: Formulário + Toggles */}
-                    <View style={styles.colForm}>
+                    <View style={[styles.colForm, !isDesktop && styles.colFormStack]}>
                       <View style={styles.fieldGroup}>
                         <Text style={styles.fieldLabel}>Nome / Apelido</Text>
                         <TextInput
@@ -429,7 +429,7 @@ export function PerfilScreen({
                       </View>
 
                       <View style={[styles.twoFieldsRow, isMobile && styles.twoFieldsStack]}>
-                        <View style={[styles.fieldGroup, styles.flexGrow]}>
+                        <View style={[styles.fieldGroup, isMobile ? styles.colFullWidth : styles.flexGrow]}>
                           <Text style={styles.fieldLabel}>Curso</Text>
                           <TextInput
                             value={curso}
@@ -500,7 +500,7 @@ export function PerfilScreen({
                     <View
                       style={[
                         styles.colAvatar,
-                        isDesktop ? styles.colAvatarBorderLeft : styles.colAvatarBorderTop,
+                        isDesktop ? styles.colAvatarBorderLeft : [styles.colAvatarBorderTop, styles.colFormStack],
                       ]}
                     >
                       <Text style={styles.avatarHeading}>SEU AVATAR</Text>
@@ -553,7 +553,7 @@ export function PerfilScreen({
 
                   {/* Rodapé da caixa */}
                   <View style={[styles.caixaFooterBar, isMobile && styles.caixaFooterBarMobile]}>
-                    <View style={styles.footerLeft}>
+                    <View style={[styles.footerLeft, isMobile && styles.colFullWidth]}>
                       {erroSalvar ? (
                         <View style={styles.feedbackRow}>
                           <AlertCircle size={15} color="#DC2626" strokeWidth={2.5} />
@@ -629,7 +629,7 @@ export function PerfilScreen({
 
                 <View style={[styles.atividadeGrid, !isDesktop && styles.atividadeGridStack]}>
                   {/* Caixa Esquerda: Extrato de UnBookins */}
-                  <View style={[styles.caixaCartoon, styles.atividadeCol]}>
+                  <View style={[styles.caixaCartoon, isDesktop ? styles.atividadeCol : styles.colFullWidth]}>
                     <View style={[styles.caixaHeaderBar, styles.headerAmarelo]}>
                       <View style={styles.sectionTitleGroup}>
                         <Coins size={18} color={theme.colors.dark} strokeWidth={2.5} />
@@ -729,7 +729,7 @@ export function PerfilScreen({
                   </View>
 
                   {/* Caixa Direita: Minhas Avaliações */}
-                  <View style={[styles.caixaCartoon, styles.atividadeCol]}>
+                  <View style={[styles.caixaCartoon, isDesktop ? styles.atividadeCol : styles.colFullWidth]}>
                     <View style={[styles.caixaHeaderBar, styles.headerAzul]}>
                       <View style={styles.sectionTitleGroup}>
                         <MessageSquareText size={18} color={theme.colors.dark} strokeWidth={2.5} />
@@ -933,6 +933,19 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     alignItems: 'stretch',
   },
+  colFullWidth: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    width: '100%',
+  },
+  colFormStack: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    width: '100%',
+    padding: 18,
+  },
   headerTituloCol: {
     flex: 1,
   },
@@ -942,7 +955,9 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   kpisRowMobile: {
+    width: '100%',
     gap: 8,
+    flexWrap: 'nowrap',
   },
   kpiBox: {
     minWidth: 136,
@@ -952,6 +967,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: 'center',
     ...sombra(4),
+  },
+  kpiBoxMobile: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
   },
   kpiAmarelo: {
     backgroundColor: '#FEF08A',
@@ -966,6 +987,9 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '900',
     color: theme.colors.dark,
+  },
+  kpiValorMobile: {
+    fontSize: 16,
   },
   kpiLabel: {
     fontSize: 10.5,

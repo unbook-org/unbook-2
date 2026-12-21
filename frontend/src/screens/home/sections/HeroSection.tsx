@@ -56,7 +56,7 @@ export function HeroSection({ onPressStart, onPressAbout }: HeroSectionProps) {
 
   return (
     <View style={styles.outerContainer}>
-      <NotebookBackground style={styles.section}>
+      <NotebookBackground style={[styles.section, isMobile && styles.sectionMobile]}>
         <View style={styles.content}>
           {/* Tag superior neo-brutalista de boas-vindas */}
           <View
@@ -176,6 +176,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: '100%',
   },
+  sectionMobile: {
+    paddingHorizontal: 16,
+    paddingTop: theme.spacing.xl,
+  },
   tornBottomContainer: {
     width: '100%',
     position: 'relative',
@@ -289,6 +293,10 @@ const styles = StyleSheet.create({
   },
   buttonGroupMobile: {
     flexDirection: 'column',
+    justifyContent: 'center',
+    alignItems: 'center',
+    alignSelf: 'center',
+    width: '100%',
     gap: 12,
   },
   buttonGroupEntrance: {
@@ -395,8 +403,9 @@ const styles = StyleSheet.create({
       : {}),
   },
   primaryButtonMobile: {
-    paddingHorizontal: 26,
-    paddingVertical: 12,
+    alignSelf: 'center',
+    paddingHorizontal: 32,
+    paddingVertical: 13,
   },
   arrowIconContainer: {
     justifyContent: 'center',

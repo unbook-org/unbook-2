@@ -533,7 +533,7 @@ function PreviewDocenteCard({
             </View>
 
             {/* Coluna Direita: Docente, Departamento, Turmas nesta disciplina, Avaliações */}
-            <View style={styles.crachaColunaDados}>
+            <View style={[styles.crachaColunaDados, isMobile && styles.crachaColunaDadosMobile]}>
               <View style={styles.crachaCampo}>
                 <Text style={styles.crachaLabel}>DOCENTE</Text>
                 <Text style={[styles.previewNome, isMobile && styles.previewNomeMobile]}>
@@ -1447,6 +1447,12 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 14,
     justifyContent: 'space-between',
+  },
+  crachaColunaDadosMobile: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    width: '100%',
   },
   crachaCampo: {
     gap: 3,

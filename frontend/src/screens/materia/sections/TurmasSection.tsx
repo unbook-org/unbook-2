@@ -150,7 +150,7 @@ export function TurmasSection({
           <View style={styles.divisorCabecalho} />
 
           <View style={[styles.barraFiltros, isMobile && styles.barraFiltrosMobile]}>
-            <View style={styles.campoBusca}>
+            <View style={[styles.campoBusca, isMobile && styles.campoBuscaMobile]}>
               <IconeBusca />
               <TextInput
                 value={termo}
@@ -431,6 +431,13 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.dark,
     paddingHorizontal: 12,
     paddingVertical: 9,
+  },
+  campoBuscaMobile: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    width: '100%',
+    height: 46,
   },
   inputBusca: {
     flex: 1,

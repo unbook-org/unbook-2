@@ -184,7 +184,7 @@ export function CabecalhoMateria({
         <View style={[styles.container, isMobile && styles.containerMobile]}>
           {/* Linha superior: Título à esquerda + 3 métricas à direita */}
           <View style={[styles.topoGrid, isCompacto && styles.topoGridEmpilhado]}>
-            <View style={styles.colunaTitulo}>
+            <View style={[styles.colunaTitulo, isCompacto && styles.colunaTituloEmpilhada]}>
               <View style={styles.tagsTopoLinha}>
                 <View style={styles.tagMateria}>
                   <Text style={styles.textoTagMateria}>MATÉRIAS</Text>
@@ -221,9 +221,9 @@ export function CabecalhoMateria({
               </View>
 
               {/* Barra "Nesta página" + Ementa abaixo do título, dentro da mesma coluna */}
-              <View style={styles.barraAncoras}>
+              <View style={[styles.barraAncoras, isMobile && styles.barraAncorasMobile]}>
                 <Text style={styles.rotuloAncoras}>Nesta página</Text>
-                <View style={styles.linksAncoras}>
+                <View style={[styles.linksAncoras, isMobile && styles.linksAncorasMobile]}>
                   {linksAncora.map((item) => {
                     const ativa = secaoAtiva === item.id;
                     return (
@@ -426,6 +426,12 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 10,
   },
+  colunaTituloEmpilhada: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    width: '100%',
+  },
   tagsTopoLinha: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -532,6 +538,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1.5,
     borderColor: theme.colors.lightGray,
   },
+  barraAncorasMobile: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
   rotuloAncoras: {
     fontSize: 12.5,
     fontWeight: '700',
@@ -544,6 +555,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 16,
+  },
+  linksAncorasMobile: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    width: '100%',
+    gap: 10,
   },
   linkAncora: {
     paddingVertical: 4,

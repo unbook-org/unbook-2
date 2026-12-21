@@ -166,10 +166,15 @@ export function ComentariosTurmaSection({
         subtitulo="Leia opiniões de estudantes que já cursaram esta matéria com o docente ou publique a sua."
         temaEscuro={true}
         acessorio={
-          <View style={styles.controlesDireita}>
+          <View style={[styles.controlesDireita, isMobile && styles.controlesDireitaMobile]}>
             <Pressable
               onPress={() => setMostrarMetricas((prev) => !prev)}
-              style={[styles.sortPill, styles.iconRowBtn, mostrarMetricas && styles.toggleMetricasAtivo]}
+              style={[
+                styles.sortPill,
+                isMobile && styles.sortPillMobile,
+                styles.iconRowBtn,
+                mostrarMetricas && styles.toggleMetricasAtivo,
+              ]}
             >
               <BarChart3
                 size={13}
@@ -177,7 +182,11 @@ export function ComentariosTurmaSection({
                 strokeWidth={2.5}
               />
               <Text
-                style={[styles.sortTexto, mostrarMetricas && styles.toggleMetricasAtivoTxt]}
+                style={[
+                  styles.sortTexto,
+                  isMobile && styles.sortTextoMobile,
+                  mostrarMetricas && styles.toggleMetricasAtivoTxt,
+                ]}
               >
                 {mostrarMetricas ? 'OCULTAR RESUMO' : 'VER RESUMO DAS NOTAS'}
               </Text>
@@ -194,9 +203,19 @@ export function ComentariosTurmaSection({
                 <Pressable
                   key={op.id}
                   onPress={() => setOrdenacao(op.id)}
-                  style={[styles.sortPill, ativo && styles.sortPillAtivo]}
+                  style={[
+                    styles.sortPill,
+                    isMobile && styles.sortPillMobile,
+                    ativo && styles.sortPillAtivo,
+                  ]}
                 >
-                  <Text style={[styles.sortTexto, ativo && styles.sortTextoAtivo]}>
+                  <Text
+                    style={[
+                      styles.sortTexto,
+                      isMobile && styles.sortTextoMobile,
+                      ativo && styles.sortTextoAtivo,
+                    ]}
+                  >
                     {op.label}
                   </Text>
                 </Pressable>
@@ -312,11 +331,11 @@ export function ComentariosTurmaSection({
           placeholder="Conte como foram as aulas, provas, listas e a didática do professor..."
           placeholderTextColor={theme.colors.gray}
           multiline
-          style={styles.composerInput}
+          style={[styles.composerInput, isMobile && styles.composerInputMobile]}
         />
-        <View style={styles.composerRodape}>
-          <View style={styles.composerControles}>
-            <View style={styles.composerGrupo}>
+        <View style={[styles.composerRodape, isMobile && styles.composerRodapeMobile]}>
+          <View style={[styles.composerControles, isMobile && styles.composerControlesMobile]}>
+            <View style={[styles.composerGrupo, isMobile && styles.composerGrupoMobile]}>
               <Text style={styles.composerMetaLabel}>Semestre cursado:</Text>
               <View style={styles.composerPillsRow}>
                 {['2026.2', '2026.1', '2025.2', '2025.1'].map((sem) => {
@@ -325,11 +344,16 @@ export function ComentariosTurmaSection({
                     <Pressable
                       key={sem}
                       onPress={() => setSemestreRapido(sem)}
-                      style={[styles.composerSemChip, ativo && styles.composerSemChipAtivo]}
+                      style={[
+                        styles.composerSemChip,
+                        isMobile && styles.composerSemChipMobile,
+                        ativo && styles.composerSemChipAtivo,
+                      ]}
                     >
                       <Text
                         style={[
                           styles.composerSemChipTxt,
+                          isMobile && styles.composerSemChipTxtMobile,
                           ativo && styles.composerSemChipTxtAtivo,
                         ]}
                       >
@@ -348,7 +372,7 @@ export function ComentariosTurmaSection({
               </View>
             </View>
 
-            <View style={styles.composerGrupo}>
+            <View style={[styles.composerGrupo, isMobile && styles.composerGrupoMobile]}>
               <Text style={styles.composerMetaLabel}>Sua nota ({notaRapida}/5):</Text>
               <View style={styles.composerPillsRow}>
                 {[1, 2, 3, 4, 5].map((n) => {
@@ -374,14 +398,16 @@ export function ComentariosTurmaSection({
             </View>
           </View>
 
-          <CartoonButton
-            variant="primary"
-            size="sm"
-            onPress={enviar}
-            accessibilityLabel="Publicar relato"
-          >
-            Publicar relato →
-          </CartoonButton>
+          <View style={isMobile ? styles.publicarBtnWrapMobile : undefined}>
+            <CartoonButton
+              variant="primary"
+              size="sm"
+              onPress={enviar}
+              accessibilityLabel="Publicar relato"
+            >
+              Publicar relato →
+            </CartoonButton>
+          </View>
         </View>
       </View>
 
@@ -548,6 +574,10 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 6,
   },
+  controlesDireitaMobile: {
+    width: '100%',
+    gap: 6,
+  },
   sortPill: {
     borderWidth: 2,
     borderColor: theme.colors.dark,
@@ -562,6 +592,10 @@ const styles = StyleSheet.create({
         } as object)
       : {}),
   },
+  sortPillMobile: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
   sortPillAtivo: {
     backgroundColor: theme.colors.dark,
   },
@@ -569,6 +603,9 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '900',
     color: theme.colors.dark,
+  },
+  sortTextoMobile: {
+    fontSize: 10,
   },
   sortTextoAtivo: {
     color: theme.colors.white,
@@ -790,6 +827,13 @@ const styles = StyleSheet.create({
     color: theme.colors.dark,
     textAlignVertical: 'top',
   },
+  composerInputMobile: {
+    minHeight: 96,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14.5,
+    lineHeight: 21,
+  },
   composerRodape: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -800,6 +844,11 @@ const styles = StyleSheet.create({
     borderTopColor: '#E5E7EB',
     paddingTop: 12,
   },
+  composerRodapeMobile: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 12,
+  },
   composerControles: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -807,14 +856,26 @@ const styles = StyleSheet.create({
     gap: 18,
     flex: 1,
   },
+  composerControlesMobile: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    width: '100%',
+    flexDirection: 'column',
+    gap: 12,
+  },
   composerGrupo: {
     gap: 6,
+  },
+  composerGrupoMobile: {
+    width: '100%',
   },
   composerPillsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6,
+    width: '100%',
   },
   composerMetaLabel: {
     fontSize: 13,
@@ -830,6 +891,10 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
+  composerSemChipMobile: {
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+  },
   composerSemChipAtivo: {
     backgroundColor: theme.colors.secondary,
   },
@@ -837,6 +902,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: theme.colors.dark,
+  },
+  composerSemChipTxtMobile: {
+    fontSize: 12,
+  },
+  publicarBtnWrapMobile: {
+    width: '100%',
+    alignItems: 'stretch',
   },
   composerSemChipTxtAtivo: {
     color: theme.colors.white,
