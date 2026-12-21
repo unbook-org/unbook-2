@@ -19,6 +19,14 @@ import {
   Plus,
   Users,
 } from 'lucide-react-native';
+import Svg, {
+  Circle,
+  Defs,
+  Line,
+  LinearGradient,
+  Path,
+  Stop,
+} from 'react-native-svg';
 import { AnimatedEmoji } from '../../../components/AnimatedEmoji';
 import { CartoonButton } from '../../../components/CartoonButton';
 import { ScrollRevealView } from '../../../components/ScrollRevealView';
@@ -161,6 +169,128 @@ function BarraRaioXAnimada({
           { width: widthAnim, backgroundColor: corPositiva },
         ]}
       />
+    </View>
+  );
+}
+
+function GraficoDesfechoSemestre({
+  dados,
+}: {
+  dados: DesfechoSemestreItem[];
+}) {
+  const [indiceAtivo, setIndiceAtivo] = useState<number | null>(null);
+
+  const lista = dados.length > 0 ? dados : [{ semestre: 'Atual', passei: 1, tranquei: 0, reprovei: 0 }];
+  const idxFoco =
+    indiceAtivo !== null && indiceAtivo < lista.length ? indiceAtivo : lista.length - 1;
+
+  const pontos = lista.map((item, idx) => {
+    const totalSem = Math.max(1, item.passei + item.tranquei + item.reprovei);
+    const pct = Math.round((item.passei / totalSem) * 100);
+    const x = lista.length === 1 ? 150 : 28 + (idx / (lista.length - 1)) * 244;
+    const y = 94 - (pct / 100) * 68;
+    return { ...item, pct, x, y };
+  });
+
+  const linhaPath = pontos
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(' ');
+
+  const areaPath =
+    pontos.length > 1
+      ? `${linhaPath} L ${pontos[pontos.length - 1].x.toFixed(1)} 104 L ${pontos[0].x.toFixed(1)} 104 Z`
+      : '';
+
+  const pontoFoco = pontos[idxFoco];
+  const tooltipLeftPct = Math.max(12, Math.min(88, (pontoFoco.x / 300) * 100));
+
+  return (
+    <View style={styles.widgetGraficoBox}>
+      <View style={styles.widgetSvgContainer}>
+        {/* Tooltip escuro flutuante estilo widget */}
+        <View
+          style={[
+            styles.widgetTooltip,
+            {
+              left: `${tooltipLeftPct}%`,
+            },
+          ]}
+        >
+          <Text style={styles.widgetTooltipVal}>{pontoFoco.pct}% aprov.</Text>
+          <Text style={styles.widgetTooltipSub}>{pontoFoco.semestre}</Text>
+        </View>
+
+        <Svg width="100%" height={112} viewBox="0 0 300 112" preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id="desfechoAreaGrad" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0%" stopColor="#4F46E5" stopOpacity="0.28" />
+              <Stop offset="100%" stopColor="#4F46E5" stopOpacity="0.03" />
+            </LinearGradient>
+          </Defs>
+
+          {/* Linha vertical tracejada no ponto em foco */}
+          <Line
+            x1={pontoFoco.x}
+            y1={pontoFoco.y}
+            x2={pontoFoco.x}
+            y2={104}
+            stroke="#4F46E5"
+            strokeWidth="1.8"
+            strokeDasharray="3 3"
+          />
+
+          {/* Área preenchida */}
+          {areaPath ? <Path d={areaPath} fill="url(#desfechoAreaGrad)" /> : null}
+
+          {/* Linha principal */}
+          {pontos.length > 1 ? (
+            <Path
+              d={linhaPath}
+              fill="none"
+              stroke="#4F46E5"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : null}
+
+          {/* Pontos de cada semestre */}
+          {pontos.map((p, idx) => {
+            const ativo = idx === idxFoco;
+            return (
+              <Circle
+                key={p.semestre}
+                cx={p.x}
+                cy={p.y}
+                r={ativo ? 5.5 : 3.5}
+                fill={ativo ? '#4F46E5' : '#FFFFFF'}
+                stroke={ativo ? '#FFFFFF' : '#4F46E5'}
+                strokeWidth={2}
+              />
+            );
+          })}
+        </Svg>
+      </View>
+
+      {/* Eixo X interativo com os semestres */}
+      <View style={styles.widgetEixoXRow}>
+        {pontos.map((p, idx) => {
+          const ativo = idx === idxFoco;
+          return (
+            <Pressable
+              key={p.semestre}
+              // @ts-expect-error - eventos de mouse no react-native-web
+              onMouseEnter={() => setIndiceAtivo(idx)}
+              onPress={() => setIndiceAtivo(idx)}
+              style={[styles.widgetEixoBtn, ativo && styles.widgetEixoBtnAtivo]}
+            >
+              <Text style={[styles.widgetEixoTxt, ativo && styles.widgetEixoTxtAtivo]}>
+                {p.semestre}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -352,50 +482,20 @@ export function RaioXTurmaSection({
               </View>
             </View>
 
-            <View style={styles.desfechoSemestreChartWrap}>
-              {(desfechosPorSemestre.length > 0
-                ? desfechosPorSemestre
-                : [
-                    {
-                      semestre: 'Atual',
-                      passei: resultados.passei,
-                      tranquei: resultados.tranquei,
-                      reprovei: resultados.reprovei,
-                    },
-                  ]
-              ).map((item) => {
-                const totalSem = Math.max(1, item.passei + item.tranquei + item.reprovei);
-                const pctAprovSem = Math.round((item.passei / totalSem) * 100);
-                const pctTrancSem = Math.round((item.tranquei / totalSem) * 100);
-                const pctReprSem = Math.max(0, 100 - pctAprovSem - pctTrancSem);
-                return (
-                  <View key={item.semestre} style={styles.desfechoColunaSemestre}>
-                    <Text style={styles.desfechoColPct}>{pctAprovSem}%</Text>
-                    <View style={styles.desfechoLinhaVerticalTrack}>
-                      <View
-                        style={[
-                          styles.desfechoSegmentoVert,
-                          { flex: Math.max(4, pctReprSem), backgroundColor: '#EF4444' },
-                        ]}
-                      />
-                      <View
-                        style={[
-                          styles.desfechoSegmentoVert,
-                          { flex: Math.max(4, pctTrancSem), backgroundColor: '#F59E0B' },
-                        ]}
-                      />
-                      <View
-                        style={[
-                          styles.desfechoSegmentoVert,
-                          { flex: Math.max(8, pctAprovSem), backgroundColor: '#10B981' },
-                        ]}
-                      />
-                    </View>
-                    <Text style={styles.desfechoColLabel}>{item.semestre}</Text>
-                  </View>
-                );
-              })}
-            </View>
+            <GraficoDesfechoSemestre
+              dados={
+                desfechosPorSemestre.length > 0
+                  ? desfechosPorSemestre
+                  : [
+                      {
+                        semestre: 'Atual',
+                        passei: resultados.passei,
+                        tranquei: resultados.tranquei,
+                        reprovei: resultados.reprovei,
+                      },
+                    ]
+              }
+            />
           </View>
 
           <View style={styles.zigTextCol}>
@@ -992,41 +1092,66 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: theme.colors.dark,
   },
-  desfechoSemestreChartWrap: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-around',
-    gap: 10,
-    paddingTop: 6,
-    height: 120,
-  },
-  desfechoColunaSemestre: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-    height: '100%',
-  },
-  desfechoColPct: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#065F46',
-  },
-  desfechoLinhaVerticalTrack: {
-    flex: 1,
-    width: 14,
-    borderRadius: 6,
+  widgetGraficoBox: {
+    backgroundColor: theme.colors.white,
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
-    overflow: 'hidden',
-    flexDirection: 'column',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingTop: 34,
+    paddingBottom: 10,
+    gap: 8,
   },
-  desfechoSegmentoVert: {
+  widgetSvgContainer: {
+    position: 'relative',
     width: '100%',
+    height: 112,
   },
-  desfechoColLabel: {
+  widgetTooltip: {
+    position: 'absolute',
+    top: -26,
+    transform: [{ translateX: -38 }],
+    backgroundColor: '#18181B',
+    borderRadius: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    alignItems: 'center',
+    zIndex: 4,
+    ...sombra(2),
+  },
+  widgetTooltipVal: {
     fontSize: 11,
-    fontWeight: '800',
-    color: theme.colors.dark,
+    fontWeight: '900',
+    color: theme.colors.white,
+  },
+  widgetTooltipSub: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#A1A1AA',
+  },
+  widgetEixoXRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  widgetEixoBtn: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 4,
+    borderRadius: 4,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  widgetEixoBtnAtivo: {
+    backgroundColor: '#EEF2FF',
+  },
+  widgetEixoTxt: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: theme.colors.gray,
+  },
+  widgetEixoTxtAtivo: {
+    fontWeight: '900',
+    color: '#4F46E5',
   },
   raioXBlocoWrapper: {
     gap: 18,
