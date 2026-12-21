@@ -353,7 +353,12 @@ def loader_materias_supabase(data_materias):
     conn = get_db_connection()
     cursor = conn.cursor()
 
-    sql_check = "SELECT id FROM materias WHERE codigo_materia = %s LIMIT 1;"
+    sql_check = """
+        SELECT id FROM materias
+        WHERE UPPER(TRIM(codigo_materia)) = UPPER(TRIM(%s))
+          AND COALESCE(NULLIF(TRIM(nivel_de_ensino), ''), 'GRADUAÇÃO') = %s
+        LIMIT 1;
+    """
     sql_update = """
         UPDATE materias
         SET nome = %s,
@@ -361,14 +366,15 @@ def loader_materias_supabase(data_materias):
             ementa = %s,
             creditos = %s,
             carga_horaria = %s,
+            nivel_de_ensino = %s,
             departamento_id = COALESCE((SELECT id FROM departamentos WHERE nome = %s LIMIT 1), departamento_id)
-        WHERE codigo_materia = %s;
+        WHERE id = %s;
     """
     sql_insert = """
         INSERT INTO materias (
-            id, codigo_materia, nome, slug, ementa, creditos, carga_horaria, departamento_id
+            id, codigo_materia, nome, slug, ementa, creditos, carga_horaria, nivel_de_ensino, departamento_id
         ) VALUES (
-            %s, %s, %s, %s, %s, %s, %s,
+            %s, %s, %s, %s, %s, %s, %s, %s,
             COALESCE((SELECT id FROM departamentos WHERE nome = %s LIMIT 1), (SELECT id FROM departamentos LIMIT 1))
         );
     """
@@ -385,10 +391,11 @@ def loader_materias_supabase(data_materias):
         codigo_mat = m.get("codigo", "").strip()
         nome_mat = m.get("nome", "").strip()
         depto_nome = m.get("departamento", "").strip()
+        nivel_mat = (m.get("nivel_de_ensino") or "GRADUAÇÃO").strip().upper() or "GRADUAÇÃO"
         slug_mat = m.get("slug") or slugify(f"{codigo_mat}-{nome_mat}")
 
         try:
-            cursor.execute(sql_check, (codigo_mat,))
+            cursor.execute(sql_check, (codigo_mat, nivel_mat))
             existente = cursor.fetchone()
 
             if existente:
@@ -398,8 +405,9 @@ def loader_materias_supabase(data_materias):
                     m.get("ementa", ""),
                     int(m.get("creditos") or 0),
                     int(m.get("carga_horaria") or 0),
+                    nivel_mat,
                     depto_nome,
-                    codigo_mat,
+                    existente[0],
                 )
                 cursor.execute(sql_update, payload_update)
             else:
@@ -411,6 +419,7 @@ def loader_materias_supabase(data_materias):
                     m.get("ementa", ""),
                     int(m.get("creditos") or 0),
                     int(m.get("carga_horaria") or 0),
+                    nivel_mat,
                     depto_nome,
                 )
                 cursor.execute(sql_insert, payload_insert)
@@ -515,6 +524,7 @@ def loader_turmas_supabase(
     data_turmas: Any,
     semestre: str = "2026.2",
     batch_size: int = 200,
+    nivel_padrao: str = "GRADUAÇÃO",
 ) -> int:
     """
     Carrega turmas para o Supabase (PostgreSQL), vinculando com materias e professores.
@@ -542,8 +552,21 @@ def loader_turmas_supabase(
     print("==========================================")
 
     # 1. Carrega caches de apoio para resolução rápida em memória
-    cursor.execute("SELECT UPPER(TRIM(codigo_materia)), id FROM materias;")
-    materia_map = {row[0]: row[1] for row in cursor.fetchall()}
+    nivel_default_norm = (nivel_padrao or "GRADUAÇÃO").strip().upper() or "GRADUAÇÃO"
+    cursor.execute(
+        """
+        SELECT UPPER(TRIM(codigo_materia)),
+               COALESCE(NULLIF(UPPER(TRIM(nivel_de_ensino)), ''), 'GRADUAÇÃO'),
+               id
+        FROM materias;
+        """
+    )
+    materia_map_nivel: dict[tuple[str, str], str] = {}
+    materia_map: dict[str, str] = {}
+    for cod, nivel, mid in cursor.fetchall():
+        materia_map_nivel[(cod, nivel)] = mid
+        if cod not in materia_map or nivel == "GRADUAÇÃO":
+            materia_map[cod] = mid
 
     cursor.execute("SELECT UPPER(TRIM(nome_completo)), id FROM professores;")
     prof_rows = cursor.fetchall()
@@ -566,15 +589,17 @@ def loader_turmas_supabase(
         default_depto_id = row[0] if row else str(uuid.uuid4())
 
     # 2. Pré-insere matérias faltantes para garantir integridade referencial (FK)
-    materias_a_inserir = {}
+    materias_a_inserir: dict[tuple[str, str], tuple[Any, ...]] = {}
     for t in data_turmas:
         c_code = (t.get("course_code") or "").strip().upper()
-        if c_code and c_code not in materia_map and c_code not in materias_a_inserir:
+        nivel_turma = (t.get("nivel_de_ensino") or nivel_default_norm).strip().upper() or nivel_default_norm
+        chave = (c_code, nivel_turma)
+        if c_code and chave not in materia_map_nivel and c_code not in materia_map and chave not in materias_a_inserir:
             c_name = (t.get("course_name") or c_code).strip()
             depto_nome = (t.get("departamento") or "").strip().upper()
             depto_id = depto_map.get(depto_nome) or default_depto_id
             slug_base = slugify(f"{c_code}-{c_name}")[:180]
-            materias_a_inserir[c_code] = (
+            materias_a_inserir[chave] = (
                 str(uuid.uuid4()),
                 depto_id,
                 c_code,
@@ -583,22 +608,26 @@ def loader_turmas_supabase(
                 "",
                 4,
                 60,
+                nivel_turma,
             )
 
     if materias_a_inserir:
         print(f"ℹ️ Encontradas {len(materias_a_inserir)} matérias ainda não cadastradas. Registrando...")
         sql_insert_materia = """
-            INSERT INTO materias (id, departamento_id, codigo_materia, nome, slug, ementa, creditos, carga_horaria)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO materias (id, departamento_id, codigo_materia, nome, slug, ementa, creditos, carga_horaria, nivel_de_ensino)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             ON CONFLICT (slug) DO UPDATE SET nome = EXCLUDED.nome
-            RETURNING codigo_materia, id;
+            RETURNING codigo_materia, COALESCE(NULLIF(UPPER(TRIM(nivel_de_ensino)), ''), 'GRADUAÇÃO'), id;
         """
         for item in materias_a_inserir.values():
             try:
                 cursor.execute(sql_insert_materia, item)
                 ret = cursor.fetchone()
                 if ret:
-                    materia_map[ret[0].upper()] = ret[1]
+                    cod_ret, nivel_ret, id_ret = ret[0].upper(), ret[1], ret[2]
+                    materia_map_nivel[(cod_ret, nivel_ret)] = id_ret
+                    if cod_ret not in materia_map or nivel_ret == "GRADUAÇÃO":
+                        materia_map[cod_ret] = id_ret
             except Exception:
                 pass
         conn.commit()
@@ -654,7 +683,12 @@ def loader_turmas_supabase(
     skipped = 0
     for t in data_turmas:
         c_code = (t.get("course_code") or "").strip().upper()
-        materia_id = materia_map.get(c_code)
+        nivel_turma = (t.get("nivel_de_ensino") or nivel_default_norm).strip().upper() or nivel_default_norm
+        materia_id = (
+            materia_map_nivel.get((c_code, nivel_turma))
+            or materia_map_nivel.get((c_code, "GRADUAÇÃO"))
+            or materia_map.get(c_code)
+        )
         if not materia_id:
             skipped += 1
             continue
@@ -777,7 +811,7 @@ def define_schema(metadata: MetaData) -> dict[str, Table]:
         metadata,
         Column("id", String(36), primary_key=True),
         Column("departamento_id", String(36), ForeignKey("departamentos.id"), nullable=False),
-        Column("codigo_materia", String(20), unique=True, nullable=False),
+        Column("codigo_materia", String(20), nullable=False),
         Column("nome", String(200), nullable=False),
         Column("slug", String(200), unique=True, nullable=False),
         Column("ementa", Text, nullable=True),
@@ -787,6 +821,7 @@ def define_schema(metadata: MetaData) -> dict[str, Table]:
         Column("pre_requisito", Text, nullable=True),
         Column("co_requisito", Text, nullable=True),
         Column("equivalencia", Text, nullable=True),
+        UniqueConstraint("codigo_materia", "nivel_de_ensino", name="materias_codigo_nivel_uniq"),
         extend_existing=True,
     )
 
@@ -1028,11 +1063,20 @@ def load_materias(
     t_mat = tables["materias"]
     materia_map: dict[str, str] = {}
 
-    existing = conn.execute(select(t_mat.c.id, t_mat.c.codigo_materia, t_mat.c.nome, t_mat.c.slug)).fetchall()
+    existing = conn.execute(
+        select(
+            t_mat.c.id,
+            t_mat.c.codigo_materia,
+            t_mat.c.nome,
+            t_mat.c.slug,
+            t_mat.c.nivel_de_ensino,
+        )
+    ).fetchall()
     used_slugs = {str(row[3]) for row in existing}
     for row in existing:
-        mid, code, name = str(row[0]), str(row[1]).upper(), str(row[2])
-        materia_map[code] = mid
+        mid, code, name, _, nivel = str(row[0]), str(row[1]).upper(), str(row[2]), row[3], (row[4] or "GRADUAÇÃO").strip().upper()
+        if code not in materia_map or nivel == "GRADUAÇÃO":
+            materia_map[code] = mid
         materia_map[name.lower()] = mid
 
     default_dept = dept_map.get("GERAL")
@@ -1120,6 +1164,7 @@ def load_materias(
                 ementa=None,
                 creditos=cred,
                 carga_horaria=ch,
+                nivel_de_ensino="GRADUAÇÃO",
             )
         )
         materia_map[code] = mid

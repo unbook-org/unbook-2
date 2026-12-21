@@ -51,7 +51,7 @@ class CursoGraduacao(models.Model):
 class Materia(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     departamento = models.ForeignKey(Departamento, on_delete=models.CASCADE, related_name="materias")
-    codigo_materia = models.CharField(max_length=20, unique=True, db_index=True)  # CIC0004
+    codigo_materia = models.CharField(max_length=20, db_index=True)  # CIC0004
     nome = models.CharField(max_length=200)
     slug = models.SlugField(max_length=200, unique=True)
     ementa = models.TextField(blank=True, null=True)
@@ -68,6 +68,12 @@ class Materia(models.Model):
         db_table = "materias"
         verbose_name = "Matéria"
         verbose_name_plural = "Matérias"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["codigo_materia", "nivel_de_ensino"],
+                name="materias_codigo_nivel_uniq",
+            )
+        ]
 
     def __str__(self):
         return f"{self.codigo_materia} - {self.nome}"

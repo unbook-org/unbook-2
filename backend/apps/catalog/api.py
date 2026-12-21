@@ -1,6 +1,7 @@
 from typing import Optional
 from uuid import UUID
 
+from django.db.models import Case, Count, IntegerField, Q, Value, When
 from ninja import Router
 
 from apps.catalog.meilisearch_client import buscar_autocomplete_meili
@@ -46,7 +47,7 @@ def autocomplete_catalogo(
     sinônimos da UnB (c1, apc, f1, ed...) e sugestão de autocompletar para Tab.
     Suporta tipo='todos' (disciplinas + docentes relacionados), 'disciplinas' ou 'docentes'.
     """
-    from catalog.models import Professor
+    from catalog.models import Materia, Professor
 
     termo_limpo = termo.strip()
     limit_seguro = max(1, min(limit, 10))
@@ -54,6 +55,7 @@ def autocomplete_catalogo(
 
     def _map_materia(h: dict) -> dict:
         return {
+            "id": h.get("id"),
             "codigo_materia": h.get("codigo_materia", ""),
             "nome": h.get("nome", ""),
             "creditos": h.get("creditos"),
@@ -112,15 +114,102 @@ def autocomplete_catalogo(
 
         disciplinas = [_map_materia(h) for h in (res_mat["hits"] if res_mat else [])]
         docentes = [_map_professor(h) for h in (res_prof["hits"] if res_prof else [])]
+        sugestao = (res_mat or {}).get("sugestao_tab") or (res_prof or {}).get("sugestao_tab")
+        total_disc = res_mat["total_estimado"] if res_mat else 0
+        total_doc = res_prof["total_estimado"] if res_prof else 0
+
+        # Fallback instantâneo para PostgreSQL quando Meilisearch estiver desativado/indisponível
+        if res_mat is None:
+            qs_mat = Materia.objects.select_related("departamento").annotate(
+                total_turmas=Count("turmas", distinct=True)
+            )
+            if dept_str:
+                qs_mat = qs_mat.filter(departamento_id=dept_str)
+            if termo_limpo:
+                qs_mat = qs_mat.filter(
+                    Q(codigo_materia__icontains=termo_limpo) | Q(nome__icontains=termo_limpo)
+                ).annotate(
+                    prioridade_match=Case(
+                        When(codigo_materia__iexact=termo_limpo, then=Value(0)),
+                        When(codigo_materia__istartswith=termo_limpo, then=Value(1)),
+                        When(nome__istartswith=termo_limpo, then=Value(2)),
+                        default=Value(3),
+                        output_field=IntegerField(),
+                    ),
+                    prioridade_nivel=Case(
+                        When(nivel_de_ensino__iexact="GRADUAÇÃO", then=Value(0)),
+                        default=Value(1),
+                        output_field=IntegerField(),
+                    ),
+                ).order_by("prioridade_match", "prioridade_nivel", "-total_turmas", "nome")
+            else:
+                qs_mat = qs_mat.order_by("-total_turmas", "nome")
+
+            total_disc = qs_mat.count()
+            mats_fallback = list(qs_mat[:3])
+            disciplinas = [
+                {
+                    "id": str(m.id),
+                    "codigo_materia": m.codigo_materia,
+                    "nome": m.nome,
+                    "creditos": m.creditos,
+                    "total_turmas": m.total_turmas,
+                    "nivel_de_ensino": m.nivel_de_ensino,
+                    "departamento": (
+                        {"codigo": m.departamento.codigo, "nome": m.departamento.nome}
+                        if m.departamento
+                        else None
+                    ),
+                    "destaque": None,
+                }
+                for m in mats_fallback
+            ]
+            if not sugestao and termo_limpo and mats_fallback:
+                top_m = mats_fallback[0]
+                if top_m.codigo_materia.lower().startswith(termo_limpo.lower()) and len(top_m.codigo_materia) > len(termo_limpo):
+                    sugestao = termo_limpo + top_m.codigo_materia[len(termo_limpo):]
+                elif top_m.nome.lower().startswith(termo_limpo.lower()) and len(top_m.nome) > len(termo_limpo):
+                    sugestao = termo_limpo + top_m.nome[len(termo_limpo):]
+
+        if res_prof is None:
+            qs_prof = Professor.objects.select_related("departamento")
+            if dept_str:
+                qs_prof = qs_prof.filter(departamento_id=dept_str)
+            if termo_limpo:
+                qs_prof = qs_prof.filter(nome_completo__icontains=termo_limpo)
+            total_doc = qs_prof.count()
+            docentes = [
+                {
+                    "id": str(p.id),
+                    "nome_completo": p.nome_completo,
+                    "slug": p.slug,
+                    "url_foto": p.url_foto,
+                    "titulo_academico": p.titulo_academico,
+                    "departamento": (
+                        {
+                            "id": str(p.departamento_id),
+                            "codigo": p.departamento.codigo,
+                            "nome": p.departamento.nome,
+                        }
+                        if p.departamento
+                        else None
+                    ),
+                    "destaque": None,
+                }
+                for p in qs_prof.order_by("nome_completo")[:2]
+            ]
 
         # Se a busca encontrou matérias mas poucos docentes pelo nome, busca docentes que dão essas matérias
         if disciplinas and len(docentes) < 2:
-            codigos = [d["codigo_materia"] for d in disciplinas if d.get("codigo_materia")]
+            materia_ids = [d["id"] for d in disciplinas if d.get("id")]
             existentes = {p["id"] for p in docentes}
             profs_relacionados = (
                 Professor.objects.select_related("departamento")
-                .filter(turmas__materia__codigo_materia__in=codigos)
-                .distinct()[: 4]
+                .filter(
+                    Q(turmas__materia_id__in=materia_ids)
+                    | Q(turmas_docentes__materia_id__in=materia_ids)
+                )
+                .distinct()[:4]
             )
             for p in profs_relacionados:
                 pid = str(p.id)
@@ -149,9 +238,7 @@ def autocomplete_catalogo(
                 if len(docentes) >= 2:
                     break
 
-        total_disc = res_mat["total_estimado"] if res_mat else len(disciplinas)
-        total_doc = max(res_prof["total_estimado"] if res_prof else 0, len(docentes))
-        sugestao = (res_mat or {}).get("sugestao_tab") or (res_prof or {}).get("sugestao_tab")
+        total_doc = max(total_doc, len(docentes))
         return {
             "items": [],
             "disciplinas": disciplinas[:3],
@@ -245,7 +332,7 @@ def buscar_materias(
 )
 def get_materia(request, codigo: str, nivel: str | None = None):
     """Retorna todos os dados da matéria, incluindo pré-requisitos com nome e turmas."""
-    return fetch_materia_detalhe(codigo)
+    return fetch_materia_detalhe(codigo, nivel)
 
 
 @router.get(

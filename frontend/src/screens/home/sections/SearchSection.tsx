@@ -28,7 +28,7 @@ import {
   formatarNomeProfessor,
   obterIniciaisDocente,
 } from '../../../utils/formatadorTexto';
-import { nivelDaApi, type NivelEnsino } from '../../../utils/nivelEnsino';
+import { estiloNivelEnsino, nivelDaApi, type NivelEnsino } from '../../../utils/nivelEnsino';
 
 const ATRASO_AUTOCOMPLETE_MS = 120;
 const MIN_CARACTERES_AUTOCOMPLETE = 2;
@@ -1784,6 +1784,7 @@ function ItemMateriaCard({
   const deptoFormatado = materia.departamento
     ? formatarNomeDepartamentoLimpo(materia.departamento.nome)
     : null;
+  const nivelVisual = estiloNivelEnsino(materia.nivel_de_ensino, materia.nome);
 
   return (
     <Pressable
@@ -1800,7 +1801,12 @@ function ItemMateriaCard({
       accessibilityRole="button"
       accessibilityLabel={`Ver detalhes de ${materia.codigo_materia} - ${nomeFormatado}`}
     >
-      <View style={styles.materiaCodeBadge}>
+      <View
+        style={[
+          styles.materiaCodeBadge,
+          { backgroundColor: nivelVisual.corSolida },
+        ]}
+      >
         <Text style={styles.materiaCodeText}>{materia.codigo_materia}</Text>
       </View>
 
@@ -1809,6 +1815,19 @@ function ItemMateriaCard({
           {nomeFormatado}
         </Text>
         <View style={styles.materiaMetaRow}>
+          <View
+            style={[
+              styles.miniMetaPill,
+              {
+                backgroundColor: nivelVisual.bg,
+                borderColor: nivelVisual.borda,
+              },
+            ]}
+          >
+            <Text style={[styles.miniMetaPillText, { color: nivelVisual.corTexto }]}>
+              {nivelVisual.rotulo}
+            </Text>
+          </View>
           {deptoFormatado && (
             <Text style={styles.materiaDeptText} numberOfLines={1}>
               {deptoFormatado} ({materia.departamento!.codigo})

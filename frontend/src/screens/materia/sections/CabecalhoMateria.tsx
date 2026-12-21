@@ -17,6 +17,7 @@ import {
   formatarNomeProfessor,
 } from '../../../utils/formatadorTexto';
 import { semestreAtual } from '../../../utils/horario';
+import { estiloNivelEnsino } from '../../../utils/nivelEnsino';
 import { coresMateria, sombra } from '../estilos';
 import { IconeCapelo, IconeDocumento, IconeRelogio, IconeVoltar } from '../icones';
 import type { SecaoMateria } from './TituloSecao';
@@ -128,6 +129,7 @@ export function CabecalhoMateria({
   const nomeMateriaFormatado = formatarNomeProfessor(materia.nome);
   const nomeDeptoFormatado = formatarNomeDepartamentoLimpo(materia.departamento?.nome);
   const capa = selecionarCapaDepartamento(materia.departamento?.codigo, materia.departamento?.nome);
+  const nivelVisual = estiloNivelEnsino(materia.nivel_de_ensino, materia.nome);
 
   const temResumoIA = Boolean(materia.resumo_ia?.resumo_claro);
   const [modoOriginal, setModoOriginal] = useState(false);
@@ -183,8 +185,23 @@ export function CabecalhoMateria({
           {/* Linha superior: Título à esquerda + 3 métricas à direita */}
           <View style={[styles.topoGrid, isCompacto && styles.topoGridEmpilhado]}>
             <View style={styles.colunaTitulo}>
-              <View style={styles.tagMateria}>
-                <Text style={styles.textoTagMateria}>MATÉRIAS</Text>
+              <View style={styles.tagsTopoLinha}>
+                <View style={styles.tagMateria}>
+                  <Text style={styles.textoTagMateria}>MATÉRIAS</Text>
+                </View>
+                <View
+                  style={[
+                    styles.tagMateria,
+                    {
+                      backgroundColor: nivelVisual.bg,
+                      borderColor: nivelVisual.borda,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.textoTagMateria, { color: nivelVisual.corTexto }]}>
+                    {nivelVisual.rotulo}
+                  </Text>
+                </View>
               </View>
 
               <Text
@@ -408,6 +425,12 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'flex-start',
     gap: 10,
+  },
+  tagsTopoLinha: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   tagMateria: {
     backgroundColor: theme.colors.secondary,

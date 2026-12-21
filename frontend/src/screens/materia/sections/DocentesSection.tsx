@@ -1266,6 +1266,14 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 780,
     zIndex: 2,
+    ...(Platform.OS === 'web'
+      ? ({
+          animationName: 'overlaySpringIn',
+          animationDuration: '0.28s',
+          animationTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
+          animationFillMode: 'both',
+        } as object)
+      : null),
   },
   modalPreviewContainer: {
     width: '100%',
