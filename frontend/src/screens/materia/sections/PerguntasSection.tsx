@@ -61,10 +61,10 @@ export function PerguntasSection({ materia }: PerguntasSectionProps) {
   }, [materia, nomeMateria]);
 
   return (
-    <View ref={secaoRef} style={styles.faixaExterna}>
+    <View ref={secaoRef} style={[styles.faixaExterna, isMobile && styles.faixaExternaMobile]}>
       <View style={[styles.container, isMobile && styles.containerMobile]}>
         <View style={[styles.grid, empilhado && styles.gridEmpilhado]}>
-          <View style={styles.colunaEsquerda}>
+          <View style={[styles.colunaEsquerda, empilhado && styles.colunaEmpilhada]}>
             <TituloSecao
               tag="06 / PERGUNTAS FREQUENTES"
               corTag={theme.colors.warning}
@@ -73,7 +73,7 @@ export function PerguntasSection({ materia }: PerguntasSectionProps) {
             />
           </View>
 
-          <View style={styles.colunaDireita}>
+          <View style={[styles.colunaDireita, empilhado && styles.colunaEmpilhada]}>
             {perguntas.map((item, idx) => {
               const aberto = indiceAberto === idx;
               return (
@@ -119,6 +119,10 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.white,
     paddingVertical: 52,
   },
+  faixaExternaMobile: {
+    paddingTop: 32,
+    paddingBottom: 44,
+  },
   container: {
     width: '100%',
     maxWidth: 1400,
@@ -145,6 +149,12 @@ const styles = StyleSheet.create({
     flex: 1.25,
     width: '100%',
     gap: 10,
+  },
+  colunaEmpilhada: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    width: '100%',
   },
   item: {
     width: '100%',

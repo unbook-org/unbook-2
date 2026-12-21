@@ -85,6 +85,7 @@ export function CircularRevealModal({
   patternColor = '#1F1F1F',
 }: CircularRevealModalProps) {
   const { width, height } = useWindowDimensions();
+  const isMobile = width < 768;
   const [circleAnim] = useState(() => new Animated.Value(0));
   const [contentAnim] = useState(() => new Animated.Value(0));
   const [patternAnim] = useState(() => new Animated.Value(0));
@@ -160,8 +161,10 @@ export function CircularRevealModal({
 
   const targetWidth = Math.min(contentMaxWidth, Math.max(280, width - 36));
   const finalTop = originRect
-    ? Math.max(24, Math.min(originRect.y, Math.max(24, height - 560)))
-    : 32;
+    ? Math.max(headerLabel ? 64 : 24, Math.min(originRect.y, Math.max(64, height - 560)))
+    : headerLabel
+      ? (isMobile ? 64 : 56)
+      : 32;
 
   const deltaX = originRect ? originCenterX - width / 2 : 0;
   const deltaY = originRect ? originRect.y - finalTop : 0;
@@ -321,7 +324,13 @@ export function CircularRevealModal({
 
         {/* Barra fixa no canto superior direito da tela */}
         {headerLabel ? (
-          <Animated.View style={[styles.topRightCornerBar, { opacity: contentAnim }]}>
+          <Animated.View
+            style={[
+              styles.topRightCornerBar,
+              isMobile && styles.topRightCornerBarMobile,
+              { opacity: contentAnim },
+            ]}
+          >
             <Text style={styles.topRightLabel}>{headerLabel}</Text>
             <Pressable
               onPress={fecharComAnimacao}
@@ -342,6 +351,7 @@ export function CircularRevealModal({
           style={styles.scroll}
           contentContainerStyle={[
             styles.scrollContent,
+            headerLabel ? { paddingTop: isMobile ? 64 : 60 } : null,
             originRect
               ? {
                   justifyContent: 'flex-start',
@@ -440,6 +450,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  topRightCornerBarMobile: {
+    top: 12,
+    left: 16,
+    right: 16,
+    justifyContent: 'space-between',
   },
   topRightLabel: {
     fontSize: 10.5,
