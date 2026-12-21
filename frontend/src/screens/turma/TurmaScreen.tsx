@@ -24,6 +24,7 @@ import {
   ComentariosTurmaSection,
   HeroTurmaSection,
   ModalAvaliacaoTurma,
+  RaioXSalaDetalhadoSection,
   RaioXTurmaSection,
   TurmasOfertadasSection,
 } from './sections';
@@ -421,10 +422,8 @@ export function TurmaScreen({
                 emojiPrincipal={emojiPrincipal}
                 totalAvaliacoes={resultados.passei + resultados.tranquei + resultados.reprovei}
                 emojiContagens={emojiContagens}
-                indicadores={indicadores}
                 resultados={resultados}
                 analiseTexto={analiseTexto}
-                cargaHoraria={materia.carga_horaria}
                 onAbrirAvaliacao={() => setModalAvaliacaoAberto(true)}
               />
             </View>
@@ -449,9 +448,23 @@ export function TurmaScreen({
 
             <CubeTransition
               color={theme.colors.secondary}
-              targetBgColor="#1349EB"
+              targetBgColor={theme.colors.white}
               direction="down"
               flipX={true}
+            />
+
+            <View nativeID="secao-turma-raio-x-sala">
+              <RaioXSalaDetalhadoSection
+                indicadores={indicadores}
+                cargaHoraria={materia.carga_horaria}
+              />
+            </View>
+
+            <CubeTransition
+              color={theme.colors.white}
+              targetBgColor="#1349EB"
+              direction="down"
+              flipX={false}
             />
 
             <View nativeID="secao-turma-comentarios" style={styles.secaoAzul}>

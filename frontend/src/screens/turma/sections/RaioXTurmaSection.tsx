@@ -6,6 +6,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -151,10 +152,8 @@ interface RaioXTurmaSectionProps {
   emojiPrincipal: string;
   totalAvaliacoes: number;
   emojiContagens: Record<string, number>;
-  indicadores: IndicadorMetodologia[];
   resultados: EstatisticasResultado;
   analiseTexto: string;
-  cargaHoraria?: number;
   onAbrirAvaliacao: () => void;
 }
 
@@ -162,10 +161,8 @@ export function RaioXTurmaSection({
   emojiPrincipal,
   totalAvaliacoes,
   emojiContagens,
-  indicadores,
   resultados,
   analiseTexto,
-  cargaHoraria = 60,
   onAbrirAvaliacao,
 }: RaioXTurmaSectionProps) {
   const { width } = useWindowDimensions();
@@ -174,8 +171,6 @@ export function RaioXTurmaSection({
 
   const [hoverEmojiCard, setHoverEmojiCard] = useState(false);
   const [hoverDesfecho, setHoverDesfecho] = useState(false);
-  const [hoverSimulador, setHoverSimulador] = useState(false);
-  const [faltasSimuladas, setFaltasSimuladas] = useState(2);
 
   const itemPrincipal =
     VIBES_TURMA.find((item) => item.emoji === emojiPrincipal) ?? VIBES_TURMA[5];
@@ -193,24 +188,6 @@ export function RaioXTurmaSection({
   const pctTranquei = Math.round((resultados.tranquei / totalResultados) * 100);
   const pctReprovei = Math.max(0, 100 - pctPassei - pctTranquei);
   const insightDesfecho = obterInsightDesfecho(pctPassei, pctTranquei, pctReprovei);
-
-  // Cálculo do simulador de faltas (regra UnB: mínimo 75% de presença => máx 25% de faltas)
-  const cargaEfetiva = cargaHoraria > 0 ? cargaHoraria : 60;
-  const maxHorasFalta = Math.floor(cargaEfetiva * 0.25);
-  const maxAulasFalta = Math.max(1, Math.floor(maxHorasFalta / 2));
-  const horasFaltadas = faltasSimuladas * 2;
-  const pctFaltasUsadas = Math.min(100, Math.round((faltasSimuladas / maxAulasFalta) * 100));
-  const aulasRestantes = Math.max(0, maxAulasFalta - faltasSimuladas);
-
-  const statusFalta =
-    faltasSimuladas > maxAulasFalta
-      ? { label: 'REPROVADO POR FALTA', cor: '#991B1B', bg: '#FEE2E2' }
-      : faltasSimuladas >= Math.max(1, maxAulasFalta - 1)
-        ? { label: 'LIMITE CRÍTICO', cor: '#92400E', bg: '#FEF3C7' }
-        : { label: 'FREQUÊNCIA SEGURA', cor: '#065F46', bg: '#D1FAE5' };
-
-  const indicadorChamada = indicadores.find((i) => i.id === 'chamada');
-  const outrosIndicadores = indicadores.filter((i) => i.id !== 'chamada');
 
   return (
     <ScrollRevealView style={styles.faixaExperiencia}>
@@ -273,44 +250,38 @@ export function RaioXTurmaSection({
             </View>
 
             <View style={styles.vibeHeroInline}>
-              <AnimatedEmoji emoji={itemPrincipal.emoji} size={isMobile ? 56 : 66} />
+              <View style={styles.vibeEmojiDestaqueWrap}>
+                <AnimatedEmoji emoji={itemPrincipal.emoji} size={isMobile ? 76 : 92} />
+              </View>
               <View style={styles.vibeHeroTextos}>
                 <Text style={styles.vibeHeroBadge}>{itemPrincipal.badge}</Text>
                 <Text style={styles.vibeHeroSub}>Expressão mais escolhida pelos alunos</Text>
               </View>
             </View>
 
-            <View style={styles.barraSegmentadaWrap}>
+            <View style={styles.barraSegmentadaVibesWrap}>
               {VIBES_TURMA.map((item) => {
                 const qtd = emojiContagens[item.emoji] ?? 0;
                 if (qtd <= 0) return null;
                 const corBloco = CORES_BLOCOS_VIBE[item.emoji] ?? theme.colors.primary;
+                const textoEscuro = item.emoji === '🥱';
                 return (
                   <View
                     key={item.emoji}
                     style={[
-                      styles.blocoSegmentado,
+                      styles.blocoSegmentadoVibe,
                       { flex: qtd, backgroundColor: corBloco },
                     ]}
-                  />
-                );
-              })}
-            </View>
-
-            <View style={styles.legendaVibesGrid}>
-              {VIBES_TURMA.map((item) => {
-                const qtd = emojiContagens[item.emoji] ?? 0;
-                const corBloco = CORES_BLOCOS_VIBE[item.emoji] ?? theme.colors.primary;
-                const ativo = item.emoji === itemPrincipal.emoji;
-                return (
-                  <View
-                    key={item.emoji}
-                    style={[styles.legendaItem, ativo && styles.legendaItemAtivo]}
                   >
-                    <View style={[styles.legendaDot, { backgroundColor: corBloco }]} />
-                    <AnimatedEmoji emoji={item.emoji} size={17} />
-                    <Text style={styles.legendaBadge}>{item.badge}</Text>
-                    <Text style={styles.legendaCount}>{qtd}</Text>
+                    <AnimatedEmoji emoji={item.emoji} size={20} />
+                    <Text
+                      style={[
+                        styles.blocoSegmentadoQtd,
+                        textoEscuro && styles.blocoSegmentadoQtdEscura,
+                      ]}
+                    >
+                      {qtd}
+                    </Text>
                   </View>
                 );
               })}
@@ -394,58 +365,177 @@ export function RaioXTurmaSection({
           </View>
         </View>
 
-        <View style={styles.divisorSecao} />
+      </View>
+    </ScrollRevealView>
+  );
+}
 
-        {/* ZIGUE-ZAGUE 3: Perguntas do Raio-X separadas em cards + Simulador de Faltas */}
-        <View style={styles.raioXBlocoWrapper}>
-          <View style={styles.raioXCabecalho}>
-            <View style={styles.tagMiniCardAzul}>
-              <Text style={styles.tagMiniCardAzulTxt}>RAIO-X DA SALA</Text>
-            </View>
-            <Text style={styles.zigTitulo}>Critérios, rotina e simulador de faltas</Text>
-          </View>
+interface RaioXSalaDetalhadoSectionProps {
+  indicadores: IndicadorMetodologia[];
+  cargaHoraria?: number;
+}
 
-          {/* Cards individuais das perguntas (Provas, Material, Monitoria) */}
-          <View
-            style={[
-              styles.perguntasCardsGrid,
-              Platform.OS === 'web'
-                ? ({
-                    display: 'grid',
-                    gridTemplateColumns: isDesktop
-                      ? 'repeat(3, minmax(0, 1fr))'
-                      : isMobile
-                        ? '1fr'
-                        : 'repeat(2, minmax(0, 1fr))',
-                    gap: '16px',
-                  } as object)
-                : null,
-            ]}
-          >
-            {outrosIndicadores.map((ind) => {
-              const desconsidera = ind.desconsidera ?? 0;
-              const total = Math.max(0.1, ind.sim + ind.nao + desconsidera);
-              const pctSim = Math.round((ind.sim / total) * 100);
+const OPCOES_FALTAS_FIXAS = [0, 2, 4, 6, 8];
+
+export function RaioXSalaDetalhadoSection({
+  indicadores,
+  cargaHoraria = 60,
+}: RaioXSalaDetalhadoSectionProps) {
+  const { width } = useWindowDimensions();
+  const isMobile = width < 768;
+  const isDesktop = width >= 980;
+
+  const [hoverSimulador, setHoverSimulador] = useState(false);
+  const [faltasSimuladas, setFaltasSimuladas] = useState(2);
+  const [faltasInput, setFaltasInput] = useState('2');
+
+  // Cálculo do simulador de faltas (regra UnB: mínimo 75% de presença => máx 25% de faltas)
+  const cargaEfetiva = cargaHoraria > 0 ? cargaHoraria : 60;
+  const maxHorasFalta = Math.floor(cargaEfetiva * 0.25);
+  const maxAulasFalta = Math.max(1, Math.floor(maxHorasFalta / 2));
+  const horasFaltadas = faltasSimuladas * 2;
+  const pctFaltasUsadas = Math.min(100, Math.round((faltasSimuladas / maxAulasFalta) * 100));
+  const aulasRestantes = Math.max(0, maxAulasFalta - faltasSimuladas);
+
+  const atualizarFaltas = (novoValor: number) => {
+    const limitado = Math.max(0, Math.min(maxAulasFalta + 8, novoValor));
+    setFaltasSimuladas(limitado);
+    setFaltasInput(String(limitado));
+  };
+
+  const aoDigitarFaltas = (texto: string) => {
+    const somenteDigitos = texto.replace(/[^0-9]/g, '');
+    setFaltasInput(somenteDigitos);
+    if (somenteDigitos === '') {
+      setFaltasSimuladas(0);
+      return;
+    }
+    const parsed = parseInt(somenteDigitos, 10);
+    if (!Number.isNaN(parsed)) {
+      setFaltasSimuladas(Math.max(0, Math.min(maxAulasFalta + 8, parsed)));
+    }
+  };
+
+  const statusFalta =
+    faltasSimuladas > maxAulasFalta
+      ? { label: 'REPROVADO POR FALTA', cor: '#991B1B', bg: '#FEE2E2' }
+      : faltasSimuladas >= Math.max(1, maxAulasFalta - 1)
+        ? { label: 'LIMITE CRÍTICO', cor: '#92400E', bg: '#FEF3C7' }
+        : { label: 'FREQUÊNCIA SEGURA', cor: '#065F46', bg: '#D1FAE5' };
+
+  const indicadorChamada = indicadores.find((i) => i.id === 'chamada');
+  const outrosIndicadores = indicadores.filter((i) => i.id !== 'chamada');
+
+  return (
+    <ScrollRevealView style={styles.faixaExperiencia}>
+      <View style={[styles.container, isMobile && styles.containerMobile]}>
+        <TituloSecao
+          tag="03 / RAIO-X DA SALA"
+          corTag="#1349EB"
+          corTextoTag={theme.colors.white}
+          titulo="Critérios, rotina e simulador de faltas"
+          subtitulo="Veja o ritmo das avaliações, cobrança de presença e simule quantas faltas você ainda pode ter."
+        />
+
+        {/* Cards individuais das perguntas (Provas, Material, Monitoria) */}
+        <View
+          style={[
+            styles.perguntasCardsGrid,
+            Platform.OS === 'web'
+              ? ({
+                  display: 'grid',
+                  gridTemplateColumns: isDesktop
+                    ? 'repeat(3, minmax(0, 1fr))'
+                    : isMobile
+                      ? '1fr'
+                      : 'repeat(2, minmax(0, 1fr))',
+                  gap: '16px',
+                } as object)
+              : null,
+          ]}
+        >
+          {outrosIndicadores.map((ind) => {
+            const desconsidera = ind.desconsidera ?? 0;
+            const total = Math.max(0.1, ind.sim + ind.nao + desconsidera);
+            const pctSim = Math.round((ind.sim / total) * 100);
+            const pctNeg = Math.max(0, 100 - pctSim);
+            const veredito = obterVereditoPorcentagem(ind.id, pctSim);
+
+            return (
+              <View
+                key={ind.id}
+                style={[styles.perguntaCard, { backgroundColor: veredito.bgCard }]}
+              >
+                <View style={styles.perguntaCardTopo}>
+                  <View style={styles.perguntaIconBox}>
+                    {obterIconeIndicador(ind.id)}
+                  </View>
+                  <View style={styles.perguntaTagPill}>
+                    <Text style={[styles.perguntaTagTxt, { color: veredito.cor }]}>
+                      {veredito.tag}
+                    </Text>
+                  </View>
+                </View>
+
+                <Text style={styles.perguntaCardTitulo}>{ind.pergunta}</Text>
+                <Text style={[styles.perguntaCardVeredito, { color: veredito.cor }]}>
+                  {veredito.texto} ({pctSim}% vs {pctNeg}%)
+                </Text>
+
+                <BarraRaioXAnimada
+                  pctSim={pctSim}
+                  corPositiva={veredito.corBarra}
+                />
+              </View>
+            );
+          })}
+        </View>
+
+        {/* Card de Chamada (Esquerda) ↔ Simulador Interativo de Faltas (Direita) */}
+        <View
+          style={[
+            styles.zigZagRow,
+            Platform.OS === 'web'
+              ? ({
+                  display: 'grid',
+                  gridTemplateColumns: isDesktop ? '0.95fr 1.25fr' : '1fr',
+                  gap: '20px',
+                  alignItems: 'stretch',
+                } as object)
+              : null,
+          ]}
+        >
+          {indicadorChamada ? (
+            (() => {
+              const desconsidera = indicadorChamada.desconsidera ?? 0;
+              const total = Math.max(
+                0.1,
+                indicadorChamada.sim + indicadorChamada.nao + desconsidera,
+              );
+              const pctSim = Math.round((indicadorChamada.sim / total) * 100);
               const pctNeg = Math.max(0, 100 - pctSim);
-              const veredito = obterVereditoPorcentagem(ind.id, pctSim);
+              const veredito = obterVereditoPorcentagem('chamada', pctSim);
 
               return (
                 <View
-                  key={ind.id}
-                  style={[styles.perguntaCard, { backgroundColor: veredito.bgCard }]}
+                  style={[
+                    styles.perguntaCard,
+                    styles.chamadaCardFull,
+                    { backgroundColor: veredito.bgCard },
+                  ]}
                 >
                   <View style={styles.perguntaCardTopo}>
                     <View style={styles.perguntaIconBox}>
-                      {obterIconeIndicador(ind.id)}
+                      {obterIconeIndicador('chamada')}
                     </View>
                     <View style={styles.perguntaTagPill}>
                       <Text style={[styles.perguntaTagTxt, { color: veredito.cor }]}>
-                        {veredito.tag}
+                        PRESENÇA • {veredito.tag}
                       </Text>
                     </View>
                   </View>
 
-                  <Text style={styles.perguntaCardTitulo}>{ind.pergunta}</Text>
+                  <Text style={styles.perguntaCardTitulo}>{indicadorChamada.pergunta}</Text>
                   <Text style={[styles.perguntaCardVeredito, { color: veredito.cor }]}>
                     {veredito.texto} ({pctSim}% vs {pctNeg}%)
                   </Text>
@@ -454,154 +544,131 @@ export function RaioXTurmaSection({
                     pctSim={pctSim}
                     corPositiva={veredito.corBarra}
                   />
+
+                  <Text style={styles.chamadaNotaTxt}>
+                    Na UnB, é exigida frequência mínima de 75% das {cargaEfetiva}h da disciplina.
+                  </Text>
                 </View>
               );
-            })}
-          </View>
+            })()
+          ) : null}
 
-          {/* ZIGUE-ZAGUE 4: Card de Chamada (Esquerda) ↔ Simulador Interativo de Faltas (Direita) */}
+          {/* Simulador de Faltas baseado nas horas da matéria */}
           <View
-            style={[
-              styles.zigZagRow,
-              Platform.OS === 'web'
-                ? ({
-                    display: 'grid',
-                    gridTemplateColumns: isDesktop ? '0.95fr 1.25fr' : '1fr',
-                    gap: '20px',
-                    alignItems: 'stretch',
-                  } as object)
-                : null,
-            ]}
+            // @ts-expect-error - eventos de mouse no react-native-web
+            onMouseEnter={() => setHoverSimulador(true)}
+            onMouseLeave={() => setHoverSimulador(false)}
+            style={[styles.simuladorCard, hoverSimulador && styles.hoverLift]}
           >
-            {indicadorChamada ? (
-              (() => {
-                const desconsidera = indicadorChamada.desconsidera ?? 0;
-                const total = Math.max(
-                  0.1,
-                  indicadorChamada.sim + indicadorChamada.nao + desconsidera,
-                );
-                const pctSim = Math.round((indicadorChamada.sim / total) * 100);
-                const pctNeg = Math.max(0, 100 - pctSim);
-                const veredito = obterVereditoPorcentagem('chamada', pctSim);
-
-                return (
-                  <View
-                    style={[
-                      styles.perguntaCard,
-                      styles.chamadaCardFull,
-                      { backgroundColor: veredito.bgCard },
-                    ]}
-                  >
-                    <View style={styles.perguntaCardTopo}>
-                      <View style={styles.perguntaIconBox}>
-                        {obterIconeIndicador('chamada')}
-                      </View>
-                      <View style={styles.perguntaTagPill}>
-                        <Text style={[styles.perguntaTagTxt, { color: veredito.cor }]}>
-                          PRESENÇA • {veredito.tag}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <Text style={styles.perguntaCardTitulo}>{indicadorChamada.pergunta}</Text>
-                    <Text style={[styles.perguntaCardVeredito, { color: veredito.cor }]}>
-                      {veredito.texto} ({pctSim}% vs {pctNeg}%)
-                    </Text>
-
-                    <BarraRaioXAnimada
-                      pctSim={pctSim}
-                      corPositiva={veredito.corBarra}
-                    />
-
-                    <Text style={styles.chamadaNotaTxt}>
-                      Na UnB, é exigida frequência mínima de 75% das {cargaEfetiva}h da disciplina.
-                    </Text>
-                  </View>
-                );
-              })()
-            ) : null}
-
-            {/* Simulador de Faltas baseado nas horas da matéria */}
-            <View
-              // @ts-expect-error - eventos de mouse no react-native-web
-              onMouseEnter={() => setHoverSimulador(true)}
-              onMouseLeave={() => setHoverSimulador(false)}
-              style={[styles.simuladorCard, hoverSimulador && styles.hoverLift]}
-            >
-              <View style={styles.simuladorHeader}>
-                <View style={styles.simuladorHeaderLeft}>
-                  <CalendarCheck2 size={20} color="#1349EB" strokeWidth={2.4} />
-                  <Text style={styles.simuladorTitulo}>
-                    SIMULADOR DE FALTAS ({cargaEfetiva}h)
-                  </Text>
-                </View>
-
-                <View style={[styles.statusFaltaPill, { backgroundColor: statusFalta.bg }]}>
-                  <Text style={[styles.statusFaltaTxt, { color: statusFalta.cor }]}>
-                    {statusFalta.label}
-                  </Text>
-                </View>
+            <View style={styles.simuladorHeader}>
+              <View style={styles.simuladorHeaderLeft}>
+                <CalendarCheck2 size={20} color="#1349EB" strokeWidth={2.4} />
+                <Text style={styles.simuladorTitulo}>
+                  SIMULADOR DE FALTAS ({cargaEfetiva}h)
+                </Text>
               </View>
 
-              <Text style={styles.simuladorSub}>
-                Com {cargaEfetiva}h totais, você pode faltar até{' '}
-                <Text style={styles.simuladorDestaque}>
-                  {maxHorasFalta}h ({maxAulasFalta} dias de 2h)
-                </Text>{' '}
-                sem reprovar por falta.
-              </Text>
-
-              <View style={styles.simuladorControlesRow}>
-                <Text style={styles.simuladorLabel}>Aulas faltadas:</Text>
-
-                <View style={styles.stepperWrap}>
-                  <Pressable
-                    onPress={() => setFaltasSimuladas((f) => Math.max(0, f - 1))}
-                    style={styles.stepperBtn}
-                    accessibilityLabel="Diminuir faltas"
-                  >
-                    <Minus size={16} color={theme.colors.dark} strokeWidth={2.5} />
-                  </Pressable>
-
-                  <View style={styles.stepperValBox}>
-                    <Text style={styles.stepperValTxt}>
-                      {faltasSimuladas} {faltasSimuladas === 1 ? 'dia' : 'dias'} ({horasFaltadas}h)
-                    </Text>
-                  </View>
-
-                  <Pressable
-                    onPress={() => setFaltasSimuladas((f) => Math.min(maxAulasFalta + 4, f + 1))}
-                    style={styles.stepperBtn}
-                    accessibilityLabel="Aumentar faltas"
-                  >
-                    <Plus size={16} color={theme.colors.dark} strokeWidth={2.5} />
-                  </Pressable>
-                </View>
+              <View style={[styles.statusFaltaPill, { backgroundColor: statusFalta.bg }]}>
+                <Text style={[styles.statusFaltaTxt, { color: statusFalta.cor }]}>
+                  {statusFalta.label}
+                </Text>
               </View>
-
-              <View style={styles.simuladorBarraTrack}>
-                <View
-                  style={[
-                    styles.simuladorBarraFill,
-                    {
-                      width: `${pctFaltasUsadas}%`,
-                      backgroundColor:
-                        faltasSimuladas > maxAulasFalta
-                          ? '#DC2626'
-                          : faltasSimuladas >= maxAulasFalta - 1
-                            ? '#D97706'
-                            : '#009A5E',
-                    },
-                  ]}
-                />
-              </View>
-
-              <Text style={styles.simuladorResumoRodape}>
-                {faltasSimuladas > maxAulasFalta
-                  ? `Você ultrapassou o limite em ${horasFaltadas - maxHorasFalta}h.`
-                  : `Ainda restam ${aulasRestantes} ${aulasRestantes === 1 ? 'dia livre' : 'dias livres'} (${Math.max(0, maxHorasFalta - horasFaltadas)}h) dentro dos 25% permitidos.`}
-              </Text>
             </View>
+
+            <Text style={styles.simuladorSub}>
+              Com {cargaEfetiva}h totais, você pode faltar até{' '}
+              <Text style={styles.simuladorDestaque}>
+                {maxHorasFalta}h ({maxAulasFalta} dias de 2h)
+              </Text>{' '}
+              sem reprovar por falta.
+            </Text>
+
+            <View style={styles.simuladorControlesRow}>
+              <Text style={styles.simuladorLabel}>Aulas faltadas:</Text>
+
+              <View style={styles.stepperWrap}>
+                <Pressable
+                  onPress={() => atualizarFaltas(faltasSimuladas - 1)}
+                  style={styles.stepperBtn}
+                  accessibilityLabel="Diminuir faltas"
+                >
+                  <Minus size={16} color={theme.colors.dark} strokeWidth={2.5} />
+                </Pressable>
+
+                <View style={styles.stepperInputBox}>
+                  <TextInput
+                    value={faltasInput}
+                    onChangeText={aoDigitarFaltas}
+                    keyboardType="numeric"
+                    maxLength={2}
+                    style={styles.stepperTextInput}
+                    accessibilityLabel="Quantidade de aulas faltadas"
+                  />
+                  <Text style={styles.stepperHorasTxt}>
+                    {faltasSimuladas === 1 ? 'dia' : 'dias'} ({horasFaltadas}h)
+                  </Text>
+                </View>
+
+                <Pressable
+                  onPress={() => atualizarFaltas(faltasSimuladas + 1)}
+                  style={styles.stepperBtn}
+                  accessibilityLabel="Aumentar faltas"
+                >
+                  <Plus size={16} color={theme.colors.dark} strokeWidth={2.5} />
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={styles.simuladorPresetsRow}>
+              <Text style={styles.simuladorPresetsLabel}>Valores rápidos:</Text>
+              <View style={styles.simuladorPresetsPills}>
+                {OPCOES_FALTAS_FIXAS.map((qtd) => {
+                  const ativo = faltasSimuladas === qtd;
+                  return (
+                    <Pressable
+                      key={qtd}
+                      onPress={() => atualizarFaltas(qtd)}
+                      style={[
+                        styles.presetPill,
+                        ativo && styles.presetPillAtiva,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.presetPillTxt,
+                          ativo && styles.presetPillTxtAtivo,
+                        ]}
+                      >
+                        {qtd} {qtd === 1 ? 'falta' : 'faltas'}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+
+            <View style={styles.simuladorBarraTrack}>
+              <View
+                style={[
+                  styles.simuladorBarraFill,
+                  {
+                    width: `${pctFaltasUsadas}%`,
+                    backgroundColor:
+                      faltasSimuladas > maxAulasFalta
+                        ? '#DC2626'
+                        : faltasSimuladas >= maxAulasFalta - 1
+                          ? '#D97706'
+                          : '#009A5E',
+                  },
+                ]}
+              />
+            </View>
+
+            <Text style={styles.simuladorResumoRodape}>
+              {faltasSimuladas > maxAulasFalta
+                ? `Você ultrapassou o limite em ${horasFaltadas - maxHorasFalta}h.`
+                : `Ainda restam ${aulasRestantes} ${aulasRestantes === 1 ? 'dia livre' : 'dias livres'} (${Math.max(0, maxHorasFalta - horasFaltadas)}h) dentro dos 25% permitidos.`}
+            </Text>
           </View>
         </View>
       </View>
@@ -679,21 +746,32 @@ const styles = StyleSheet.create({
   vibeHeroInline: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-    paddingVertical: 4,
+    gap: 18,
+    paddingVertical: 6,
+  },
+  vibeEmojiDestaqueWrap: {
+    width: 108,
+    height: 108,
+    borderRadius: 14,
+    backgroundColor: theme.colors.white,
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...sombra(3),
   },
   vibeHeroTextos: {
     flex: 1,
-    gap: 2,
+    gap: 4,
   },
   vibeHeroBadge: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '900',
     color: theme.colors.dark,
     letterSpacing: 0.4,
   },
   vibeHeroSub: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '600',
     color: theme.colors.gray,
   },
@@ -701,6 +779,37 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: theme.colors.secondary,
+  },
+  barraSegmentadaVibesWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    width: '100%',
+  },
+  blocoSegmentadoVibe: {
+    minWidth: 56,
+    height: 44,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    ...sombra(2),
+  },
+  blocoSegmentadoQtd: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: theme.colors.white,
+    textShadowColor: 'rgba(0, 0, 0, 0.45)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
+  },
+  blocoSegmentadoQtdEscura: {
+    color: theme.colors.dark,
+    textShadowColor: 'transparent',
   },
   barraSegmentadaWrap: {
     flexDirection: 'row',
@@ -713,41 +822,6 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
-  },
-  legendaVibesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  legendaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: theme.colors.white,
-    borderWidth: 1.5,
-    borderColor: '#D6D3D1',
-    borderRadius: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  legendaItemAtivo: {
-    borderColor: theme.colors.dark,
-    backgroundColor: '#FEF9C3',
-  },
-  legendaDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 2,
-  },
-  legendaBadge: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: theme.colors.dark,
-  },
-  legendaCount: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: theme.colors.dark,
   },
   divisorSecao: {
     width: '100%',
@@ -935,18 +1009,68 @@ const styles = StyleSheet.create({
     ...sombra(2),
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
-  stepperValBox: {
+  stepperInputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     backgroundColor: theme.colors.white,
     borderWidth: 2,
     borderColor: theme.colors.dark,
     borderRadius: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
-  stepperValTxt: {
-    fontSize: 13,
+  stepperTextInput: {
+    width: 34,
+    fontSize: 15,
     fontWeight: '900',
     color: theme.colors.dark,
+    textAlign: 'center',
+    paddingVertical: 2,
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#1349EB',
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}),
+  },
+  stepperHorasTxt: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: theme.colors.darkCharcoal,
+  },
+  simuladorPresetsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  simuladorPresetsLabel: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: theme.colors.gray,
+  },
+  simuladorPresetsPills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  presetPill: {
+    backgroundColor: theme.colors.white,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  presetPillAtiva: {
+    backgroundColor: '#1349EB',
+  },
+  presetPillTxt: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
+  presetPillTxtAtivo: {
+    color: theme.colors.white,
   },
   simuladorBarraTrack: {
     height: 12,
