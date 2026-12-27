@@ -22,12 +22,12 @@ venv.bak/
 # Data Files (Evita subir arquivos grandes/dados brutos locais)
 fb_cookies.json
 data/backup/*
-!data/raw/.gitkeep
-!data/raw/legacy/
-!data/raw/legacy/.gitkeep
+data/raw/**
+!data/raw/**/
+!data/raw/**/.gitkeep
+data/entrada/
 data/processed/*
 !data/processed/.gitkeep
-!data/processed/legacy_reviews.json
 *.db
 *.sqlite3
 *.csv
@@ -58,3 +58,5 @@ docker-compose.override.yml
 .pytest_cache/
 .coverage
 htmlcov/
+tests/.tmp/
+tests/.pytest-tmp*/

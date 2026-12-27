@@ -77,8 +77,7 @@ yarn-error.log*
 
 # Data Pipeline (monorepo)
 data-pipeline/venv/
-data-pipeline/data/raw/
-data-pipeline/data/processed/
+# As regras de dados e as exceções .gitkeep ficam em data-pipeline/.gitignore.
 data-pipeline/fb_cookies.json
 data-pipeline/*.db
 data-pipeline/venv

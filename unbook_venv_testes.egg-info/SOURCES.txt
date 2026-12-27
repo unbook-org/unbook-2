@@ -1,0 +1,8 @@
+LICENSE
+README.md
+setup.py
+unbook_venv_testes.egg-info/PKG-INFO
+unbook_venv_testes.egg-info/SOURCES.txt
+unbook_venv_testes.egg-info/dependency_links.txt
+unbook_venv_testes.egg-info/requires.txt
+unbook_venv_testes.egg-info/top_level.txt

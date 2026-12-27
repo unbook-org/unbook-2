@@ -88,6 +88,12 @@ class Command(BaseCommand):
         api_key = os.environ.get("GEMINI_API_KEY")
         if not api_key:
             raise CommandError("Variável de ambiente GEMINI_API_KEY não configurada.")
+        modelo = os.environ.get("GEMINI_MODEL")
+        if not modelo:
+            raise CommandError(
+                "Variável de ambiente GEMINI_MODEL não configurada. "
+                "Escolha um modelo disponível na documentação oficial do Gemini."
+            )
 
         client = genai.Client(api_key=api_key)
 
@@ -121,7 +127,7 @@ class Command(BaseCommand):
             prompt = self._montar_prompt(materia)
             try:
                 response = client.models.generate_content(
-                    model="gemini-2.5-flash",
+                    model=modelo,
                     contents=prompt,
                     config=types.GenerateContentConfig(
                         system_instruction=SYSTEM_INSTRUCTION,

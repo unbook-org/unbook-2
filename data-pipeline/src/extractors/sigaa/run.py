@@ -10,7 +10,7 @@ from src.extractors.sigaa.scrapy_app.prof_info.spiders.info_spider import InfoSp
 from src.transformers.sigaa_cleaner import run_classes_cleaner, run_sigaa_cleaner
 from src.extractors.sigaa.seed.get_teacher_links import generate_seed_professores
 from src.utils.logger import get_logger
-from src.utils.paths import SIGAA_CLASSES_FILE, SIGAA_FINAL_RAW_FILE, SIGAA_PROCESSED_FILE, SIGAA_SEED_FILE
+from src.utils.paths import SIGAA_CLASSES_FILE, SIGAA_CLASSES_PROCESSED_FILE, SIGAA_FINAL_RAW_FILE, SIGAA_PROCESSED_FILE, SIGAA_SEED_FILE
 
 logger = get_logger("SIGAA-Orch")
 
@@ -19,6 +19,36 @@ class SigaaExtractor(BaseExtractor):
 
     def extract(self, limit: Optional[int] = None):
         return run_sigaa_pipeline(limit=limit)
+
+
+def montar_settings(limit: Optional[int]) -> dict:
+    """Configuração do Scrapy que não sobrecarrega o servidor da universidade."""
+    simultaneas = min(2, limit) if limit else 2
+    return {
+        "BOT_NAME": "ProfInfo",
+        "ROBOTSTXT_OBEY": True,
+        "COOKIES_ENABLED": False,
+        "FEED_EXPORT_ENCODING": "utf-8",
+        "CONCURRENT_REQUESTS": simultaneas,
+        "CONCURRENT_REQUESTS_PER_DOMAIN": simultaneas,
+        "DOWNLOAD_DELAY": 0.5,
+        "AUTOTHROTTLE_ENABLED": True,
+        "AUTOTHROTTLE_TARGET_CONCURRENCY": 1.0,
+        "RETRY_ENABLED": True,
+        "RETRY_TIMES": 2,
+        "RETRY_HTTP_CODES": [429, 500, 502, 503, 504],
+        "LOG_LEVEL": "WARNING",
+        "LOG_STDOUT": False,
+        "STATS_DUMP": False,
+        "FEEDS": {
+            str(SIGAA_FINAL_RAW_FILE): {
+                "format": "json",
+                "encoding": "utf8",
+                "overwrite": True,
+                "indent": 4,
+            }
+        },
+    }
 
 
 def run_sigaa_pipeline(
@@ -43,53 +73,25 @@ def run_sigaa_pipeline(
             logger.error(f"Erro ao extrair turmas do SIGAA: {e}")
 
     if scrape:
-        existe_seed = False
-        while existe_seed == False: #mantem no loop até gerar um seed ou decidir que ja gerou
+        seed_professores = os.path.join("data", "raw", "sigaa", "resp_selenium.json") #local com lista de professores
+        if not os.path.exists(seed_professores) and not generate_seed_professores():
+            raise RuntimeError(
+                f"A seed de docentes não foi criada ({seed_professores}). "
+                "Verifique o acesso ao SIGAA e o navegador antes de tentar de novo."
+            )
 
-            seed_professores = os.path.join("data", "raw", "sigaa", "resp_selenium.json") #local com lista de professores 
+        logger.info(f"Acessando {SIGAA_SEED_FILE.name} para extração de matérias e dados dos docentes...")
+        logger.info(f"Iniciando Spider Scrapy... Limite: {limit if limit else 'Todos'}")
 
-            if os.path.exists(seed_professores): #se já existe passa
-                existe_seed = True
-            else:
-                #seed nao existe, gerar uma nova:
-                if generate_seed_professores(): #se e quando gerar uma nova:
-                    existe_seed = True
+        SIGAA_FINAL_RAW_FILE.parent.mkdir(parents=True, exist_ok=True)
 
-        #só inicia se a seed existir
-        if existe_seed:
-            logger.info(f"Acessando {SIGAA_SEED_FILE.name} para extração de matérias e dados dos docentes...")
-            logger.info(f"Iniciando Spider Scrapy... Limite: {limit if limit else 'Todos'}")
-
-            SIGAA_FINAL_RAW_FILE.parent.mkdir(parents=True, exist_ok=True)
-
-            settings = {
-                "BOT_NAME": "ProfInfo",
-                "ROBOTSTXT_OBEY": False,
-                "COOKIES_ENABLED": False,
-                "FEED_EXPORT_ENCODING": "utf-8",
-                "CONCURRENT_REQUESTS": 32 if not limit or limit > 32 else limit,
-                "CONCURRENT_REQUESTS_PER_DOMAIN": 32 if not limit or limit > 32 else limit,
-                "DOWNLOAD_DELAY": 0.5,
-                "LOG_LEVEL": "WARNING",
-                "LOG_STDOUT": False,
-                "STATS_DUMP": False,
-                "FEEDS": {
-                    str(SIGAA_FINAL_RAW_FILE): {
-                        "format": "json",
-                        "encoding": "utf8",
-                        "overwrite": True,
-                        "indent": 4,
-                    }
-                },
-            }
-
-            try:
-                process = CrawlerProcess(settings)
-                process.crawl(InfoSpiderSpider, limit=limit)
-                process.start()
-                logger.info(f"✅ Spider finalizada. Dados brutos salvos em: {SIGAA_FINAL_RAW_FILE.name}")
-            except Exception as e:
-                logger.warning(f"Spider não executada ou já inicializada: {e}")
+        try:
+            process = CrawlerProcess(montar_settings(limit))
+            process.crawl(InfoSpiderSpider, limit=limit)
+            process.start()
+            logger.info(f"✅ Spider finalizada. Dados brutos salvos em: {SIGAA_FINAL_RAW_FILE.name}")
+        except Exception as e:
+            logger.warning(f"Spider não executada ou já inicializada: {e}")
 
         # Limpeza e unificação de docentes
         logger.info("Executando pipeline de limpeza e normalização do SIGAA...")

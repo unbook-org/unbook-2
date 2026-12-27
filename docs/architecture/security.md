@@ -66,6 +66,15 @@ flowchart LR
 3. **Ataques de Caráter Pessoal:** Algoritmos de moderação textual bloqueiam termos de cunho discriminatório, injurioso ou alheio ao escopo pedagógico da disciplina.
 4. **Descarte de Mensagens Inexpressivas (Junk):** Comentários com menos de 20 caracteres úteis ou formados por termos repetitivos (*"..."*, *"ok"*, *"teste"*, *"tr"*, *"nada a declarar"*) são descartados.
 
+### Coleta de opiniões no `data-pipeline`
+
+- `src/privacidade/` mascara dados pessoais e descarta dado sensível em memória, antes de gravar.
+- O autor vira HMAC-SHA256 com a chave `COLETA_HMAC_KEY`, com escopo por fonte. É pseudonimização: a LGPD continua valendo.
+- A detecção de nomes é por regras. Nome em minúsculas ou primeiro nome solto pode passar.
+- O scraper do Facebook fica desligado por padrão e não oculta a automação.
+- A Scraper IDE aceita só endereço local, sem CORS, e exige `Origin` próprio e JSON nos POSTs.
+- Autorização por fonte, retenção, expurgo e revisão humana ainda não existem (Fases 1 e 4).
+
 ---
 
 ## Conformidade com a Lei Geral de Proteção de Dados (LGPD)

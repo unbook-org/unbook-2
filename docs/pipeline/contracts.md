@@ -41,22 +41,37 @@ class TurmaItem:
 ```
 
 ### 3. Contrato de Avaliação Sanitizada (`ReviewContract`)
+
+É o que `extractors/legacy/parser.py` emite. A definição executável está em `data-pipeline/src/contratos/legacy.py`, e `tests/test_contrato_legacy.py` compara as duas.
+
 ```python
-from pydantic import BaseModel, Field
 from typing import Literal
+from pydantic import BaseModel, Field
+
+class NotaLegacy(BaseModel):
+    recommended: bool | None
+    didactics: int | float | None   # 0 a 10
+    emoji_vibe: str | None
+    grade_attained: None
+    difficulty: str | None
 
 class ReviewContract(BaseModel):
-    course_code: str
+    course_code: str | None
+    course_name: str | None
     professor_name: str
-    status_aprovacao: Literal["Passei", "Reprovei", "Tranquei"]
-    vibe_categoria: Literal["Sono", "Explosao_Mental", "Tranquilo", "Revolta", "Desafiador"]
-    chamada_obrigatoria: bool
-    prova_substitutiva: bool
-    monitoria_ativa: bool
-    cobranca_justa: bool
-    comentario: str = Field(min_length=20, max_length=2000)
-    hash_anonimo: str
+    campus: str | None
+    semester: str | None            # AAAA/P
+    rating: NotaLegacy
+    comment: str = Field(min_length=1)  # o parser descarta menos de 20 antes de mascarar
+    source: Literal["legacy"]
+    department: str | None
+    modality: str | None
+    evaluation_method: str | None
+    outcome: Literal["passed", "failed", "dropped"] | None
+    requer_atencao: bool  # máscara de nome incerta: revisar o texto
 ```
+
+Os campos de texto passam por `src/privacidade/` antes da gravação. Registro com dado sensível é descartado.
 
 ---
 
@@ -85,7 +100,7 @@ flowchart TD
 
 ### 3. Filtro de Ruído em Comentários
 - Descarta textos contendo apenas caracteres de pontuação ou expressões nulas (`"."`, `"..."`, `"ok"`, `"tr"`, `"n/a"`, `"teste"`).
-- Aplica regex para mascaramento de matrículas discentes da UnB (`\b[12][0-9]{7,8}\b`).
+- Mascara link, e-mail, CPF, telefone, matrícula, `@usuário` e nomes (`src/privacidade/limpeza.py`). Nome em minúsculas ou primeiro nome solto pode passar: a revisão humana continua necessária.
 
 ---
 

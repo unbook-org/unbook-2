@@ -1294,7 +1294,7 @@ HTML_PAGE = """<!DOCTYPE html>
     }
 
     async function stopCurrent() {
-      await fetch('/api/stop', { method: 'POST' });
+      await fetch('/api/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
       pollStatus();
     }
 
@@ -1385,25 +1385,34 @@ HTML_PAGE = """<!DOCTYPE html>
 """
 
 
+LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def is_local_host(header: str) -> bool:
+    """True se o cabeçalho Host aponta para a própria máquina (barra DNS rebinding)."""
+    try:
+        return urllib.parse.urlsplit(f"//{header}").hostname in LOCAL_HOSTS
+    except ValueError:
+        return False
+
+
 class ScraperIDEHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         return
 
-    def _send_cors_headers(self) -> None:
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-
-    def do_OPTIONS(self) -> None:
-        self.send_response(HTTPStatus.NO_CONTENT)
-        self._send_cors_headers()
-        self.end_headers()
+    def _refuse_post(self) -> int | None:
+        """Status de recusa de um POST, ou None se veio da própria tela."""
+        host = self.headers.get("Host", "")
+        if not is_local_host(host) or self.headers.get("Origin") != f"http://{host}":
+            return HTTPStatus.FORBIDDEN
+        if self.headers.get_content_type() != "application/json":
+            return HTTPStatus.UNSUPPORTED_MEDIA_TYPE
+        return None
 
     def _send_json(self, data: Any, status: int = 200) -> None:
         raw = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self._send_cors_headers()
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
@@ -1415,6 +1424,9 @@ class ScraperIDEHandler(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(length).decode("utf-8"))
 
     def do_GET(self) -> None:
+        if not is_local_host(self.headers.get("Host", "")):
+            self.send_error(HTTPStatus.FORBIDDEN)
+            return
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/":
             raw = HTML_PAGE.encode("utf-8")
@@ -1454,6 +1466,10 @@ class ScraperIDEHandler(BaseHTTPRequestHandler):
         self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:
+        refusal = self._refuse_post()
+        if refusal:
+            self.send_error(refusal)
+            return
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/api/preview":
             try:
@@ -1481,6 +1497,8 @@ class ScraperIDEHandler(BaseHTTPRequestHandler):
 
 
 def start_ide(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) -> None:
+    if host not in LOCAL_HOSTS:
+        raise ValueError(f"A IDE executa comandos e só aceita endereço local, não {host!r}.")
     server = ThreadingHTTPServer((host, port), ScraperIDEHandler)
     url = f"http://{host}:{port}"
     print(f"🚀 UnBook Scraper IDE rodando em {url}")

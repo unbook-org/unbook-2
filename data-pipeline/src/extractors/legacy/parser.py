@@ -1,9 +1,12 @@
 import csv
 import json
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from src.privacidade.catalogo_nomes import CatalogoNomes
+from src.privacidade.limpeza import limpar_texto, mascarar_contatos
 from src.transformers.clean_courses import clean_course_name, split_course_code_and_name
 from src.transformers.clean_professors import clean_professor_name, is_plausible_professor_name
 from src.utils.logger import get_logger
@@ -74,24 +77,29 @@ def find_legacy_csv(raw_dir: Path | None = None) -> Path | None:
     return matches[0] if matches else None
 
 
-def parse_reviews(input_path: Path) -> list[dict[str, Any]]:
+def ler_avaliacoes(input_path: Path) -> Iterator[dict[str, Any] | None]:
+    """Linhas do CSV no contrato, ainda COM dado pessoal; None para linha descartada."""
     with open(input_path, newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
         if not reader.fieldnames:
             raise ValueError(f"CSV sem cabeçalho: {input_path}")
         columns = _resolve_columns(reader.fieldnames)
-        records: list[dict[str, Any]] = []
-        skipped = 0
         for row in reader:
-            review = _row_to_review(row, columns)
-            if review is None:
-                skipped += 1
-                continue
-            records.append(review)
-        logger.info(
-            f"Parse concluído: {len(records)} avaliações válidas, {skipped} descartadas."
-        )
-        return records
+            yield _row_to_review(row, columns)
+
+
+def parse_reviews(input_path: Path) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    skipped = 0
+    catalogo = CatalogoNomes.dos_arquivos()
+    for review in ler_avaliacoes(input_path):
+        review = None if review is None else _remover_dados_pessoais(review, catalogo)
+        if review is None:
+            skipped += 1
+            continue
+        records.append(review)
+    logger.info(f"Parse concluído: {len(records)} avaliações válidas, {skipped} descartadas.")
+    return records
 
 
 def run_legacy_parser(
@@ -106,6 +114,9 @@ def run_legacy_parser(
             logger.info(f"Nenhum CSV bruto em data/raw/legacy/. Carregando {destination.name} existente...")
             with open(destination, "r", encoding="utf-8") as handle:
                 records = json.load(handle)
+            # O arquivo antigo não é reescrito: apagar o que há nele exige autorização.
+            catalogo = CatalogoNomes.dos_arquivos()
+            records = [r for r in (_remover_dados_pessoais(x, catalogo) for x in records) if r]
             if limit:
                 records = records[:limit]
             logger.info(f"✅ {len(records)} avaliações carregadas de {destination.name}")
@@ -126,6 +137,27 @@ def run_legacy_parser(
 
     logger.info(f"✅ {len(records)} avaliações válidas salvas em: {destination}")
     return records
+
+
+def _remover_dados_pessoais(
+    review: dict[str, Any], catalogo: CatalogoNomes
+) -> dict[str, Any] | None:
+    """Mascara os campos de texto; None quando o registro traz dado sensível."""
+    limpo = dict(review)
+    # O JSON já mascarado não dispara o sinal de novo: preserva o que veio marcado.
+    limpo["requer_atencao"] = bool(review.get("requer_atencao"))
+    for campo in ("comment", "evaluation_method"):
+        if limpo.get(campo):
+            resultado = limpar_texto(limpo[campo], frozenset(), catalogo)
+            if resultado.dado_sensivel:
+                return None
+            limpo[campo] = resultado.texto
+            limpo["requer_atencao"] |= resultado.requer_atencao
+    # Colunas curtas: o nome do professor fica, contato e documento não.
+    for campo in ("course_name", "professor_name", "campus", "department", "modality"):
+        if limpo.get(campo):
+            limpo[campo] = mascarar_contatos(limpo[campo])
+    return limpo
 
 
 def _resolve_columns(fieldnames: list[str]) -> dict[str, str]:
@@ -194,8 +226,6 @@ def _row_to_review(row: dict[str, str], columns: dict[str, str]) -> dict[str, An
 def _sanitize_comment(text: str) -> str:
     cleaned = re.sub(r"[ \t]+", " ", text or "")
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
-    cleaned = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "[email]", cleaned)
-    cleaned = re.sub(r"\b\d{10,11}\b", "[telefone]", cleaned)
     return cleaned.strip()
 
 

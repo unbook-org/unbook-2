@@ -19,6 +19,17 @@ def sqlite_db():
     return engine, tables
 
 
+def test_ensure_schema_recusa_banco_que_nao_e_sqlite():
+    class Dialeto:
+        name = "postgresql"
+
+    class Motor:
+        dialect = Dialeto()
+
+    with pytest.raises(RuntimeError, match="SQLite"):
+        ensure_schema(Motor())
+
+
 def test_slugify():
     assert slugify("Maria da Silva") == "maria-da-silva"
     assert slugify("CIC0004 - Algoritmos") == "cic0004-algoritmos"

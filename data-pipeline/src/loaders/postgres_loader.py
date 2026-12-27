@@ -851,7 +851,9 @@ def define_schema(metadata: MetaData) -> dict[str, Table]:
 
 
 def ensure_schema(engine: Engine) -> dict[str, Table]:
-    """Garante que as tabelas necessárias existam no banco."""
+    """Cria as tabelas de teste. Só SQLite: em produção o schema é do Django."""
+    if engine.dialect.name != "sqlite":
+        raise RuntimeError("ensure_schema só roda em SQLite; use as migrações do Django.")
     metadata = MetaData()
     tables = define_schema(metadata)
     metadata.create_all(engine, checkfirst=True)
@@ -899,7 +901,6 @@ def load_departamentos(
     campi_map: dict[str, str],
     profs: list[dict[str, Any]],
     classes: list[dict[str, Any]],
-    reviews: Optional[list[dict[str, Any]]] = None,
 ) -> dict[str, str]:
     """Extrai e insere departamentos únicos, retornando mapa identificador -> id."""
     t_dept = tables["departamentos"]
@@ -912,11 +913,6 @@ def load_departamentos(
 
     for c in classes:
         d = c.get("departamento")
-        if d:
-            raw_dept_strings.add(d)
-
-    for r in (reviews or []):
-        d = r.get("department")
         if d:
             raw_dept_strings.add(d)
 
@@ -1057,9 +1053,8 @@ def load_materias(
     dept_map: dict[str, str],
     profs: list[dict[str, Any]],
     classes: list[dict[str, Any]],
-    reviews: Optional[list[dict[str, Any]]] = None,
 ) -> dict[str, str]:
-    """Extrai e insere disciplinas únicas de todas as fontes."""
+    """Extrai e insere disciplinas únicas do SIGAA."""
     t_mat = tables["materias"]
     materia_map: dict[str, str] = {}
 
@@ -1103,25 +1098,6 @@ def load_materias(
                 "nome": nome or code,
                 "ch": 60,
                 "dept": c.get("departamento"),
-            }
-
-    for r in (reviews or []):
-        code = (r.get("course_code") or "").strip().upper()
-        nome = clean_course_name(r.get("course_name"))
-        if code and code not in candidates:
-            candidates[code] = {
-                "codigo": code,
-                "nome": nome or code,
-                "ch": 60,
-                "dept": r.get("department"),
-            }
-        elif not code and nome and nome.lower() not in materia_map:
-            synth_code = f"LEG{slugify(nome)[:4].upper()}{len(candidates)+1:03d}"
-            candidates[synth_code] = {
-                "codigo": synth_code,
-                "nome": nome,
-                "ch": 60,
-                "dept": r.get("department"),
             }
 
     for code, m in candidates.items():

@@ -172,18 +172,26 @@ python -c "from src.transformers.sigaa_cleaner import run_classes_cleaner; run_c
 
 #### 💬 Squad Social (Comunidades & Redes)
 
-> **Nota de Segurança:** Para raspar novos dados do Facebook, garanta que o arquivo `fb_cookies.json` com sua sessão válida esteja presente na raiz (este arquivo é estritamente ignorado pelo Git).
+> **Fonte desativada por padrão.** O scraper com cookies só roda com `COLETA_FACEBOOK_ATIVO=true`, depois de o time decidir e autorizar.
+
+`social` e `legacy` exigem `COLETA_HMAC_KEY` (mínimo 32 bytes, diferente de `ANONYMOUS_SALT`; veja `.env.example`). Os dados pessoais são removidos em memória, antes de gravar. A remoção é por regras: a revisão humana continua necessária.
+
+A raspagem registra `ALERTA` no log em duas situações: falha de seletor em posts, ou volume zero ou abaixo de metade da última coleta normal com o mesmo número de rolagens. A referência fica em `data/processed/social_volume.json` (só contagens); se a queda for real, apague o arquivo.
 
 ```bash
-# Apenas processar e anonimizar o dump local existente (data/raw/social/facebook_dump_dom.json)
+# Processar um dump local antigo (data/raw/social/facebook_dump_dom.json), sem rede
 python main.py --source social
 
-# Forçar nova raspagem no Facebook via Playwright + Limpeza
-python main.py --source social --scrape-facebook
+# Levar o social para a fila de revisão (fonte `facebook` autorizada em coleta_fontes).
+# Sem --fonte, só gera o JSON limpo. O link do post fica em memória e não é gravado.
+# Link e data absoluta dependem de o DOM do Facebook os expor (não verificado no site real).
+python main.py --source social --fonte <uuid>
 
-# Nova raspagem com limite de registros para validação
-python main.py --source social --scrape-facebook --limit 10
+# Listar arquivos antigos com possível dado pessoal (não apaga nada)
+python -m src.utils.dados_antigos
 ```
+
+A IDE (`python main.py --ide`) executa comandos: ela só aceita endereço local e recusa requisições de outra origem.
 
 #### 📦 Squad Legacy (Formulário de avaliações)
 
@@ -195,6 +203,27 @@ O dump bruto do Google Forms fica em `data/raw/legacy/` (gitignored). O parser e
 
 python main.py --source legacy
 # Saída: data/processed/legacy_reviews.json
+```
+
+#### 📥 Importador genérico (CSV/JSON até a fila de revisão)
+
+Use somente dados fictícios: a carga recusa a execução (`DadosReaisBloqueadosError`) sem `COLETA_DADOS_FICTICIOS=true`, que declara que os dados são fictícios. A limpeza de nomes tem limite conhecido; dados reais só serão liberados por mudança no código, depois da avaliação de privacidade com zero vazamento. A fonte precisa existir em `coleta_fontes`, ativa, com autorização e retenção preenchidas, e `COLETA_HMAC_KEY` definida. Aplique antes as migrações do backend (`python manage.py migrate`). Ainda não há tela no Django Admin: cadastre a fonte pelo `python manage.py shell`.
+
+```bash
+# mapa.json: {"texto": "relato", "autor": "nome", "publicado_em": "data"}
+python main.py --source generico --arquivo data/entrada/relatos.csv --fonte <uuid> --mapa mapa.json
+```
+
+Toda opinião entra como `em_revisao`. Reimportar o mesmo conteúdo não cria linhas.
+
+**O arquivo de entrada é apagado após a carga** (em caso de falha, ele fica). Importe uma cópia se precisar do original.
+
+Mensagem editada com o mesmo ID substitui o texto antigo e volta para `em_revisao`. Sem coluna de ID, o ID deriva do conteúdo: a versão editada entra como mensagem nova.
+
+O CSV do formulário UnBook 1.0 usa uma fonte com `plataforma = legacy` e não precisa de mapeamento:
+
+```bash
+python main.py --source legacy --arquivo data/entrada/avaliacoes.csv --fonte <uuid>
 ```
 
 #### 🚀 Execução Geral (Pipeline Completo)

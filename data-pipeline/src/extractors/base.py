@@ -1,5 +1,7 @@
 from abc import ABC, abstractmethod
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
+
+from src.contratos.mensagens import MensagemColetada
 
 class BaseExtractor(ABC):
     """
@@ -14,3 +16,7 @@ class BaseExtractor(ABC):
         Deve retornar os dados brutos ou o caminho do arquivo gerado.
         """
         pass
+
+    def coletar(self, limite: Optional[int] = None) -> Iterator[MensagemColetada]:
+        """Mensagens no formato comum. Só conectores de opinião implementam."""
+        raise NotImplementedError

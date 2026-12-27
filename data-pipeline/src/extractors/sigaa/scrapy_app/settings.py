@@ -32,27 +32,22 @@ FEED_EXPORT_ENCODING = "utf-8"
 
 
 # ==============================================================================
-# 🏎️ 2. GUIA DE ACELERAÇÃO (VELOCIDADE MÁXIMA)
+# 🐢 2. LIMITES DE REQUISIÇÃO
 # ==============================================================================
-# Ajuste os valores abaixo como se fossem as marchas do seu scraper.
+# O SIGAA é um servidor da universidade: no máximo 2 requisições simultâneas.
 
-# CONCURRENT_REQUESTS: Quantas requisições o Scrapy pode fazer ao mesmo tempo (Global).
-# Padrão é 16. Você aumentou para 32. Se sua internet for rápida e o PC aguentar, tente 64 ou 128.
-CONCURRENT_REQUESTS = 32
+CONCURRENT_REQUESTS = 2
+CONCURRENT_REQUESTS_PER_DOMAIN = 2
 
-# CONCURRENT_REQUESTS_PER_DOMAIN: Como estamos raspando apenas o SIGAA (um único domínio),
-# esse é o limitador real. Se estiver 16, ele só fará 16 por vez, mesmo que o Global seja 32.
-# DICA: Iguale este valor ao CONCURRENT_REQUESTS (ex: 32) para liberar todo o potencial.
-CONCURRENT_REQUESTS_PER_DOMAIN = 16
-
-# DOWNLOAD_DELAY: Tempo de espera (em segundos) entre as requisições para o mesmo site.
-# Atualmente em 0.25s (4 requisições por segundo por domínio). 
-# Para modo turbo, mude para 0.1 ou até 0 (sem limite, disparando o mais rápido possível).
+# DOWNLOAD_DELAY: espera mínima, em segundos, entre requisições ao mesmo site.
 DOWNLOAD_DELAY = 0.5
 
-# AUTOTHROTTLE_ENABLED: Regulador automático de velocidade. 
-# Quando False, o Scrapy ignora a carga do servidor e baixa na velocidade máxima bruta ditada acima.
-AUTOTHROTTLE_ENABLED = False
+# AUTOTHROTTLE_ENABLED: aumenta o atraso quando o servidor responde devagar.
+AUTOTHROTTLE_ENABLED = True
+
+# Novas tentativas limitadas para bloqueio temporário e erro do servidor.
+RETRY_TIMES = 2
+RETRY_HTTP_CODES = [429, 500, 502, 503, 504]
 
 # DOWNLOAD_TIMEOUT: Tempo máximo (em segundos) que o Scrapy espera o site responder.
 # O padrão é 180s. Você ajustou para 10s, o que é excelente para não prender a fila de requisições.

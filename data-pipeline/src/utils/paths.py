@@ -22,6 +22,7 @@ SOCIAL_RAW_DIR = RAW_DATA_DIR / "social"
 SOCIAL_COOKIES_FILE = BASE_DIR / "fb_cookies.json"  # Ou dentro de data/raw/social/
 SOCIAL_DUMP_DOM_FILE = SOCIAL_RAW_DIR / "facebook_dump_dom.json"
 SOCIAL_PROCESSED_FILE = PROCESSED_DATA_DIR / "social_parsed.json"
+SOCIAL_VOLUME_FILE = PROCESSED_DATA_DIR / "social_volume.json"  # só contagens
 
 # Caminhos específicos - Legacy (formulário de avaliações)
 LEGACY_RAW_DIR = RAW_DATA_DIR / "legacy"

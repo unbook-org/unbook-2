@@ -1,10 +1,32 @@
-import json
-import re
-from pathlib import Path
-from src.utils.paths import SOCIAL_DUMP_DOM_FILE, SOCIAL_PROCESSED_FILE
-from src.utils.logger import get_logger
+"""Transforma os posts raspados em mensagens, sem gravar nada."""
 
-logger = get_logger("squad.social.parser")
+import re
+from collections import Counter
+from datetime import datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+from src.contratos.mensagens import MensagemColetada, fonte_id_de
+from src.privacidade.pseudonimos import id_externo_derivado
+
+FONTE_ID = fonte_id_de("facebook", "grupo-unbook")
+
+_DIAS_POR_UNIDADE = {
+    "min": 1 / 1440,
+    "h": 1 / 24,
+    "hr": 1 / 24,
+    "hora": 1 / 24,
+    "d": 1,
+    "dia": 1,
+    "sem": 7,
+    "semana": 7,
+    "m": 30,
+    "mês": 30,
+    "mes": 30,
+    "a": 365,
+    "ano": 365,
+}
+
 
 def clean_reply_text(raw_text: str, reply_author: str) -> str:
     lines = [line.strip() for line in raw_text.split('\n') if line.strip()]
@@ -20,48 +42,94 @@ def clean_reply_text(raw_text: str, reply_author: str) -> str:
     clean_lines = [l for l in lines if not any(re.match(p, l, re.IGNORECASE) for p in junk_patterns)]
     return " ".join(clean_lines)
 
-def run_social_parser(input_path: Path = SOCIAL_DUMP_DOM_FILE, output_path: Path = SOCIAL_PROCESSED_FILE):
-    if not input_path.exists():
-        logger.error(f"❌ Arquivo não encontrado: {input_path}")
-        return []
 
-    logger.info(f"Acessando {input_path.name} para limpeza e estruturação...")
-    with open(input_path, 'r', encoding='utf-8') as f:
-        raw_data = json.load(f)
+def data_aproximada(tempo: str, agora: datetime) -> datetime | None:
+    """Converte "3 sem" em data aproximada; None se não der para saber."""
+    achado = re.match(r"\s*(\d+)\s*([^\W\d_]+)", tempo)
+    if not achado:
+        return None
+    unidade = achado.group(2).lower()
+    dias = _DIAS_POR_UNIDADE.get(unidade) or _DIAS_POR_UNIDADE.get(re.sub(r"(es|s)$", "", unidade))
+    return agora - timedelta(days=int(achado.group(1)) * dias) if dias else None
 
-    structured_posts = []
-    for item in raw_data:
-        if not item.get("replies"):
+
+def data_exata(valor: str | None) -> datetime | None:
+    """Lê data ISO 8601 com fuso; None se ausente, inválida ou sem fuso."""
+    try:
+        data = datetime.fromisoformat((valor or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return data if data.tzinfo else None
+
+
+def _data_e_precisao(
+    absoluta: str | None, relativa: str, agora: datetime
+) -> tuple[datetime | None, str]:
+    exata = data_exata(absoluta)
+    if exata:
+        return exata, "exata"
+    aproximada = data_aproximada(relativa, agora)
+    return aproximada, "aproximada" if aproximada else "desconhecida"
+
+
+def _autor_e_tempo(meta: str) -> tuple[str | None, str]:
+    achado = re.search(r"(?:Comentário|Resposta) de (.+?)(?: há (.+))?$", meta.strip())
+    if not achado:
+        return None, ""
+    autor = re.split(r" (?:ao comentário|à resposta) de ", achado.group(1))[0].strip()
+    return autor, (achado.group(2) or "").strip()
+
+
+def para_mensagens(
+    posts: list[dict[str, Any]], agora: datetime, fonte_id: UUID = FONTE_ID
+) -> list[MensagemColetada]:
+    """Só posts com resposta viram mensagens: a pergunta e cada resposta."""
+    mensagens: list[MensagemColetada] = []
+    vistos: Counter[tuple[str | None, str]] = Counter()
+
+    def derivado(autor: str | None, texto: str) -> str:
+        # Sem a data: ela é relativa à coleta e mudaria o ID a cada execução.
+        vistos[(autor, texto)] += 1
+        return id_externo_derivado(autor, None, texto, vistos[(autor, texto)])
+
+    for post in posts:
+        respostas = []
+        for resposta in post.get("replies", []):
+            autor, tempo = _autor_e_tempo(resposta.get("meta", ""))
+            texto = clean_reply_text(resposta.get("raw_text", ""), autor or "")
+            if len(texto) > 5:
+                respostas.append((resposta, autor, tempo, texto))
+        if not respostas:
             continue
 
-        clean_replies = []
-        for reply in item.get("replies", []):
-            meta = reply.get("meta", "")
-            raw_text = reply.get("raw_text", "")
-
-            match = re.search(r"(?:Comentário|Resposta) de (.+?) há (.+)", meta)
-            reply_author = match.group(1).strip() if match else "Anônimo"
-            reply_time = match.group(2).strip() if match else ""
-
-            final_text = clean_reply_text(raw_text, reply_author)
-            if len(final_text) > 5:
-                clean_replies.append({
-                    "author": reply_author,
-                    "time_ago": reply_time,
-                    "content": final_text
-                })
-
-        if clean_replies:
-            structured_posts.append({
-                "source": "facebook_dom",
-                "post_author": item.get("author", "Anônimo"),
-                "question": item.get("question", ""),
-                "replies": clean_replies
-            })
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, 'w', encoding='utf-8') as f:
-        json.dump(structured_posts, f, ensure_ascii=False, indent=4)
-
-    logger.info(f"✅ {len(structured_posts)} posts estruturados salvos em: {output_path.name}")
-    return structured_posts
+        autor_post = post.get("author")
+        autor_post = None if autor_post == "Anônimo" else autor_post
+        pergunta = post.get("question", "")
+        id_post = post.get("id") or derivado(autor_post, pergunta)
+        publicado_em, precisao = _data_e_precisao(post.get("published_at"), "", agora)
+        mensagens.append(
+            MensagemColetada(
+                fonte_id=fonte_id,
+                id_externo=id_post,
+                autor_ref=autor_post,
+                texto=pergunta,
+                link=post.get("url"),
+                publicado_em=publicado_em,
+                precisao_data=precisao,
+            )
+        )
+        for resposta, autor, tempo, texto in respostas:
+            publicado_em, precisao = _data_e_precisao(resposta.get("published_at"), tempo, agora)
+            mensagens.append(
+                MensagemColetada(
+                    fonte_id=fonte_id,
+                    id_externo=resposta.get("id") or derivado(autor, texto),
+                    link=resposta.get("url"),
+                    id_externo_pai=id_post,
+                    autor_ref=autor,
+                    texto=texto,
+                    publicado_em=publicado_em,
+                    precisao_data=precisao,
+                )
+            )
+    return mensagens
