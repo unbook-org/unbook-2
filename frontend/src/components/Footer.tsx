@@ -147,10 +147,6 @@ export function Footer({ onPressSchedule, onPressAbout, onPressHowItWorks, onPre
               }}
             />
             <FooterLink
-              label="Sobre o UnBook"
-              onPress={() => onPressAbout ? onPressAbout() : handleOpenUrl('/sobre')}
-            />
-            <FooterLink
               label="Como Funciona"
               onPress={() => onPressHowItWorks ? onPressHowItWorks() : handleOpenUrl('/como-funciona')}
             />

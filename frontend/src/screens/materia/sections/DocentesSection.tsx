@@ -1068,6 +1068,7 @@ const styles = StyleSheet.create({
     width: 164,
     alignItems: 'center',
     gap: 8,
+    borderRadius: 10
   },
   bolaGrupoWrapper: {
     width: 196,
@@ -1142,10 +1143,11 @@ const styles = StyleSheet.create({
   },
   avatarBordaPreta: {
     position: 'relative',
-    borderRadius: 72,
+    borderRadius: 9999,
     borderWidth: 2.5,
     borderColor: theme.colors.dark,
     backgroundColor: theme.colors.dark,
+    overflow: 'hidden',
   },
   avatarSelecionado: {
     borderWidth: 3.5,

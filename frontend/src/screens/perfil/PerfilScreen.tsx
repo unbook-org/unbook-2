@@ -16,11 +16,13 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Check,
   CheckCircle2,
   Coins,
   Gift,
   LogOut,
   MessageSquareText,
+  Pencil,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -44,9 +46,9 @@ import {
   type TransacaoUnbookins,
 } from '../../services/auth';
 import { formatarNomeProfessor } from '../../utils/formatadorTexto';
+import { formatarEntradaSemestre } from '../../utils/horario';
 import { estiloNivelEnsino } from '../../utils/nivelEnsino';
 import { sombra } from '../materia/estilos';
-import { TituloSecao } from '../materia/sections/TituloSecao';
 
 export const STICKERS_AVATAR = [
   { id: 'capivara_alfa', emoji: '🎓', rotulo: 'UnB', bg: '#DBEAFE' },
@@ -61,8 +63,23 @@ export function obterEmojiAvatar(id?: string | null): string {
   return STICKERS_AVATAR.find((item) => item.id === id)?.emoji ?? '🎓';
 }
 
-function obterCorAvatar(id?: string | null): string {
+export function obterCorAvatar(id?: string | null): string {
   return STICKERS_AVATAR.find((item) => item.id === id)?.bg ?? '#DBEAFE';
+}
+
+function extrairMatricula(email?: string | null): string {
+  const parteLocal = (email || '').split('@')[0]?.trim();
+  return parteLocal || 'UNB';
+}
+
+function gerarBarrasCodigo(chave: string): number[] {
+  const seed = chave || 'unbook-unb';
+  const barras: number[] = [];
+  for (let i = 0; i < 18; i += 1) {
+    const code = seed.charCodeAt(i % seed.length) + i * 7;
+    barras.push((code % 3) + 1);
+  }
+  return barras;
 }
 
 function formatarDataPtBr(iso?: string | null): string {
@@ -167,7 +184,8 @@ export function PerfilScreen({
 }: PerfilScreenProps) {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
-  const isDesktop = width >= 1040;
+  const isDesktop = width >= 1440;
+  const reducedMotion = useReducedMotion();
   const { usuario, token, autenticado, carregandoSessao, atualizarPerfil, sair } = useAuth();
 
   const [ultimoId, setUltimoId] = useState<string | null>(null);
@@ -178,6 +196,9 @@ export function PerfilScreen({
   const [exibirCurso, setExibirCurso] = useState(true);
   const [perfilPrivado, setPerfilPrivado] = useState(false);
 
+  const [pickerAvatarAberto, setPickerAvatarAberto] = useState(false);
+  const [pickerAnim] = useState(() => new Animated.Value(0));
+
   const [salvando, setSalvando] = useState(false);
   const [erroSalvar, setErroSalvar] = useState<string | null>(null);
   const [sucessoSalvar, setSucessoSalvar] = useState(false);
@@ -186,6 +207,24 @@ export function PerfilScreen({
   const [carregandoAtividade, setCarregandoAtividade] = useState(false);
   const [erroAtividade, setErroAtividade] = useState<string | null>(null);
   const [tentativaAtividade, setTentativaAtividade] = useState(0);
+
+  useEffect(() => {
+    if (!pickerAvatarAberto) {
+      pickerAnim.setValue(0);
+      return;
+    }
+    if (reducedMotion) {
+      pickerAnim.setValue(1);
+      return;
+    }
+    pickerAnim.setValue(0);
+    Animated.timing(pickerAnim, {
+      toValue: 1,
+      duration: 180,
+      easing: curva.saida,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [pickerAvatarAberto, pickerAnim, reducedMotion]);
 
   if (usuario && usuario.id !== ultimoId) {
     setUltimoId(usuario.id);
@@ -295,7 +334,16 @@ export function PerfilScreen({
   return (
     <SafeAreaView style={styles.safeArea}>
       <CartoonAnimationStyles />
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scroll,
+          !carregandoSessao &&
+            autenticado &&
+            usuario &&
+            (isMobile ? styles.scrollPadFooterMobile : styles.scrollPadFooter),
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         <Navbar
           onPressLogo={onVoltar}
           onPressExplore={onVoltar}
@@ -344,87 +392,288 @@ export function PerfilScreen({
           </View>
         ) : (
           <View style={styles.conteudo}>
-            {/* BANDA 1: Cabeçalho do Perfil */}
+            {/* BANDA 1: Crachá Estudantil UnBook (full-bleed no container) */}
             <View style={styles.faixaHeader}>
-              <View style={[styles.container, isMobile && styles.containerMobile]}>
-                <Pressable
-                  onPress={onVoltar}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.voltarBtn, pressed && styles.pressScale]}
+              {/* Faixa superior verde UnB ocupando toda a largura */}
+              <View style={styles.crachaFaixaTopo}>
+                <View
+                  style={[
+                    styles.crachaFaixaInner,
+                    isMobile && styles.crachaFaixaInnerMobile,
+                  ]}
                 >
-                  <ArrowLeft size={16} color={theme.colors.dark} strokeWidth={2.5} />
-                  <Text style={styles.voltarTxt}>Voltar ao início</Text>
-                </Pressable>
-
-                <View style={[styles.headerRow, !isDesktop && styles.headerRowStack]}>
-                  <View style={[styles.headerTituloCol, !isDesktop && styles.colFullWidth]}>
-                    <TituloSecao
-                      tag="01 / MEU PERFIL"
-                      corTag={theme.colors.primary}
-                      corTextoTag={theme.colors.white}
-                      titulo={usuario.apelido_anonimo}
-                      subtitulo={usuario.email}
-                    />
+                  <View style={styles.crachaFaixaEsquerda}>
+                    <Pressable
+                      onPress={onVoltar}
+                      accessibilityRole="button"
+                      accessibilityLabel="Voltar para o início"
+                      style={({ pressed }) => [
+                        styles.headerVoltarBtn,
+                        pressed && styles.pressScale,
+                      ]}
+                    >
+                      <ArrowLeft size={15} color={theme.colors.dark} strokeWidth={2.6} />
+                      <Text style={styles.headerVoltarTxt}>Voltar</Text>
+                    </Pressable>
+                    <Text style={styles.crachaTituloInst}>
+                      CREDENCIAL ESTUDANTIL · UNBOOK
+                    </Text>
                   </View>
 
-                  <View style={[styles.kpisRow, isMobile && styles.kpisRowMobile]}>
-                    <View style={[styles.kpiBox, styles.kpiAmarelo, isMobile && styles.kpiBoxMobile]}>
-                      <Text style={[styles.kpiValor, isMobile && styles.kpiValorMobile]}>U$ {saldoExibido}</Text>
-                      <Text style={styles.kpiLabel}>UNBOOKINS</Text>
+                  <View style={[styles.crachaKpisInline, isMobile && styles.crachaKpisInlineMobile]}>
+                    <View
+                      style={[
+                        styles.crachaKpiPill,
+                        isMobile && styles.crachaKpiPillMobile,
+                        styles.kpiAmarelo,
+                      ]}
+                    >
+                      <Coins size={isMobile ? 13 : 15} color={theme.colors.dark} strokeWidth={2.6} />
+                      <Text
+                        style={[
+                          styles.crachaKpiPillTxt,
+                          isMobile && styles.crachaKpiPillTxtMobile,
+                        ]}
+                      >
+                        U$ {saldoExibido}
+                      </Text>
                     </View>
-                    <View style={[styles.kpiBox, styles.kpiAzul, isMobile && styles.kpiBoxMobile]}>
-                      <Text style={[styles.kpiValor, isMobile && styles.kpiValorMobile]}>{usuario.avaliacoes_count}</Text>
-                      <Text style={styles.kpiLabel}>AVALIAÇÕES</Text>
+                    <View
+                      style={[
+                        styles.crachaKpiPill,
+                        isMobile && styles.crachaKpiPillMobile,
+                        styles.kpiAzul,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.crachaKpiPillTxt,
+                          isMobile && styles.crachaKpiPillTxtMobile,
+                        ]}
+                      >
+                        {usuario.avaliacoes_count}{' '}
+                        {usuario.avaliacoes_count === 1 ? 'AVALIAÇÃO' : 'AVALIAÇÕES'}
+                      </Text>
                     </View>
-                    <View style={[styles.kpiBox, styles.kpiVerde, isMobile && styles.kpiBoxMobile]}>
-                      <Text style={[styles.kpiValor, isMobile && styles.kpiValorMobile]}>{usuario.semestre_ingresso || 'UnB'}</Text>
-                      <Text style={styles.kpiLabel}>INGRESSO</Text>
+                    <View
+                      style={[
+                        styles.crachaKpiPill,
+                        isMobile && styles.crachaKpiPillMobile,
+                        styles.kpiClaro,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.crachaKpiPillTxt,
+                          isMobile && styles.crachaKpiPillTxtMobile,
+                        ]}
+                      >
+                        INGRESSO {semestreIngresso || usuario.semestre_ingresso || 'UnB'}
+                      </Text>
                     </View>
                   </View>
                 </View>
               </View>
-            </View>
 
-            {/* BANDA 2: Caixa de Edição (Largura cheia, formato de caixas UnBook) */}
-            <View style={styles.faixaBranca}>
-              <View style={[styles.container, isMobile && styles.containerMobile]}>
-                <View style={styles.caixaCartoon}>
-                  <View style={styles.caixaHeaderBar}>
-                    <Text style={styles.caixaHeaderTitle}>EDITAR SEUS DADOS E PRIVACIDADE</Text>
-                    <View style={styles.saldoPillHeader}>
-                      <Coins size={14} color={theme.colors.dark} strokeWidth={2.5} />
-                      <Text style={styles.saldoPillHeaderTxt}>U$ {saldoExibido}</Text>
-                    </View>
-                  </View>
+              {/* Corpo 2 colunas full-bleed */}
+              <View style={[styles.crachaCorpo, !isDesktop && styles.crachaCorpoStack]}>
+                {/* Coluna Esquerda: Identidade visual + lápis flutuante + matrícula */}
+                <View
+                  style={[
+                    styles.crachaIdentidadeCol,
+                    isDesktop
+                      ? styles.crachaIdentidadeDesktop
+                      : [styles.colFullWidth, styles.crachaIdentidadeMobile],
+                  ]}
+                >
+                      <View style={styles.avatarSquareWrap}>
+                        <View
+                          style={[
+                            styles.avatarSquare,
+                            isMobile && styles.avatarSquareMobile,
+                            { backgroundColor: obterCorAvatar(avatar) },
+                          ]}
+                        >
+                          <View style={styles.avatarStickerTag}>
+                            <Text style={styles.avatarStickerTagTxt}>
+                              {STICKERS_AVATAR.find((s) => s.id === avatar)?.rotulo ?? 'UnB'}
+                            </Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.avatarEmojiSquare,
+                              isMobile && styles.avatarEmojiSquareMobile,
+                            ]}
+                          >
+                            {obterEmojiAvatar(avatar)}
+                          </Text>
+                        </View>
 
-                  <View style={[styles.editGrid, !isDesktop && styles.editGridStack]}>
-                    {/* Coluna esquerda: Formulário + Toggles */}
-                    <View style={[styles.colForm, !isDesktop && styles.colFormStack]}>
-                      <View style={styles.fieldGroup}>
-                        <Text style={styles.fieldLabel}>Nome / Apelido</Text>
-                        <TextInput
-                          value={apelido}
-                          onChangeText={(txt) => {
-                            setApelido(txt);
-                            setSucessoSalvar(false);
-                          }}
-                          placeholder="Seu apelido acadêmico"
-                          placeholderTextColor="#9CA3AF"
-                          style={styles.input}
-                        />
+                        <Pressable
+                          onPress={() => setPickerAvatarAberto((prev) => !prev)}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            pickerAvatarAberto
+                              ? 'Fechar seletor de avatar'
+                              : 'Alterar sticker do avatar'
+                          }
+                          accessibilityState={{ expanded: pickerAvatarAberto }}
+                          style={({ pressed }) => [
+                            styles.avatarEditFab,
+                            pickerAvatarAberto && styles.avatarEditFabAtivo,
+                            pressed && styles.pressScale,
+                          ]}
+                        >
+                          {pickerAvatarAberto ? (
+                            <Check size={18} color={theme.colors.white} strokeWidth={2.8} />
+                          ) : (
+                            <Pencil size={17} color={theme.colors.dark} strokeWidth={2.4} />
+                          )}
+                        </Pressable>
                       </View>
 
-                      <View style={styles.fieldGroup}>
-                        <View style={styles.labelRow}>
-                          <Text style={styles.fieldLabel}>E-mail institucional</Text>
-                          <View style={styles.unbVerifiedPill}>
-                            <Text style={styles.unbVerifiedTxt}>VERIFICADO UNB</Text>
+                      {pickerAvatarAberto ? (
+                        <Animated.View
+                          style={[
+                            styles.stickerPickerPanel,
+                            {
+                              opacity: pickerAnim,
+                              transform: [
+                                {
+                                  translateY: pickerAnim.interpolate({
+                                    inputRange: [0, 1],
+                                    outputRange: [reducedMotion ? 0 : -6, 0],
+                                  }),
+                                },
+                              ],
+                            },
+                          ]}
+                        >
+                          <Text style={styles.stickerPickerTitle}>ESCOLHA SEU STICKER</Text>
+                          <View style={styles.stickersGridCracha}>
+                            {STICKERS_AVATAR.map((item) => {
+                              const selecionado = avatar === item.id;
+                              return (
+                                <Pressable
+                                  key={item.id}
+                                  onPress={() => {
+                                    setAvatar(item.id);
+                                    setSucessoSalvar(false);
+                                  }}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Selecionar avatar ${item.rotulo}`}
+                                  style={({ pressed }) => [
+                                    styles.stickerOption,
+                                    { backgroundColor: selecionado ? item.bg : theme.colors.white },
+                                    selecionado && styles.stickerOptionAtivo,
+                                    pressed && styles.pressScale,
+                                  ]}
+                                >
+                                  <Text style={styles.stickerEmoji}>{item.emoji}</Text>
+                                  <Text style={styles.stickerRotulo}>{item.rotulo}</Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        </Animated.View>
+                      ) : null}
+
+                      <View style={styles.crachaNomeWrap}>
+                        <Text style={styles.crachaNomePreview} numberOfLines={2}>
+                          {apelido.trim() || usuario.apelido_anonimo}
+                        </Text>
+                        <Text style={styles.crachaCursoPreview} numberOfLines={1}>
+                          {curso.trim() || 'Estudante UnB'}
+                        </Text>
+                      </View>
+
+                      {/* Matrícula + Código de barras (inspirado no SIAPE docente) */}
+                      <View style={styles.matriculaBarcodeBox}>
+                        <View style={styles.matriculaInfo}>
+                          <Text style={styles.matriculaLabel}>MATRÍCULA</Text>
+                          <Text style={styles.matriculaValor} numberOfLines={1}>
+                            {extrairMatricula(usuario.email)}
+                          </Text>
+                          <View style={styles.verificadoMiniPill}>
+                            <ShieldCheck size={11} color="#065F46" strokeWidth={2.6} />
+                            <Text style={styles.verificadoMiniTxt}>VERIFICADO UNB</Text>
                           </View>
                         </View>
-                        <View style={styles.inputReadOnly}>
-                          <Text style={styles.inputReadOnlyTxt} numberOfLines={1}>
-                            {usuario.email}
+                        <View style={styles.barcodeRow} accessible={false}>
+                          {gerarBarrasCodigo(usuario.email).map((largura, idx) => (
+                            <View
+                              key={`bar-${idx}`}
+                              style={[
+                                styles.barcodeBar,
+                                {
+                                  width: largura === 3 ? 3 : largura === 2 ? 2 : 1,
+                                  height: idx % 5 === 0 ? 40 : 34,
+                                },
+                              ]}
+                            />
+                          ))}
+                        </View>
+                      </View>
+                    </View>
+
+                {/* Coluna Direita: Edição de dados e privacidade */}
+                <View
+                  style={[
+                    styles.crachaFormCol,
+                    isDesktop ? styles.crachaFormDesktop : styles.colFormStack,
+                  ]}
+                >
+                      <View style={styles.crachaFormHeader}>
+                        <View style={styles.crachaFormHeaderText}>
+                          <Text style={styles.crachaFormTitle}>Informações do Estudante</Text>
+                          <Text style={styles.crachaFormSub}>
+                            Personalize como você aparece na comunidade e controle sua privacidade.
                           </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.statusSyncPill,
+                            temAlteracoes ? styles.statusSyncPendente : styles.statusSyncOk,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.statusSyncTxt,
+                              temAlteracoes ? styles.statusSyncTxtPendente : styles.statusSyncTxtOk,
+                            ]}
+                          >
+                            {temAlteracoes ? 'ALTERAÇÕES PENDENTES' : 'PERFIL SINCRONIZADO'}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={[styles.twoFieldsRow, isMobile && styles.twoFieldsStack]}>
+                        <View style={[styles.fieldGroup, isMobile ? styles.colFullWidth : styles.flexGrow]}>
+                          <Text style={styles.fieldLabel}>Nome / Apelido</Text>
+                          <TextInput
+                            value={apelido}
+                            onChangeText={(txt) => {
+                              setApelido(txt);
+                              setSucessoSalvar(false);
+                            }}
+                            placeholder="Seu apelido acadêmico"
+                            placeholderTextColor="#9CA3AF"
+                            style={styles.input}
+                          />
+                        </View>
+
+                        <View style={[styles.fieldGroup, isMobile ? styles.colFullWidth : styles.flexGrow]}>
+                          <View style={styles.labelRow}>
+                            <Text style={styles.fieldLabel}>E-mail institucional</Text>
+                            <View style={styles.unbVerifiedPill}>
+                              <Text style={styles.unbVerifiedTxt}>VERIFICADO</Text>
+                            </View>
+                          </View>
+                          <View style={styles.inputReadOnly}>
+                            <Text style={styles.inputReadOnlyTxt} numberOfLines={1}>
+                              {usuario.email}
+                            </Text>
+                          </View>
                         </View>
                       </View>
 
@@ -448,12 +697,13 @@ export function PerfilScreen({
                           <TextInput
                             value={semestreIngresso}
                             onChangeText={(txt) => {
-                              setSemestreIngresso(txt);
+                              setSemestreIngresso(formatarEntradaSemestre(txt));
                               setSucessoSalvar(false);
                             }}
                             placeholder="2024.1"
                             placeholderTextColor="#9CA3AF"
-                            maxLength={10}
+                            keyboardType="number-pad"
+                            maxLength={6}
                             style={styles.input}
                           />
                         </View>
@@ -461,406 +711,406 @@ export function PerfilScreen({
 
                       <View style={styles.innerDivider} />
 
-                      <View style={styles.toggleRow}>
-                        <View style={styles.toggleInfo}>
-                          <Text style={styles.toggleTitle}>Exibir meu curso nas avaliações</Text>
-                          <Text style={styles.toggleDesc}>
-                            Mostra seu curso nos comentários públicos para dar contexto a outros estudantes.
-                          </Text>
+                      <View style={styles.togglesList}>
+                        <View style={styles.toggleCard}>
+                          <View style={styles.toggleInfo}>
+                            <Text style={styles.toggleTitle}>Exibir meu curso nas avaliações</Text>
+                            <Text style={styles.toggleDesc}>
+                              Mostra seu curso nos comentários públicos para dar contexto a outros estudantes.
+                            </Text>
+                          </View>
+                          <ToggleSwitch
+                            value={exibirCurso}
+                            onToggle={() => {
+                              setExibirCurso((prev) => !prev);
+                              setSucessoSalvar(false);
+                            }}
+                            label="Exibir meu curso nas avaliações"
+                          />
                         </View>
-                        <ToggleSwitch
-                          value={exibirCurso}
-                          onToggle={() => {
-                            setExibirCurso((prev) => !prev);
-                            setSucessoSalvar(false);
-                          }}
-                          label="Exibir meu curso nas avaliações"
-                        />
-                      </View>
 
-                      <View style={styles.toggleRow}>
-                        <View style={styles.toggleInfo}>
-                          <Text style={styles.toggleTitle}>Modo privacidade</Text>
-                          <Text style={styles.toggleDesc}>
-                            Quando ativado, novas avaliações aparecem como “Anônimo” em vez do seu apelido.
-                          </Text>
+                        <View style={styles.toggleCard}>
+                          <View style={styles.toggleInfo}>
+                            <Text style={styles.toggleTitle}>Modo privacidade</Text>
+                            <Text style={styles.toggleDesc}>
+                              Quando ativado, novas avaliações aparecem como “Anônimo” em vez do seu apelido.
+                            </Text>
+                          </View>
+                          <ToggleSwitch
+                            value={perfilPrivado}
+                            onToggle={() => {
+                              setPerfilPrivado((prev) => !prev);
+                              setSucessoSalvar(false);
+                            }}
+                            label="Modo privacidade"
+                          />
                         </View>
-                        <ToggleSwitch
-                          value={perfilPrivado}
-                          onToggle={() => {
-                            setPerfilPrivado((prev) => !prev);
-                            setSucessoSalvar(false);
-                          }}
-                          label="Modo privacidade"
-                        />
-                      </View>
-                    </View>
-
-                    {/* Coluna direita: Avatar em destaque + seletor de stickers */}
-                    <View
-                      style={[
-                        styles.colAvatar,
-                        isDesktop ? styles.colAvatarBorderLeft : [styles.colAvatarBorderTop, styles.colFormStack],
-                      ]}
-                    >
-                      <Text style={styles.avatarHeading}>SEU AVATAR</Text>
-                      <Text style={styles.avatarSub}>
-                        Escolha um sticker que representa sua jornada na UnB.
-                      </Text>
-
-                      <View
-                        style={[
-                          styles.avatarCircle,
-                          { backgroundColor: obterCorAvatar(avatar) },
-                        ]}
-                      >
-                        <Text style={styles.avatarEmojiGrande}>{obterEmojiAvatar(avatar)}</Text>
-                      </View>
-
-                      <Text style={styles.avatarName} numberOfLines={1}>
-                        {apelido.trim() || usuario.apelido_anonimo}
-                      </Text>
-                      <Text style={styles.avatarCurso} numberOfLines={1}>
-                        {curso.trim() || 'Estudante UnB'}
-                      </Text>
-
-                      <View style={styles.stickersGrid}>
-                        {STICKERS_AVATAR.map((item) => {
-                          const selecionado = avatar === item.id;
-                          return (
-                            <Pressable
-                              key={item.id}
-                              onPress={() => {
-                                setAvatar(item.id);
-                                setSucessoSalvar(false);
-                              }}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Selecionar avatar ${item.rotulo}`}
-                              style={({ pressed }) => [
-                                styles.stickerChip,
-                                { backgroundColor: selecionado ? item.bg : '#FAF9F5' },
-                                selecionado && styles.stickerChipAtivo,
-                                pressed && styles.pressScale,
-                              ]}
-                            >
-                              <Text style={styles.stickerEmoji}>{item.emoji}</Text>
-                            </Pressable>
-                          );
-                        })}
                       </View>
                     </View>
                   </View>
+            </View>
 
-                  {/* Rodapé da caixa */}
-                  <View style={[styles.caixaFooterBar, isMobile && styles.caixaFooterBarMobile]}>
-                    <View style={[styles.footerLeft, isMobile && styles.colFullWidth]}>
-                      {erroSalvar ? (
-                        <View style={styles.feedbackRow}>
-                          <AlertCircle size={15} color="#DC2626" strokeWidth={2.5} />
-                          <Text style={styles.feedbackErroTxt}>{erroSalvar}</Text>
-                        </View>
-                      ) : sucessoSalvar ? (
-                        <View style={styles.feedbackRow}>
-                          <CheckCircle2 size={15} color={theme.colors.secondary} strokeWidth={2.5} />
-                          <Text style={styles.feedbackOkTxt}>Alterações salvas com sucesso!</Text>
-                        </View>
-                      ) : (
-                        <Text style={styles.lastUpdatedTxt}>
-                          Última atualização: {formatarDataPtBr(usuario.atualizado_em)}
-                        </Text>
-                      )}
+            <CubeTransition
+              color={theme.colors.white}
+              targetBgColor={theme.colors.primary}
+              direction="down"
+              flipX={false}
+            />
+
+            {/* BANDA 2: Minhas Avaliações (fundo azul UnBook) */}
+            <View style={styles.faixaAvaliacoes}>
+              <View style={[styles.container, isMobile && styles.containerMobile]}>
+                <View style={styles.secaoHeaderQuadrado}>
+                  <View style={styles.secaoTagAmarela}>
+                    <Text style={styles.secaoTagAmarelaTxt}>02 / MINHAS AVALIAÇÕES</Text>
+                  </View>
+                  <Text style={styles.secaoTituloBranco} accessibilityRole="header">
+                    Minhas Avaliações
+                  </Text>
+                  <Text style={styles.secaoSubBranco}>
+                    Todas as disciplinas e turmas que você já avaliou na UnB.
+                  </Text>
+                </View>
+
+                <View style={styles.caixaCartoon}>
+                  <View style={[styles.caixaHeaderBar, styles.headerAzul]}>
+                    <View style={styles.sectionTitleGroup}>
+                      <MessageSquareText size={18} color={theme.colors.dark} strokeWidth={2.5} />
+                      <Text style={styles.caixaHeaderTitle}>HISTÓRICO DE AVALIAÇÕES</Text>
                     </View>
+                    <View style={styles.badgePreto}>
+                      <Text style={styles.badgePretoTxt}>{avaliacoes.length}</Text>
+                    </View>
+                  </View>
 
-                    <View style={styles.footerActions}>
-                      <Pressable
-                        onPress={handleSair}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [styles.btnGhostDanger, pressed && styles.pressScale]}
-                      >
-                        <LogOut size={14} color="#DC2626" strokeWidth={2.4} />
-                        <Text style={styles.btnGhostDangerTxt}>Sair</Text>
-                      </Pressable>
-
-                      <Pressable
-                        onPress={handleCancelar}
-                        disabled={!temAlteracoes || salvando}
-                        accessibilityRole="button"
-                        style={({ pressed }) => [
-                          styles.btnOutlineCartoon,
-                          (!temAlteracoes || salvando) && styles.btnDisabled,
-                          pressed && temAlteracoes && styles.pressScale,
-                        ]}
-                      >
-                        <Text style={styles.btnOutlineCartoonTxt}>Cancelar</Text>
-                      </Pressable>
-
-                      <View style={salvando ? styles.btnDisabled : undefined}>
-                        <CartoonButton
-                          variant="secondary"
-                          size="sm"
-                          onPress={handleSalvar}
-                        >
-                          {salvando ? 'Salvando...' : 'Salvar alterações'}
+                  <View style={styles.caixaBody}>
+                    {carregandoAtividade && !atividade ? (
+                      <View style={styles.skeletonList}>
+                        <SkeletonBlock height={94} borderRadius={0} />
+                        <SkeletonBlock height={94} borderRadius={0} />
+                      </View>
+                    ) : avaliacoes.length === 0 ? (
+                      <View style={styles.emptyBox}>
+                        <Star size={28} color={theme.colors.dark} />
+                        <Text style={styles.emptyTitle}>Você ainda não avaliou nenhuma matéria</Text>
+                        <Text style={styles.emptyDesc}>
+                          Compartilhe sua experiência nas turmas que já cursou e ganhe até +15 U$ por avaliação.
+                        </Text>
+                        <CartoonButton variant="primary" size="sm" onPress={onVoltar}>
+                          Explorar matérias (+10 U$)
                         </CartoonButton>
                       </View>
-                    </View>
+                    ) : (
+                      <View style={[styles.listStack, isDesktop && styles.avGridDesktop]}>
+                        {avaliacoes.map((av) => {
+                          const nivelStyle = estiloNivelEnsino(av.nivel_de_ensino, av.materia_nome);
+                          const status =
+                            STATUS_BADGE[av.status_aprovacao] ?? STATUS_BADGE.passei;
+                          return (
+                            <View
+                              key={av.id}
+                              style={[styles.avCard, isDesktop && styles.avCardDesktop]}
+                            >
+                              <View style={styles.avTopRow}>
+                                <View style={styles.avBadgesRow}>
+                                  <View style={styles.avCodigoPill}>
+                                    <Text style={styles.avCodigoTxt}>{av.codigo_materia}</Text>
+                                  </View>
+                                  <View
+                                    style={[
+                                      styles.avNivelPill,
+                                      {
+                                        backgroundColor: nivelStyle.bg,
+                                        borderColor: nivelStyle.borda,
+                                      },
+                                    ]}
+                                  >
+                                    <Text
+                                      style={[
+                                        styles.avNivelTxt,
+                                        { color: nivelStyle.corTexto },
+                                      ]}
+                                    >
+                                      {nivelStyle.rotulo}
+                                    </Text>
+                                  </View>
+                                  <View
+                                    style={[
+                                      styles.avStatusPill,
+                                      {
+                                        backgroundColor: status.bg,
+                                        borderColor: status.borda,
+                                      },
+                                    ]}
+                                  >
+                                    <Text style={[styles.avStatusTxt, { color: status.cor }]}>
+                                      {status.label}
+                                    </Text>
+                                  </View>
+                                </View>
+
+                                <View style={styles.avNotaBox}>
+                                  <Text style={styles.avEmoji}>{av.emoji_vibe}</Text>
+                                  <Star size={13} color="#B45309" fill="#F59E0B" />
+                                  <Text style={styles.avNotaTxt}>{av.nota_didatica}/5</Text>
+                                </View>
+                              </View>
+
+                              <Text style={styles.avNomeMateria}>
+                                {formatarNomeProfessor(av.materia_nome)}
+                              </Text>
+                              <Text style={styles.avMeta}>
+                                {av.professor_nome
+                                  ? formatarNomeProfessor(av.professor_nome)
+                                  : 'Docente a definir'}
+                                {av.semestre_cursado ? ` · ${av.semestre_cursado}` : ''}
+                                {av.palavra_percepcao ? ` · #${av.palavra_percepcao}` : ''}
+                              </Text>
+
+                              {av.comentario ? (
+                                <Text style={styles.avComentario} numberOfLines={3}>
+                                  “{av.comentario}”
+                                </Text>
+                              ) : null}
+
+                              <View style={styles.avFooterRow}>
+                                <Text style={styles.txDate}>
+                                  {formatarDataPtBr(av.criado_em)}
+                                </Text>
+                                {onAbrirMateria ? (
+                                  <Pressable
+                                    onPress={() =>
+                                      onAbrirMateria(av.codigo_materia, av.nivel_de_ensino)
+                                    }
+                                    style={({ pressed }) => [
+                                      styles.verMateriaBtn,
+                                      pressed && styles.pressScale,
+                                    ]}
+                                  >
+                                    <Text style={styles.verMateriaTxt}>Ver matéria</Text>
+                                    <ArrowRight size={14} color={theme.colors.primary} strokeWidth={2.5} />
+                                  </Pressable>
+                                ) : null}
+                              </View>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    )}
                   </View>
                 </View>
               </View>
             </View>
 
             <CubeTransition
-              color={theme.colors.white}
-              targetBgColor="#FAF9F5"
+              color={theme.colors.primary}
+              targetBgColor={theme.colors.warning}
               direction="down"
-              flipX={false}
+              flipX={true}
             />
 
-            {/* BANDA 3: Extrato de UnBookins + Minhas Avaliações em largura cheia */}
-            <View style={styles.faixaCreme}>
+            {/* BANDA 3: Extrato de UnBookins (fundo amarelo UnBook) */}
+            <View style={styles.faixaUnbookins}>
               <View style={[styles.container, isMobile && styles.containerMobile]}>
-                <TituloSecao
-                  tag="02 / ATIVIDADE REAL"
-                  corTag={theme.colors.secondary}
-                  corTextoTag={theme.colors.white}
-                  titulo="UnBookins e Avaliações"
-                  subtitulo="Acompanhe suas recompensas e todas as disciplinas que você já avaliou."
-                />
+                <View style={styles.secaoHeaderQuadrado}>
+                  <View style={styles.secaoTagPreta}>
+                    <Text style={styles.secaoTagPretaTxt}>03 / UNBOOKINS</Text>
+                  </View>
+                  <Text style={styles.secaoTituloEscuro} accessibilityRole="header">
+                    Extrato de UnBookins
+                  </Text>
+                  <Text style={styles.secaoSubEscuro}>
+                    Acompanhe seus bônus e recompensas acumuladas avaliando turmas.
+                  </Text>
+                </View>
 
-                <View style={[styles.atividadeGrid, !isDesktop && styles.atividadeGridStack]}>
-                  {/* Caixa Esquerda: Extrato de UnBookins */}
-                  <View style={[styles.caixaCartoon, isDesktop ? styles.atividadeCol : styles.colFullWidth]}>
-                    <View style={[styles.caixaHeaderBar, styles.headerAmarelo]}>
-                      <View style={styles.sectionTitleGroup}>
-                        <Coins size={18} color={theme.colors.dark} strokeWidth={2.5} />
-                        <Text style={styles.caixaHeaderTitle}>EXTRATO DE UNBOOKINS</Text>
-                      </View>
-                      <View style={styles.badgePreto}>
-                        <Text style={styles.badgePretoTxt}>U$ {saldoExibido}</Text>
-                      </View>
+                <View style={styles.caixaCartoon}>
+                  <View style={[styles.caixaHeaderBar, styles.headerAmarelo]}>
+                    <View style={styles.sectionTitleGroup}>
+                      <Coins size={18} color={theme.colors.dark} strokeWidth={2.5} />
+                      <Text style={styles.caixaHeaderTitle}>MOVIMENTAÇÕES</Text>
                     </View>
-
-                    <View style={styles.regrasStrip}>
-                      <Text style={styles.regrasStripTxt}>
-                        +10 U$ por avaliação · +15 U$ com comentário · +5 U$ ao comentar depois
-                      </Text>
-                    </View>
-
-                    <View style={styles.caixaBody}>
-                      {carregandoAtividade && !atividade ? (
-                        <View style={styles.skeletonList}>
-                          <SkeletonBlock height={54} borderRadius={0} />
-                          <SkeletonBlock height={54} borderRadius={0} />
-                          <SkeletonBlock height={54} borderRadius={0} />
-                        </View>
-                      ) : erroAtividade ? (
-                        <View style={styles.emptyBox}>
-                          <AlertCircle size={26} color="#DC2626" />
-                          <Text style={styles.emptyDesc}>{erroAtividade}</Text>
-                          <CartoonButton
-                            variant="white"
-                            size="sm"
-                            onPress={() => setTentativaAtividade((t) => t + 1)}
-                          >
-                            <RefreshCw size={14} color={theme.colors.dark} />
-                            {' Tentar novamente'}
-                          </CartoonButton>
-                        </View>
-                      ) : transacoes.length === 0 ? (
-                        <View style={styles.emptyBox}>
-                          <Gift size={28} color={theme.colors.dark} />
-                          <Text style={styles.emptyTitle}>Nenhuma movimentação ainda</Text>
-                          <Text style={styles.emptyDesc}>
-                            Avalie uma turma cursada para começar a acumular UnBookins.
-                          </Text>
-                        </View>
-                      ) : (
-                        <View style={styles.listStack}>
-                          {transacoes.map((tx) => {
-                            const positivo = tx.quantidade >= 0;
-                            const ehBonus = tx.operacao === 'bonus_calouro';
-                            return (
-                              <View key={tx.id} style={styles.txRow}>
-                                <View
-                                  style={[
-                                    styles.txIconWrap,
-                                    {
-                                      backgroundColor: ehBonus
-                                        ? '#EDE9FE'
-                                        : positivo
-                                          ? '#D1FAE5'
-                                          : '#FEE2E2',
-                                    },
-                                  ]}
-                                >
-                                  {ehBonus ? (
-                                    <Gift size={16} color={theme.colors.dark} strokeWidth={2.3} />
-                                  ) : (
-                                    <Sparkles size={16} color={theme.colors.dark} strokeWidth={2.3} />
-                                  )}
-                                </View>
-                                <View style={styles.txInfo}>
-                                  <Text style={styles.txDesc}>{tx.descricao}</Text>
-                                  <Text style={styles.txDate}>
-                                    {formatarDataHoraPtBr(tx.criada_em)}
-                                  </Text>
-                                </View>
-                                <View
-                                  style={[
-                                    styles.txAmountBadge,
-                                    positivo ? styles.txBadgePos : styles.txBadgeNeg,
-                                  ]}
-                                >
-                                  <Text
-                                    style={[
-                                      styles.txAmountTxt,
-                                      positivo ? styles.txTxtPos : styles.txTxtNeg,
-                                    ]}
-                                  >
-                                    {positivo ? `+${tx.quantidade}` : tx.quantidade} U$
-                                  </Text>
-                                </View>
-                              </View>
-                            );
-                          })}
-                        </View>
-                      )}
+                    <View style={styles.badgePreto}>
+                      <Text style={styles.badgePretoTxt}>U$ {saldoExibido}</Text>
                     </View>
                   </View>
 
-                  {/* Caixa Direita: Minhas Avaliações */}
-                  <View style={[styles.caixaCartoon, isDesktop ? styles.atividadeCol : styles.colFullWidth]}>
-                    <View style={[styles.caixaHeaderBar, styles.headerAzul]}>
-                      <View style={styles.sectionTitleGroup}>
-                        <MessageSquareText size={18} color={theme.colors.dark} strokeWidth={2.5} />
-                        <Text style={styles.caixaHeaderTitle}>MINHAS AVALIAÇÕES</Text>
+                  <View style={styles.regrasStrip}>
+                    <Text style={styles.regrasStripTxt}>
+                      +10 U$ por avaliação · +15 U$ com comentário · +5 U$ ao comentar depois
+                    </Text>
+                  </View>
+
+                  <View style={styles.caixaBody}>
+                    {carregandoAtividade && !atividade ? (
+                      <View style={styles.skeletonList}>
+                        <SkeletonBlock height={54} borderRadius={0} />
+                        <SkeletonBlock height={54} borderRadius={0} />
+                        <SkeletonBlock height={54} borderRadius={0} />
                       </View>
-                      <View style={styles.badgePreto}>
-                        <Text style={styles.badgePretoTxt}>{avaliacoes.length}</Text>
+                    ) : erroAtividade ? (
+                      <View style={styles.emptyBox}>
+                        <AlertCircle size={26} color="#DC2626" />
+                        <Text style={styles.emptyDesc}>{erroAtividade}</Text>
+                        <CartoonButton
+                          variant="white"
+                          size="sm"
+                          onPress={() => setTentativaAtividade((t) => t + 1)}
+                        >
+                          <RefreshCw size={14} color={theme.colors.dark} />
+                          {' Tentar novamente'}
+                        </CartoonButton>
                       </View>
-                    </View>
-
-                    <View style={styles.caixaBody}>
-                      {carregandoAtividade && !atividade ? (
-                        <View style={styles.skeletonList}>
-                          <SkeletonBlock height={94} borderRadius={0} />
-                          <SkeletonBlock height={94} borderRadius={0} />
-                        </View>
-                      ) : avaliacoes.length === 0 ? (
-                        <View style={styles.emptyBox}>
-                          <Star size={28} color={theme.colors.dark} />
-                          <Text style={styles.emptyTitle}>Você ainda não avaliou nenhuma matéria</Text>
-                          <Text style={styles.emptyDesc}>
-                            Compartilhe sua experiência nas turmas que já cursou e ganhe até +15 U$ por avaliação.
-                          </Text>
-                          <CartoonButton variant="primary" size="sm" onPress={onVoltar}>
-                            Explorar matérias (+10 U$)
-                          </CartoonButton>
-                        </View>
-                      ) : (
-                        <View style={styles.listStack}>
-                          {avaliacoes.map((av) => {
-                            const nivelStyle = estiloNivelEnsino(av.nivel_de_ensino, av.materia_nome);
-                            const status =
-                              STATUS_BADGE[av.status_aprovacao] ?? STATUS_BADGE.passei;
-                            return (
-                              <View key={av.id} style={styles.avCard}>
-                                <View style={styles.avTopRow}>
-                                  <View style={styles.avBadgesRow}>
-                                    <View style={styles.avCodigoPill}>
-                                      <Text style={styles.avCodigoTxt}>{av.codigo_materia}</Text>
-                                    </View>
-                                    <View
-                                      style={[
-                                        styles.avNivelPill,
-                                        {
-                                          backgroundColor: nivelStyle.bg,
-                                          borderColor: nivelStyle.borda,
-                                        },
-                                      ]}
-                                    >
-                                      <Text
-                                        style={[
-                                          styles.avNivelTxt,
-                                          { color: nivelStyle.corTexto },
-                                        ]}
-                                      >
-                                        {nivelStyle.rotulo}
-                                      </Text>
-                                    </View>
-                                    <View
-                                      style={[
-                                        styles.avStatusPill,
-                                        {
-                                          backgroundColor: status.bg,
-                                          borderColor: status.borda,
-                                        },
-                                      ]}
-                                    >
-                                      <Text style={[styles.avStatusTxt, { color: status.cor }]}>
-                                        {status.label}
-                                      </Text>
-                                    </View>
-                                  </View>
-
-                                  <View style={styles.avNotaBox}>
-                                    <Text style={styles.avEmoji}>{av.emoji_vibe}</Text>
-                                    <Star size={13} color="#B45309" fill="#F59E0B" />
-                                    <Text style={styles.avNotaTxt}>{av.nota_didatica}/5</Text>
-                                  </View>
-                                </View>
-
-                                <Text style={styles.avNomeMateria}>
-                                  {formatarNomeProfessor(av.materia_nome)}
-                                </Text>
-                                <Text style={styles.avMeta}>
-                                  {av.professor_nome
-                                    ? formatarNomeProfessor(av.professor_nome)
-                                    : 'Docente a definir'}
-                                  {av.semestre_cursado ? ` · ${av.semestre_cursado}` : ''}
-                                  {av.palavra_percepcao ? ` · #${av.palavra_percepcao}` : ''}
-                                </Text>
-
-                                {av.comentario ? (
-                                  <Text style={styles.avComentario} numberOfLines={3}>
-                                    “{av.comentario}”
-                                  </Text>
-                                ) : null}
-
-                                <View style={styles.avFooterRow}>
-                                  <Text style={styles.txDate}>
-                                    {formatarDataPtBr(av.criado_em)}
-                                  </Text>
-                                  {onAbrirMateria ? (
-                                    <Pressable
-                                      onPress={() =>
-                                        onAbrirMateria(av.codigo_materia, av.nivel_de_ensino)
-                                      }
-                                      style={({ pressed }) => [
-                                        styles.verMateriaBtn,
-                                        pressed && styles.pressScale,
-                                      ]}
-                                    >
-                                      <Text style={styles.verMateriaTxt}>Ver matéria</Text>
-                                      <ArrowRight size={14} color={theme.colors.primary} strokeWidth={2.5} />
-                                    </Pressable>
-                                  ) : null}
-                                </View>
+                    ) : transacoes.length === 0 ? (
+                      <View style={styles.emptyBox}>
+                        <Gift size={28} color={theme.colors.dark} />
+                        <Text style={styles.emptyTitle}>Nenhuma movimentação ainda</Text>
+                        <Text style={styles.emptyDesc}>
+                          Avalie uma turma cursada para começar a acumular UnBookins.
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={styles.listStack}>
+                        {transacoes.map((tx) => {
+                          const positivo = tx.quantidade >= 0;
+                          const ehBonus = tx.operacao === 'bonus_calouro';
+                          return (
+                            <View key={tx.id} style={styles.txRow}>
+                              <View
+                                style={[
+                                  styles.txIconWrap,
+                                  {
+                                    backgroundColor: ehBonus
+                                      ? '#EDE9FE'
+                                      : positivo
+                                        ? '#D1FAE5'
+                                        : '#FEE2E2',
+                                  },
+                                ]}
+                              >
+                                {ehBonus ? (
+                                  <Gift size={16} color={theme.colors.dark} strokeWidth={2.3} />
+                                ) : (
+                                  <Sparkles size={16} color={theme.colors.dark} strokeWidth={2.3} />
+                                )}
                               </View>
-                            );
-                          })}
-                        </View>
-                      )}
-                    </View>
+                              <View style={styles.txInfo}>
+                                <Text style={styles.txDesc}>{tx.descricao}</Text>
+                                <Text style={styles.txDate}>
+                                  {formatarDataHoraPtBr(tx.criada_em)}
+                                </Text>
+                              </View>
+                              <View
+                                style={[
+                                  styles.txAmountBadge,
+                                  positivo ? styles.txBadgePos : styles.txBadgeNeg,
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.txAmountTxt,
+                                    positivo ? styles.txTxtPos : styles.txTxtNeg,
+                                  ]}
+                                >
+                                  {positivo ? `+${tx.quantidade}` : tx.quantidade} U$
+                                </Text>
+                              </View>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    )}
                   </View>
                 </View>
               </View>
             </View>
+
+            <CubeTransition
+              color={theme.colors.warning}
+              targetBgColor="#FAF9F5"
+              direction="down"
+              flipX={false}
+            />
           </View>
         )}
 
         <Footer />
       </ScrollView>
+
+      {!carregandoSessao && autenticado && usuario ? (
+        <View
+          style={[
+            styles.fixedFooterBar,
+            temAlteracoes && styles.fixedFooterBarPendente,
+          ]}
+        >
+          <View
+            style={[
+              styles.fixedFooterInner,
+              isMobile && styles.fixedFooterInnerMobile,
+            ]}
+          >
+            <View style={[styles.footerLeft, isMobile && styles.colFullWidth]}>
+              {erroSalvar ? (
+                <View style={styles.feedbackRow}>
+                  <AlertCircle size={15} color="#DC2626" strokeWidth={2.5} />
+                  <Text style={styles.feedbackErroTxt}>{erroSalvar}</Text>
+                </View>
+              ) : sucessoSalvar ? (
+                <View style={styles.feedbackRow}>
+                  <CheckCircle2 size={15} color={theme.colors.secondary} strokeWidth={2.5} />
+                  <Text style={styles.feedbackOkTxt}>Alterações salvas com sucesso!</Text>
+                </View>
+              ) : temAlteracoes ? (
+                <View style={styles.feedbackRow}>
+                  <AlertCircle size={15} color="#92400E" strokeWidth={2.5} />
+                  <Text style={styles.feedbackPendingTxt}>
+                    Você tem alterações não salvas
+                  </Text>
+                </View>
+              ) : (
+                <Text style={styles.lastUpdatedTxt}>
+                  Última atualização: {formatarDataPtBr(usuario.atualizado_em)}
+                </Text>
+              )}
+            </View>
+
+            <View style={styles.footerActions}>
+              <Pressable
+                onPress={handleSair}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.btnGhostDanger, pressed && styles.pressScale]}
+              >
+                <LogOut size={14} color="#DC2626" strokeWidth={2.4} />
+                <Text style={styles.btnGhostDangerTxt}>Sair</Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleCancelar}
+                disabled={!temAlteracoes || salvando}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.btnOutlineCartoon,
+                  (!temAlteracoes || salvando) && styles.btnDisabled,
+                  pressed && temAlteracoes && styles.pressScale,
+                ]}
+              >
+                <Text style={styles.btnOutlineCartoonTxt}>Cancelar</Text>
+              </Pressable>
+
+              <View style={salvando ? styles.btnDisabled : undefined}>
+                <CartoonButton
+                  variant="secondary"
+                  size="sm"
+                  onPress={handleSalvar}
+                >
+                  {salvando ? 'Salvando...' : 'Salvar alterações'}
+                </CartoonButton>
+              </View>
+            </View>
+          </View>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -873,33 +1123,46 @@ const styles = StyleSheet.create({
   scroll: {
     flexGrow: 1,
   },
+  scrollPadFooter: {
+    paddingBottom: 78,
+  },
+  scrollPadFooterMobile: {
+    paddingBottom: 126,
+  },
   conteudo: {
     flex: 1,
+    width: '100%',
   },
   faixaHeader: {
     width: '100%',
-    backgroundColor: '#FAF9F5',
-    borderBottomWidth: 2.5,
-    borderBottomColor: theme.colors.dark,
-    paddingVertical: 28,
+    backgroundColor: theme.colors.white,
+    paddingBottom: 0,
   },
   faixaBranca: {
     width: '100%',
     backgroundColor: theme.colors.white,
-    paddingVertical: 36,
+    paddingVertical: 44,
   },
   faixaCreme: {
     width: '100%',
     backgroundColor: '#FAF9F5',
-    paddingVertical: 42,
-    borderTopWidth: 2.5,
-    borderTopColor: theme.colors.dark,
+    paddingVertical: 48,
+  },
+  faixaAvaliacoes: {
+    width: '100%',
+    backgroundColor: theme.colors.primary,
+    paddingVertical: 52,
+  },
+  faixaUnbookins: {
+    width: '100%',
+    backgroundColor: theme.colors.warning,
+    paddingVertical: 52,
   },
   container: {
     width: '100%',
-    maxWidth: 1400,
+    maxWidth: 1280,
     alignSelf: 'center',
-    paddingHorizontal: 32,
+    paddingHorizontal: 20,
     gap: 18,
   },
   containerMobile: {
@@ -923,15 +1186,454 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: theme.colors.dark,
   },
-  headerRow: {
+  crachaFaixaTopo: {
+    width: '100%',
+    backgroundColor: '#009A5E',
+    borderBottomWidth: 2.5,
+    borderBottomColor: theme.colors.dark,
+  },
+  crachaFaixaInner: {
+    width: '100%',
+    maxWidth: 1280,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 96,
+    paddingVertical: 16,
+  },
+  crachaFaixaInnerMobile: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  crachaFaixaEsquerda: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  headerVoltarBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: theme.colors.white,
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    borderRadius: 0,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    ...sombra(2),
+    ...transitionWeb('transform, background-color'),
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  headerVoltarTxt: {
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    letterSpacing: 0.4,
+  },
+  crachaTituloInst: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: theme.colors.white,
+    letterSpacing: 0.9,
+  },
+  crachaKpisInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
+  crachaKpisInlineMobile: {
+    width: '100%',
+    gap: 8,
+  },
+  crachaKpiPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    borderRadius: 0,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    ...sombra(3),
+  },
+  crachaKpiPillMobile: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 4,
+  },
+  crachaKpiPillTxt: {
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    letterSpacing: 0.6,
+  },
+  crachaKpiPillTxtMobile: {
+    fontSize: 12,
+    letterSpacing: 0.4,
+  },
+  kpiAmarelo: {
+    backgroundColor: '#FEF08A',
+  },
+  kpiAzul: {
+    backgroundColor: '#DBEAFE',
+  },
+  kpiClaro: {
+    backgroundColor: '#FAF9F5',
+  },
+  crachaCorpo: {
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    paddingHorizontal: 150, 
+  },
+  crachaCorpoStack: {
+    flexDirection: 'column',
+  },
+  crachaIdentidadeCol: {
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+    backgroundColor: '#FCFBF8',
+    width: "100%"
+  },
+  crachaIdentidadeDesktop: {
+    width: 420,
+    paddingRight: 40,
+    paddingTop: 44,
+    paddingBottom: 40,
+    borderRightWidth: 2.5,
+    borderRightColor: theme.colors.dark,
+  },
+  crachaIdentidadeMobile: {
+    paddingHorizontal: 16,
+    paddingVertical: 24,
+    borderBottomWidth: 2.5,
+    borderBottomColor: theme.colors.dark,
+  },
+  avatarSquareWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarSquare: {
+    width: 196,
+    height: 196,
+    borderRadius: 0,
+    borderWidth: 2.5,
+    borderColor: theme.colors.dark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    ...sombra(4),
+  },
+  avatarSquareMobile: {
+    width: 152,
+    height: 152,
+  },
+  avatarStickerTag: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    backgroundColor: theme.colors.white,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 0,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  avatarStickerTagTxt: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    letterSpacing: 0.4,
+  },
+  avatarEmojiSquare: {
+    fontSize: 82,
+  },
+  avatarEmojiSquareMobile: {
+    fontSize: 64,
+  },
+  avatarEditFab: {
+    position: 'absolute',
+    right: -10,
+    bottom: -10,
+    width: 42,
+    height: 42,
+    borderRadius: 0,
+    backgroundColor: theme.colors.white,
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...sombra(3),
+    ...transitionWeb('transform, background-color', 150),
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  avatarEditFabAtivo: {
+    backgroundColor: '#009A5E',
+  },
+  stickerPickerPanel: {
+    width: '100%',
+    backgroundColor: theme.colors.white,
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    borderRadius: 0,
+    padding: 12,
+    gap: 8,
+    ...sombra(3),
+  },
+  stickerPickerTitle: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    letterSpacing: 0.7,
+    textAlign: 'center',
+  },
+  stickersGridCracha: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  stickerOption: {
+    width: '30%',
+    minWidth: 74,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderWidth: 1.8,
+    borderColor: theme.colors.dark,
+    borderRadius: 0,
+    alignItems: 'center',
+    gap: 2,
+    ...transitionWeb('transform, background-color', 140),
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  stickerOptionAtivo: {
+    transform: [{ translateY: -2 }],
+    ...sombra(2),
+  },
+  stickerEmoji: {
+    fontSize: 21,
+  },
+  stickerRotulo: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
+  crachaNomeWrap: {
+    width: '100%',
+    alignItems: 'center',
+    gap: 3,
+  },
+  crachaNomePreview: {
+    fontSize: 21,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    textAlign: 'center',
+    letterSpacing: -0.3,
+  },
+  crachaCursoPreview: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#4B5563',
+    textAlign: 'center',
+  },
+  matriculaBarcodeBox: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: theme.colors.white,
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    borderRadius: 0,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    ...sombra(2),
+  },
+  matriculaInfo: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  matriculaLabel: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#6B7280',
+    letterSpacing: 0.9,
+  },
+  matriculaValor: {
+    fontSize: 14.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    fontFamily: Platform.OS === 'web' ? 'monospace' : undefined,
+  },
+  verificadoMiniPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
+  verificadoMiniTxt: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: '#065F46',
+    letterSpacing: 0.4,
+  },
+  barcodeRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: 24,
+    gap: 2,
+    paddingLeft: 8,
+    borderLeftWidth: 1.5,
+    borderLeftColor: '#E5E7EB',
   },
-  headerRowStack: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
+  barcodeBar: {
+    backgroundColor: theme.colors.dark,
+    borderRadius: 0,
+  },
+  crachaFormCol: {
+    gap: 18,
+    justifyContent: 'center',
+    backgroundColor: theme.colors.white,
+  },
+  crachaFormDesktop: {
+    flex: 1,
+    paddingLeft: 44,
+    paddingTop: 44,
+    paddingBottom: 40,
+  },
+  crachaFormHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  crachaFormHeaderText: {
+    flex: 1,
+    minWidth: 220,
+    gap: 3,
+  },
+  crachaFormTitle: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    letterSpacing: -0.3,
+  },
+  crachaFormSub: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#6B7280',
+    lineHeight: 19,
+  },
+  statusSyncPill: {
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 0,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  statusSyncPendente: {
+    backgroundColor: '#FEF08A',
+  },
+  statusSyncOk: {
+    backgroundColor: '#D1FAE5',
+  },
+  statusSyncTxt: {
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  statusSyncTxtPendente: {
+    color: theme.colors.dark,
+  },
+  statusSyncTxtOk: {
+    color: '#065F46',
+  },
+  togglesList: {
+    gap: 10,
+  },
+  toggleCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+    backgroundColor: '#FAF9F5',
+    borderWidth: 1.8,
+    borderColor: theme.colors.dark,
+    borderRadius: 0,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  secaoHeaderQuadrado: {
+    alignItems: 'flex-start',
+    gap: 8,
+    marginBottom: 4,
+  },
+  secaoTagAmarela: {
+    backgroundColor: '#FEF08A',
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    borderRadius: 0,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    ...sombra(2),
+  },
+  secaoTagAmarelaTxt: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    letterSpacing: 1,
+  },
+  secaoTituloBranco: {
+    fontSize: 30,
+    fontWeight: '900',
+    color: theme.colors.white,
+    letterSpacing: -0.5,
+    lineHeight: 36,
+  },
+  secaoSubBranco: {
+    fontSize: 14.5,
+    lineHeight: 21,
+    color: 'rgba(255, 255, 255, 0.92)',
+    maxWidth: 640,
+  },
+  secaoTagPreta: {
+    backgroundColor: theme.colors.dark,
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    borderRadius: 0,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    ...sombra(2),
+  },
+  secaoTagPretaTxt: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: theme.colors.white,
+    letterSpacing: 1,
+  },
+  secaoTituloEscuro: {
+    fontSize: 30,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    letterSpacing: -0.5,
+    lineHeight: 36,
+  },
+  secaoSubEscuro: {
+    fontSize: 14.5,
+    lineHeight: 21,
+    color: '#272725',
+    maxWidth: 640,
   },
   colFullWidth: {
     flexGrow: 0,
@@ -945,58 +1647,6 @@ const styles = StyleSheet.create({
     flexBasis: 'auto',
     width: '100%',
     padding: 18,
-  },
-  headerTituloCol: {
-    flex: 1,
-  },
-  kpisRow: {
-    flexDirection: 'row',
-    gap: 12,
-    flexWrap: 'wrap',
-  },
-  kpisRowMobile: {
-    width: '100%',
-    gap: 8,
-    flexWrap: 'nowrap',
-  },
-  kpiBox: {
-    minWidth: 136,
-    borderWidth: 2,
-    borderColor: theme.colors.dark,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    alignItems: 'center',
-    ...sombra(4),
-  },
-  kpiBoxMobile: {
-    flex: 1,
-    minWidth: 0,
-    paddingHorizontal: 8,
-    paddingVertical: 10,
-  },
-  kpiAmarelo: {
-    backgroundColor: '#FEF08A',
-  },
-  kpiAzul: {
-    backgroundColor: '#DBEAFE',
-  },
-  kpiVerde: {
-    backgroundColor: '#D1FAE5',
-  },
-  kpiValor: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: theme.colors.dark,
-  },
-  kpiValorMobile: {
-    fontSize: 16,
-  },
-  kpiLabel: {
-    fontSize: 10.5,
-    fontWeight: '900',
-    color: theme.colors.dark,
-    letterSpacing: 0.7,
-    marginTop: 2,
   },
   caixaCentro: {
     backgroundColor: theme.colors.white,
@@ -1056,21 +1706,6 @@ const styles = StyleSheet.create({
     color: theme.colors.dark,
     letterSpacing: 0.8,
   },
-  saldoPillHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#FEF08A',
-    borderWidth: 1.8,
-    borderColor: theme.colors.dark,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  saldoPillHeaderTxt: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: theme.colors.dark,
-  },
   badgePreto: {
     backgroundColor: theme.colors.dark,
     paddingHorizontal: 10,
@@ -1080,34 +1715,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '900',
     color: theme.colors.white,
-  },
-  editGrid: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-  },
-  editGridStack: {
-    flexDirection: 'column',
-  },
-  colForm: {
-    flex: 1.5,
-    padding: 26,
-    gap: 16,
-  },
-  colAvatar: {
-    flex: 1,
-    padding: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#FCFBF8',
-  },
-  colAvatarBorderLeft: {
-    borderLeftWidth: 2,
-    borderLeftColor: theme.colors.dark,
-  },
-  colAvatarBorderTop: {
-    borderTopWidth: 2,
-    borderTopColor: theme.colors.dark,
   },
   fieldGroup: {
     gap: 6,
@@ -1219,83 +1826,41 @@ const styles = StyleSheet.create({
     borderWidth: 1.8,
     borderColor: theme.colors.dark,
   },
-  avatarHeading: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: theme.colors.dark,
-    letterSpacing: 0.8,
+  fixedFooterBar: {
+    width: '100%',
+    backgroundColor: '#FAF9F5',
+    borderTopWidth: 2.5,
+    borderTopColor: theme.colors.dark,
+    borderRadius: 0,
+    zIndex: 900,
+    ...(Platform.OS === 'web'
+      ? ({
+          position: 'fixed',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          boxShadow: '0px -4px 0px rgba(31, 31, 31, 0.08)',
+        } as object)
+      : {}),
   },
-  avatarSub: {
-    fontSize: 12.5,
-    lineHeight: 18,
-    color: theme.colors.text.secondary,
-    textAlign: 'center',
-    maxWidth: 260,
-    marginBottom: 8,
+  fixedFooterBarPendente: {
+    backgroundColor: '#FFFDF0',
   },
-  avatarCircle: {
-    width: 116,
-    height: 116,
-    borderRadius: 58,
-    borderWidth: 2.5,
-    borderColor: theme.colors.dark,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: 6,
-    ...sombra(3),
-  },
-  avatarEmojiGrande: {
-    fontSize: 54,
-  },
-  avatarName: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: theme.colors.dark,
-    marginTop: 6,
-  },
-  avatarCurso: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: theme.colors.text.secondary,
-    marginBottom: 10,
-  },
-  stickersGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  stickerChip: {
-    width: 46,
-    height: 46,
-    borderWidth: 2,
-    borderColor: theme.colors.dark,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...transitionWeb('transform, background-color'),
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
-  },
-  stickerChipAtivo: {
-    transform: [{ scale: 1.08 }],
-    ...sombra(3),
-  },
-  stickerEmoji: {
-    fontSize: 22,
-  },
-  caixaFooterBar: {
+  fixedFooterInner: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingHorizontal: 22,
-    paddingVertical: 14,
-    borderTopWidth: 2,
-    borderTopColor: theme.colors.dark,
-    backgroundColor: '#FAF9F5',
+    paddingHorizontal: 64,
+    paddingVertical: 12,
   },
-  caixaFooterBarMobile: {
+  fixedFooterInnerMobile: {
     flexDirection: 'column',
     alignItems: 'stretch',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 8,
   },
   footerLeft: {
     flex: 1,
@@ -1314,6 +1879,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: theme.colors.secondary,
+  },
+  feedbackPendingTxt: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#92400E',
   },
   feedbackErroTxt: {
     fontSize: 13,
@@ -1361,16 +1931,13 @@ const styles = StyleSheet.create({
   pressScale: {
     transform: [{ scale: 0.97 }],
   },
-  atividadeGrid: {
+  avGridDesktop: {
     flexDirection: 'row',
-    alignItems: 'stretch',
-    gap: 24,
+    flexWrap: 'wrap',
+    gap: 16,
   },
-  atividadeGridStack: {
-    flexDirection: 'column',
-  },
-  atividadeCol: {
-    flex: 1,
+  avCardDesktop: {
+    width: '48.8%',
   },
   sectionTitleGroup: {
     flexDirection: 'row',
