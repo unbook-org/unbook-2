@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -10,34 +11,178 @@ import {
 } from 'react-native';
 import {
   BarChart3,
-  Check,
+  CornerDownRight,
   Flag,
+  Pencil,
+  Reply,
+  SmilePlus,
   Star,
   ThumbsDown,
   ThumbsUp,
+  Trash2,
   Trophy,
+  X,
 } from 'lucide-react-native';
 import { CartoonButton } from '../../../components/CartoonButton';
 import { ScrollRevealView } from '../../../components/ScrollRevealView';
 import { theme } from '../../../constants/theme';
-import { semestreAtual } from '../../../utils/horario';
+import type { MotivoDenunciaId } from '../../../services/reviews';
+import { formatarEntradaSemestre, semestreAtual } from '../../../utils/horario';
 import { sombra } from '../../materia/estilos';
 import { TituloSecao } from '../../materia/sections/TituloSecao';
-import type { AvaliacaoTurmaComentario } from '../types';
+import { GIF_STICKERS, obterGifSticker } from '../gifStickers';
+import type { AvaliacaoTurmaComentario, RespostaTurmaComentario } from '../types';
+import { ModalDenunciaComentario } from './ModalDenunciaComentario';
 
 interface ComentariosTurmaSectionProps {
   comentarios: AvaliacaoTurmaComentario[];
-  onAdicionarComentario: (novo: { texto: string; nota: number; semestre: string }) => void;
-  onReagirComentario: (id: string, tipo: 'like' | 'dislike') => void;
+  onAdicionarComentario: (novo: {
+    texto: string;
+    nota: number;
+    semestre: string;
+    gifId?: string | null;
+  }) => void | Promise<void>;
+  onReagirComentario: (id: string, tipo: 'like' | 'dislike') => void | Promise<void>;
+  onEditarComentario: (
+    id: string,
+    payload: { texto: string; gifId?: string | null },
+  ) => void | Promise<void>;
+  onDeletarComentario: (id: string) => void | Promise<void>;
+  onDenunciarComentario: (
+    id: string,
+    motivo: MotivoDenunciaId,
+    detalhe: string,
+  ) => void | Promise<void>;
+  onCriarResposta: (
+    avaliacaoId: string,
+    payload: { texto: string; gifId?: string | null; mencionadoAutor?: string | null },
+  ) => void | Promise<void>;
+  onEditarResposta: (
+    avaliacaoId: string,
+    respostaId: string,
+    payload: { texto: string; gifId?: string | null },
+  ) => void | Promise<void>;
+  onDeletarResposta: (avaliacaoId: string, respostaId: string) => void | Promise<void>;
+  onReagirResposta: (
+    avaliacaoId: string,
+    respostaId: string,
+    tipo: 'like' | 'dislike',
+  ) => void | Promise<void>;
+  onDenunciarResposta: (
+    avaliacaoId: string,
+    respostaId: string,
+    motivo: MotivoDenunciaId,
+    detalhe: string,
+  ) => void | Promise<void>;
 }
 
 type Ordenacao = 'recentes' | 'melhores' | 'uteis';
 
+interface AlvoDenuncia {
+  tipo: 'comentario' | 'resposta';
+  avaliacaoId: string;
+  id: string;
+  autor: string;
+}
+
+function SeletorGifSticker({
+  selecionado,
+  onSelect,
+  compacto = false,
+}: {
+  selecionado: string | null;
+  onSelect: (gifId: string | null) => void;
+  compacto?: boolean;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const ativoItem = obterGifSticker(selecionado);
+
+  return (
+    <View style={styles.gifSelectorWrap}>
+      <View style={styles.gifSelectorTopRow}>
+        <Pressable
+          onPress={() => setAberto((v) => !v)}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.gifToggleBtn,
+            (aberto || ativoItem) && styles.gifToggleBtnAtivo,
+            pressed && styles.btnPressed,
+          ]}
+        >
+          <SmilePlus size={compacto ? 13 : 15} color={theme.colors.dark} strokeWidth={2.4} />
+          <Text style={[styles.gifToggleTxt, compacto && styles.gifToggleTxtCompacto]}>
+            {ativoItem ? `GIF: ${ativoItem.rotulo}` : 'Adicionar GIF'}
+          </Text>
+        </Pressable>
+
+        {ativoItem ? (
+          <Pressable
+            onPress={() => onSelect(null)}
+            accessibilityRole="button"
+            style={styles.gifRemoverBtn}
+          >
+            <X size={12} color="#991B1B" strokeWidth={2.6} />
+            <Text style={styles.gifRemoverTxt}>Remover</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      {aberto ? (
+        <View style={styles.gifGrid}>
+          {GIF_STICKERS.map((gif) => {
+            const isSel = selecionado === gif.id;
+            return (
+              <Pressable
+                key={gif.id}
+                onPress={() => {
+                  onSelect(isSel ? null : gif.id);
+                  setAberto(false);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Selecionar figurinha ${gif.rotulo}`}
+                style={({ pressed }) => [
+                  styles.gifThumbCard,
+                  isSel && styles.gifThumbCardSel,
+                  pressed && styles.btnPressed,
+                ]}
+              >
+                <Image
+                  source={gif.source}
+                  style={compacto ? styles.gifThumbImgCompacto : styles.gifThumbImg}
+                  resizeMode="cover"
+                />
+                <Text style={styles.gifThumbLabel} numberOfLines={1}>
+                  {gif.rotulo}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function GifStickerExibicao({ gifId }: { gifId?: string | null }) {
+  const gif = obterGifSticker(gifId);
+  if (!gif) return null;
+  return (
+    <View style={styles.gifDisplayCard}>
+      <Image source={gif.source} style={styles.gifDisplayImg} resizeMode="cover" />
+      <View style={styles.gifDisplayBadge}>
+        <Text style={styles.gifDisplayBadgeTxt}>GIF • {gif.rotulo.toUpperCase()}</Text>
+      </View>
+    </View>
+  );
+}
+
 function CartaoComentarioCascata({
   indice,
+  denunciado = false,
   children,
 }: {
   indice: number;
+  denunciado?: boolean;
   children: React.ReactNode;
 }) {
   const [hover, setHover] = useState(false);
@@ -50,6 +195,7 @@ function CartaoComentarioCascata({
         onMouseLeave={() => setHover(false)}
         style={[
           styles.comentarioCard,
+          denunciado && styles.comentarioCardDenunciado,
           hover && styles.comentarioCardHover,
           hover && ({ transform: [{ translateY: -3 }] } as object),
         ]}
@@ -76,6 +222,14 @@ export function ComentariosTurmaSection({
   comentarios,
   onAdicionarComentario,
   onReagirComentario,
+  onEditarComentario,
+  onDeletarComentario,
+  onDenunciarComentario,
+  onCriarResposta,
+  onEditarResposta,
+  onDeletarResposta,
+  onReagirResposta,
+  onDenunciarResposta,
 }: ComentariosTurmaSectionProps) {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
@@ -84,15 +238,36 @@ export function ComentariosTurmaSection({
   const [mostrarMetricas, setMostrarMetricas] = useState(false);
   const [semestreFiltro, setSemestreFiltro] = useState<string>('todos');
   const [textoInput, setTextoInput] = useState('');
+  const [gifComposer, setGifComposer] = useState<string | null>(null);
   const [notaRapida, setNotaRapida] = useState(5);
   const [semestreRapido, setSemestreRapido] = useState(semestreAtual());
   const [visiveis, setVisiveis] = useState(4);
-  const [denunciados, setDenunciados] = useState<string[]>([]);
 
-  const {
-    mediaNotas,
-    distribuicaoNotas,
-  } = useMemo(() => {
+  // Edição e exclusão de comentário principal
+  const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [textoEdicao, setTextoEdicao] = useState('');
+  const [gifEdicao, setGifEdicao] = useState<string | null>(null);
+  const [confirmandoDeleteId, setConfirmandoDeleteId] = useState<string | null>(null);
+
+  // Thread de respostas (1 nível agrupado)
+  const [respondendoPara, setRespondendoPara] = useState<{
+    avaliacaoId: string;
+    mencionadoAutor: string;
+  } | null>(null);
+  const [textoResposta, setTextoResposta] = useState('');
+  const [gifResposta, setGifResposta] = useState<string | null>(null);
+
+  // Edição e exclusão de resposta
+  const [editandoRespostaId, setEditandoRespostaId] = useState<string | null>(null);
+  const [textoEdicaoResp, setTextoEdicaoResp] = useState('');
+  const [gifEdicaoResp, setGifEdicaoResp] = useState<string | null>(null);
+  const [confirmandoDeleteRespId, setConfirmandoDeleteRespId] = useState<string | null>(null);
+
+  // Modal de denúncia
+  const [alvoDenuncia, setAlvoDenuncia] = useState<AlvoDenuncia | null>(null);
+  const [enviandoDenuncia, setEnviandoDenuncia] = useState(false);
+
+  const { mediaNotas, distribuicaoNotas } = useMemo(() => {
     const total = comentarios.length;
     if (total === 0) {
       return {
@@ -146,13 +321,86 @@ export function ComentariosTurmaSection({
 
   const enviar = () => {
     const limpo = textoInput.trim();
-    if (!limpo) return;
+    if (!limpo && !gifComposer) return;
     onAdicionarComentario({
       texto: limpo,
       nota: notaRapida,
       semestre: semestreRapido.trim() || semestreAtual(),
+      gifId: gifComposer,
     });
     setTextoInput('');
+    setGifComposer(null);
+  };
+
+  const iniciarEdicao = (item: AvaliacaoTurmaComentario) => {
+    setEditandoId(item.id);
+    setTextoEdicao(item.texto);
+    setGifEdicao(item.gifId ?? null);
+    setConfirmandoDeleteId(null);
+  };
+
+  const salvarEdicao = async (id: string) => {
+    if (!textoEdicao.trim() && !gifEdicao) return;
+    await onEditarComentario(id, { texto: textoEdicao.trim(), gifId: gifEdicao });
+    setEditandoId(null);
+  };
+
+  const abrirResponder = (avaliacaoId: string, autor: string) => {
+    if (
+      respondendoPara &&
+      respondendoPara.avaliacaoId === avaliacaoId &&
+      respondendoPara.mencionadoAutor === autor
+    ) {
+      setRespondendoPara(null);
+      return;
+    }
+    setRespondendoPara({ avaliacaoId, mencionadoAutor: autor });
+    setTextoResposta('');
+    setGifResposta(null);
+  };
+
+  const enviarResposta = async () => {
+    if (!respondendoPara) return;
+    if (!textoResposta.trim() && !gifResposta) return;
+    await onCriarResposta(respondendoPara.avaliacaoId, {
+      texto: textoResposta.trim(),
+      gifId: gifResposta,
+      mencionadoAutor: respondendoPara.mencionadoAutor,
+    });
+    setRespondendoPara(null);
+    setTextoResposta('');
+    setGifResposta(null);
+  };
+
+  const iniciarEdicaoResp = (resp: RespostaTurmaComentario) => {
+    setEditandoRespostaId(resp.id);
+    setTextoEdicaoResp(resp.texto);
+    setGifEdicaoResp(resp.gifId ?? null);
+    setConfirmandoDeleteRespId(null);
+  };
+
+  const salvarEdicaoResp = async (avaliacaoId: string, respostaId: string) => {
+    if (!textoEdicaoResp.trim() && !gifEdicaoResp) return;
+    await onEditarResposta(avaliacaoId, respostaId, {
+      texto: textoEdicaoResp.trim(),
+      gifId: gifEdicaoResp,
+    });
+    setEditandoRespostaId(null);
+  };
+
+  const confirmarDenuncia = async (motivo: MotivoDenunciaId, detalhe: string) => {
+    if (!alvoDenuncia) return;
+    setEnviandoDenuncia(true);
+    try {
+      if (alvoDenuncia.tipo === 'comentario') {
+        await onDenunciarComentario(alvoDenuncia.id, motivo, detalhe);
+      } else {
+        await onDenunciarResposta(alvoDenuncia.avaliacaoId, alvoDenuncia.id, motivo, detalhe);
+      }
+      setAlvoDenuncia(null);
+    } finally {
+      setEnviandoDenuncia(false);
+    }
   };
 
   return (
@@ -176,11 +424,7 @@ export function ComentariosTurmaSection({
                 mostrarMetricas && styles.toggleMetricasAtivo,
               ]}
             >
-              <BarChart3
-                size={13}
-                color={theme.colors.dark}
-                strokeWidth={2.5}
-              />
+              <BarChart3 size={13} color={theme.colors.dark} strokeWidth={2.5} />
               <Text
                 style={[
                   styles.sortTexto,
@@ -246,7 +490,7 @@ export function ComentariosTurmaSection({
         </View>
       ) : null}
 
-      {/* Resumo de avaliações + Relato em destaque lado a lado (exibido sob demanda) */}
+      {/* Resumo de avaliações + Relato em destaque */}
       {mostrarMetricas ? (
         <View
           style={[
@@ -271,8 +515,7 @@ export function ComentariosTurmaSection({
                 ))}
               </View>
               <Text style={styles.reviewsScoreCount}>
-                {comentarios.length}{' '}
-                {comentarios.length === 1 ? 'avaliação' : 'avaliações'}
+                {comentarios.length} {comentarios.length === 1 ? 'avaliação' : 'avaliações'}
               </Text>
             </View>
 
@@ -303,26 +546,26 @@ export function ComentariosTurmaSection({
                   <Text style={styles.badgeNotaTxt}>{comentarioDestaque.nota.toFixed(1)}</Text>
                 </View>
               </View>
-              <Text style={styles.destaqueTexto}>{comentarioDestaque.texto}</Text>
+              {comentarioDestaque.texto ? (
+                <Text style={styles.destaqueTexto}>{comentarioDestaque.texto}</Text>
+              ) : null}
+              <GifStickerExibicao gifId={comentarioDestaque.gifId} />
               <View style={styles.destaqueMetaRow}>
                 <Text style={styles.destaqueMetaTxt}>
                   {comentarioDestaque.autor} • {comentarioDestaque.curso} • Semestre{' '}
                   {comentarioDestaque.semestre}
                 </Text>
-                <Pressable
-                  onPress={() => onReagirComentario(comentarioDestaque.id, 'like')}
-                  style={[styles.reacaoBtn, styles.iconRowInline]}
-                >
+                <View style={[styles.reacaoBtn, styles.iconRowInline]}>
                   <ThumbsUp size={13} color={theme.colors.dark} strokeWidth={2.4} />
-                  <Text style={styles.reacaoTxt}>{comentarioDestaque.likes} acharam útil</Text>
-                </Pressable>
+                  <Text style={styles.reacaoTxt}>{comentarioDestaque.likes}</Text>
+                </View>
               </View>
             </View>
           ) : null}
         </View>
       ) : null}
 
-      {/* Caixa de novo comentário */}
+      {/* Compositor de novo relato */}
       <View style={styles.composerBox}>
         <Text style={styles.composerHeaderTxt}>DEIXE SEU RELATO ANÔNIMO</Text>
         <TextInput
@@ -333,6 +576,9 @@ export function ComentariosTurmaSection({
           multiline
           style={[styles.composerInput, isMobile && styles.composerInputMobile]}
         />
+
+        <SeletorGifSticker selecionado={gifComposer} onSelect={setGifComposer} />
+
         <View style={[styles.composerRodape, isMobile && styles.composerRodapeMobile]}>
           <View style={[styles.composerControles, isMobile && styles.composerControlesMobile]}>
             <View style={[styles.composerGrupo, isMobile && styles.composerGrupoMobile]}>
@@ -364,9 +610,11 @@ export function ComentariosTurmaSection({
                 })}
                 <TextInput
                   value={semestreRapido}
-                  onChangeText={setSemestreRapido}
+                  onChangeText={(txt) => setSemestreRapido(formatarEntradaSemestre(txt))}
                   placeholder="Outro"
                   placeholderTextColor={theme.colors.gray}
+                  keyboardType="number-pad"
+                  maxLength={6}
                   style={styles.composerSemInput}
                 />
               </View>
@@ -414,9 +662,14 @@ export function ComentariosTurmaSection({
       {/* Lista de comentários em cascata */}
       <View style={styles.lista}>
         {listaExibida.map((item, idx) => {
-          const denunciado = denunciados.includes(item.id);
+          const ehMeu = Boolean(item.ehMeu);
+          const denunciado = Boolean(item.denunciadoPorMim);
+          const emEdicao = editandoId === item.id;
+          const respostas = item.respostas ?? [];
+          const caixaRespostaAberta = respondendoPara?.avaliacaoId === item.id;
+
           return (
-            <CartaoComentarioCascata key={item.id} indice={idx}>
+            <CartaoComentarioCascata key={item.id} indice={idx} denunciado={denunciado}>
               <View style={styles.comentarioTopo}>
                 <View style={styles.autorBloco}>
                   <View
@@ -437,9 +690,19 @@ export function ComentariosTurmaSection({
                       {obterIniciaisAutor(item.autor)}
                     </Text>
                   </View>
-                  <View>
+                  <View style={styles.autorInfoCol}>
                     <View style={styles.autorLinha}>
                       <Text style={styles.autorNome}>{item.autor}</Text>
+                      {ehMeu ? (
+                        <View style={styles.voceBadge}>
+                          <Text style={styles.voceBadgeTxt}>VOCÊ</Text>
+                        </View>
+                      ) : null}
+                      {denunciado ? (
+                        <View style={styles.denunciadoBadge}>
+                          <Text style={styles.denunciadoBadgeTxt}>DENUNCIADO</Text>
+                        </View>
+                      ) : null}
                       {item.palavraChave ? (
                         <View style={styles.palavraChip}>
                           <Text style={styles.palavraChipTxt}>#{item.palavraChave}</Text>
@@ -448,6 +711,7 @@ export function ComentariosTurmaSection({
                     </View>
                     <Text style={styles.autorCurso}>
                       {item.curso} • {item.semestre}
+                      {item.editado ? ' • (editado)' : ''}
                     </Text>
                   </View>
                 </View>
@@ -458,44 +722,379 @@ export function ComentariosTurmaSection({
                 </View>
               </View>
 
-              <Text style={styles.comentarioTexto}>{item.texto}</Text>
+              {emEdicao ? (
+                <View style={styles.inlineEditBox}>
+                  <TextInput
+                    value={textoEdicao}
+                    onChangeText={setTextoEdicao}
+                    placeholder="Edite seu comentário..."
+                    placeholderTextColor={theme.colors.gray}
+                    multiline
+                    style={styles.inlineEditInput}
+                  />
+                  <SeletorGifSticker selecionado={gifEdicao} onSelect={setGifEdicao} compacto />
+                  <View style={styles.inlineEditActions}>
+                    <Pressable
+                      onPress={() => setEditandoId(null)}
+                      style={styles.acaoSecundariaBtn}
+                    >
+                      <Text style={styles.acaoSecundariaTxt}>Cancelar</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => salvarEdicao(item.id)}
+                      style={styles.acaoPrimariaBtn}
+                    >
+                      <Text style={styles.acaoPrimariaTxt}>Salvar edição</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : (
+                <>
+                  {item.texto ? (
+                    <Text style={styles.comentarioTexto}>{item.texto}</Text>
+                  ) : null}
+                  <GifStickerExibicao gifId={item.gifId} />
+                </>
+              )}
 
+              {/* Rodapé com Like / Dislike (bloqueados no próprio), Responder, Editar/Excluir ou Denunciar */}
               <View style={styles.comentarioRodape}>
                 <View style={styles.reacoesRow}>
                   <Pressable
+                    disabled={ehMeu}
                     onPress={() => onReagirComentario(item.id, 'like')}
-                    style={[styles.reacaoBtn, styles.iconRowInline]}
+                    style={[
+                      styles.reacaoBtn,
+                      styles.iconRowInline,
+                      item.minhaReacao === 'like' && styles.reacaoLikeAtiva,
+                      ehMeu && styles.reacaoDesabilitada,
+                    ]}
+                    accessibilityLabel={ehMeu ? 'Você não pode curtir seu próprio comentário' : 'Curtir'}
                   >
                     <ThumbsUp size={13} color={theme.colors.dark} strokeWidth={2.4} />
                     <Text style={styles.reacaoTxt}>{item.likes}</Text>
                   </Pressable>
                   <Pressable
+                    disabled={ehMeu}
                     onPress={() => onReagirComentario(item.id, 'dislike')}
-                    style={[styles.reacaoBtn, styles.iconRowInline]}
+                    style={[
+                      styles.reacaoBtn,
+                      styles.iconRowInline,
+                      item.minhaReacao === 'dislike' && styles.reacaoDislikeAtiva,
+                      ehMeu && styles.reacaoDesabilitada,
+                    ]}
+                    accessibilityLabel={ehMeu ? 'Você não pode descurtir seu próprio comentário' : 'Descurtir'}
                   >
                     <ThumbsDown size={13} color={theme.colors.dark} strokeWidth={2.4} />
                     <Text style={styles.reacaoTxt}>{item.dislikes}</Text>
                   </Pressable>
+
+                  <Pressable
+                    onPress={() => abrirResponder(item.id, item.autor)}
+                    style={[styles.reacaoBtn, styles.iconRowInline]}
+                  >
+                    <Reply size={13} color={theme.colors.primary} strokeWidth={2.4} />
+                    <Text style={styles.responderBtnTxt}>Responder</Text>
+                  </Pressable>
                 </View>
 
-                <Pressable
-                  onPress={() =>
-                    setDenunciados((prev) =>
-                      prev.includes(item.id) ? prev : [...prev, item.id],
+                <View style={styles.acoesDireitaRow}>
+                  {ehMeu ? (
+                    confirmandoDeleteId === item.id ? (
+                      <View style={styles.confirmDeleteRow}>
+                        <Pressable
+                          onPress={async () => {
+                            await onDeletarComentario(item.id);
+                            setConfirmandoDeleteId(null);
+                          }}
+                          style={styles.confirmDeleteBtn}
+                        >
+                          <Text style={styles.confirmDeleteTxt}>Confirmar</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => setConfirmandoDeleteId(null)}
+                          style={styles.cancelDeleteBtn}
+                        >
+                          <Text style={styles.cancelDeleteTxt}>Cancelar</Text>
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <>
+                        <Pressable
+                          onPress={() => iniciarEdicao(item)}
+                          style={[styles.acaoIconeBtn, styles.iconRowInline]}
+                        >
+                          <Pencil size={12} color={theme.colors.dark} strokeWidth={2.3} />
+                          <Text style={styles.acaoIconeTxt}>Editar</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => setConfirmandoDeleteId(item.id)}
+                          style={[styles.acaoIconeBtn, styles.iconRowInline]}
+                        >
+                          <Trash2 size={12} color="#DC2626" strokeWidth={2.3} />
+                          <Text style={styles.acaoDeleteTxt}>Excluir</Text>
+                        </Pressable>
+                      </>
                     )
-                  }
-                  style={[styles.denunciarBtn, styles.iconRowInline]}
-                >
-                  {denunciado ? (
-                    <Check size={12} color={theme.colors.secondary} strokeWidth={2.5} />
                   ) : (
-                    <Flag size={12} color={theme.colors.gray} strokeWidth={2.2} />
+                    <Pressable
+                      disabled={denunciado}
+                      onPress={() =>
+                        setAlvoDenuncia({
+                          tipo: 'comentario',
+                          avaliacaoId: item.id,
+                          id: item.id,
+                          autor: item.autor,
+                        })
+                      }
+                      style={[styles.denunciarBtn, styles.iconRowInline]}
+                    >
+                      <Flag
+                        size={12}
+                        color={denunciado ? '#DC2626' : theme.colors.gray}
+                        strokeWidth={2.3}
+                      />
+                      <Text
+                        style={[styles.denunciarTxt, denunciado && styles.denunciarTxtAtivo]}
+                      >
+                        {denunciado ? 'DENUNCIADO' : 'DENUNCIAR'}
+                      </Text>
+                    </Pressable>
                   )}
-                  <Text style={styles.denunciarTxt}>
-                    {denunciado ? 'DENÚNCIA REGISTRADA' : 'DENUNCIAR'}
-                  </Text>
-                </Pressable>
+                </View>
               </View>
+
+              {/* Compositor de resposta inline (1 nível agrupado) */}
+              {caixaRespostaAberta && respondendoPara ? (
+                <View style={styles.replyComposerBox}>
+                  <View style={styles.replyComposerHeader}>
+                    <CornerDownRight size={13} color={theme.colors.primary} strokeWidth={2.5} />
+                    <Text style={styles.replyComposerLabel}>
+                      Respondendo a{' '}
+                      <Text style={styles.replyMentionInline}>
+                        @{respondendoPara.mencionadoAutor}
+                      </Text>
+                    </Text>
+                    <Pressable onPress={() => setRespondendoPara(null)}>
+                      <X size={14} color={theme.colors.gray} strokeWidth={2.5} />
+                    </Pressable>
+                  </View>
+
+                  <TextInput
+                    value={textoResposta}
+                    onChangeText={setTextoResposta}
+                    placeholder={`Escreva uma resposta para @${respondendoPara.mencionadoAutor}...`}
+                    placeholderTextColor={theme.colors.gray}
+                    multiline
+                    style={styles.replyInput}
+                  />
+
+                  <SeletorGifSticker selecionado={gifResposta} onSelect={setGifResposta} compacto />
+
+                  <View style={styles.inlineEditActions}>
+                    <Pressable
+                      onPress={() => setRespondendoPara(null)}
+                      style={styles.acaoSecundariaBtn}
+                    >
+                      <Text style={styles.acaoSecundariaTxt}>Cancelar</Text>
+                    </Pressable>
+                    <Pressable onPress={enviarResposta} style={styles.acaoPrimariaBtn}>
+                      <Text style={styles.acaoPrimariaTxt}>Enviar resposta →</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : null}
+
+              {/* Thread de respostas agrupadas em 1 nível */}
+              {respostas.length > 0 ? (
+                <View style={styles.respostasThread}>
+                  {respostas.map((resp) => {
+                    const respMinha = Boolean(resp.ehMeu);
+                    const respDenunciada = Boolean(resp.denunciadoPorMim);
+                    const respEditando = editandoRespostaId === resp.id;
+
+                    return (
+                      <View
+                        key={resp.id}
+                        style={[
+                          styles.respostaCard,
+                          respDenunciada && styles.respostaCardDenunciada,
+                        ]}
+                      >
+                        <View style={styles.respostaTopo}>
+                          <View style={styles.autorLinha}>
+                            <Text style={styles.respostaAutor}>{resp.autor}</Text>
+                            {respMinha ? (
+                              <View style={styles.voceBadge}>
+                                <Text style={styles.voceBadgeTxt}>VOCÊ</Text>
+                              </View>
+                            ) : null}
+                            {respDenunciada ? (
+                              <View style={styles.denunciadoBadge}>
+                                <Text style={styles.denunciadoBadgeTxt}>DENUNCIADO</Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          <Text style={styles.respostaMeta}>
+                            {resp.curso}
+                            {resp.editado ? ' • (editado)' : ''}
+                          </Text>
+                        </View>
+
+                        {respEditando ? (
+                          <View style={styles.inlineEditBox}>
+                            <TextInput
+                              value={textoEdicaoResp}
+                              onChangeText={setTextoEdicaoResp}
+                              placeholder="Edite sua resposta..."
+                              placeholderTextColor={theme.colors.gray}
+                              multiline
+                              style={styles.replyInput}
+                            />
+                            <SeletorGifSticker
+                              selecionado={gifEdicaoResp}
+                              onSelect={setGifEdicaoResp}
+                              compacto
+                            />
+                            <View style={styles.inlineEditActions}>
+                              <Pressable
+                                onPress={() => setEditandoRespostaId(null)}
+                                style={styles.acaoSecundariaBtn}
+                              >
+                                <Text style={styles.acaoSecundariaTxt}>Cancelar</Text>
+                              </Pressable>
+                              <Pressable
+                                onPress={() => salvarEdicaoResp(item.id, resp.id)}
+                                style={styles.acaoPrimariaBtn}
+                              >
+                                <Text style={styles.acaoPrimariaTxt}>Salvar</Text>
+                              </Pressable>
+                            </View>
+                          </View>
+                        ) : (
+                          <>
+                            <Text style={styles.respostaTexto}>
+                              {resp.mencionadoAutor ? (
+                                <Text style={styles.replyMentionInline}>
+                                  @{resp.mencionadoAutor}{' '}
+                                </Text>
+                              ) : null}
+                              {resp.texto}
+                            </Text>
+                            <GifStickerExibicao gifId={resp.gifId} />
+                          </>
+                        )}
+
+                        <View style={styles.comentarioRodape}>
+                          <View style={styles.reacoesRow}>
+                            <Pressable
+                              disabled={respMinha}
+                              onPress={() => onReagirResposta(item.id, resp.id, 'like')}
+                              style={[
+                                styles.reacaoBtn,
+                                styles.iconRowInline,
+                                resp.minhaReacao === 'like' && styles.reacaoLikeAtiva,
+                                respMinha && styles.reacaoDesabilitada,
+                              ]}
+                            >
+                              <ThumbsUp size={12} color={theme.colors.dark} strokeWidth={2.4} />
+                              <Text style={styles.reacaoTxtSmall}>{resp.likes}</Text>
+                            </Pressable>
+                            <Pressable
+                              disabled={respMinha}
+                              onPress={() => onReagirResposta(item.id, resp.id, 'dislike')}
+                              style={[
+                                styles.reacaoBtn,
+                                styles.iconRowInline,
+                                resp.minhaReacao === 'dislike' && styles.reacaoDislikeAtiva,
+                                respMinha && styles.reacaoDesabilitada,
+                              ]}
+                            >
+                              <ThumbsDown size={12} color={theme.colors.dark} strokeWidth={2.4} />
+                              <Text style={styles.reacaoTxtSmall}>{resp.dislikes}</Text>
+                            </Pressable>
+                            <Pressable
+                              onPress={() => abrirResponder(item.id, resp.autor)}
+                              style={[styles.reacaoBtn, styles.iconRowInline]}
+                            >
+                              <Reply size={12} color={theme.colors.primary} strokeWidth={2.4} />
+                              <Text style={styles.responderBtnTxtSmall}>Responder</Text>
+                            </Pressable>
+                          </View>
+
+                          <View style={styles.acoesDireitaRow}>
+                            {respMinha ? (
+                              confirmandoDeleteRespId === resp.id ? (
+                                <View style={styles.confirmDeleteRow}>
+                                  <Pressable
+                                    onPress={async () => {
+                                      await onDeletarResposta(item.id, resp.id);
+                                      setConfirmandoDeleteRespId(null);
+                                    }}
+                                    style={styles.confirmDeleteBtn}
+                                  >
+                                    <Text style={styles.confirmDeleteTxt}>Confirmar</Text>
+                                  </Pressable>
+                                  <Pressable
+                                    onPress={() => setConfirmandoDeleteRespId(null)}
+                                    style={styles.cancelDeleteBtn}
+                                  >
+                                    <Text style={styles.cancelDeleteTxt}>Cancelar</Text>
+                                  </Pressable>
+                                </View>
+                              ) : (
+                                <>
+                                  <Pressable
+                                    onPress={() => iniciarEdicaoResp(resp)}
+                                    style={[styles.acaoIconeBtn, styles.iconRowInline]}
+                                  >
+                                    <Pencil size={11} color={theme.colors.dark} strokeWidth={2.3} />
+                                    <Text style={styles.acaoIconeTxt}>Editar</Text>
+                                  </Pressable>
+                                  <Pressable
+                                    onPress={() => setConfirmandoDeleteRespId(resp.id)}
+                                    style={[styles.acaoIconeBtn, styles.iconRowInline]}
+                                  >
+                                    <Trash2 size={11} color="#DC2626" strokeWidth={2.3} />
+                                    <Text style={styles.acaoDeleteTxt}>Excluir</Text>
+                                  </Pressable>
+                                </>
+                              )
+                            ) : (
+                              <Pressable
+                                disabled={respDenunciada}
+                                onPress={() =>
+                                  setAlvoDenuncia({
+                                    tipo: 'resposta',
+                                    avaliacaoId: item.id,
+                                    id: resp.id,
+                                    autor: resp.autor,
+                                  })
+                                }
+                                style={[styles.denunciarBtn, styles.iconRowInline]}
+                              >
+                                <Flag
+                                  size={11}
+                                  color={respDenunciada ? '#DC2626' : theme.colors.gray}
+                                  strokeWidth={2.3}
+                                />
+                                <Text
+                                  style={[
+                                    styles.denunciarTxt,
+                                    respDenunciada && styles.denunciarTxtAtivo,
+                                  ]}
+                                >
+                                  {respDenunciada ? 'DENUNCIADO' : 'DENUNCIAR'}
+                                </Text>
+                              </Pressable>
+                            )}
+                          </View>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
             </CartaoComentarioCascata>
           );
         })}
@@ -512,6 +1111,14 @@ export function ComentariosTurmaSection({
           </CartoonButton>
         </View>
       ) : null}
+
+      <ModalDenunciaComentario
+        visible={Boolean(alvoDenuncia)}
+        autorAlvo={alvoDenuncia?.autor}
+        enviando={enviandoDenuncia}
+        onClose={() => setAlvoDenuncia(null)}
+        onConfirmar={confirmarDenuncia}
+      />
     </View>
   );
 }
@@ -522,52 +1129,14 @@ const styles = StyleSheet.create({
     maxWidth: 1400,
     alignSelf: 'center',
     paddingHorizontal: 32,
-    paddingVertical: 36,
-    gap: 18,
+    paddingTop: 52,
+    paddingBottom: 60,
+    gap: 20,
   },
   containerMobile: {
     paddingHorizontal: 16,
-    paddingVertical: 24,
-  },
-  cabecalho: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    gap: 12,
-  },
-  cabecalhoEsquerda: {
-    gap: 8,
-  },
-  badgeVermelho: {
-    alignSelf: 'flex-start',
-    backgroundColor: theme.colors.danger,
-    borderWidth: 2,
-    borderColor: theme.colors.dark,
-    borderRadius: 3,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  badgeVermelhoTexto: {
-    fontSize: 11.5,
-    fontWeight: '900',
-    color: theme.colors.white,
-    letterSpacing: 0.7,
-  },
-  subtituloWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  barraVerde: {
-    width: 4,
-    height: 18,
-    backgroundColor: theme.colors.secondary,
-  },
-  subtitulo: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: theme.colors.dark,
+    paddingTop: 36,
+    paddingBottom: 44,
   },
   controlesDireita: {
     flexDirection: 'row',
@@ -585,12 +1154,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     backgroundColor: theme.colors.white,
-    ...(Platform.OS === 'web'
-      ? ({
-          cursor: 'pointer',
-          transition: 'transform 0.16s ease, box-shadow 0.16s ease',
-        } as object)
-      : {}),
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
   sortPillMobile: {
     paddingHorizontal: 9,
@@ -677,13 +1241,13 @@ const styles = StyleSheet.create({
     ...sombra(4),
   },
   reviewsScoreBox: {
-    minWidth: 190,
+    minWidth: 170,
     backgroundColor: '#EEF2FF',
     borderWidth: 2,
     borderColor: theme.colors.dark,
     borderRadius: 6,
-    paddingVertical: 18,
-    paddingHorizontal: 22,
+    paddingVertical: 16,
+    paddingHorizontal: 20,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
@@ -693,11 +1257,6 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: theme.colors.dark,
   },
-  reviewsScoreStars: {
-    fontSize: 18,
-    color: '#4F46E5',
-    letterSpacing: 2,
-  },
   reviewsScoreCount: {
     fontSize: 12,
     fontWeight: '700',
@@ -705,7 +1264,7 @@ const styles = StyleSheet.create({
   },
   reviewsDistCol: {
     flex: 1,
-    minWidth: 240,
+    minWidth: 220,
     justifyContent: 'center',
     gap: 8,
   },
@@ -733,7 +1292,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   reviewsDistCount: {
-    width: 70,
+    width: 68,
     fontSize: 11.5,
     fontWeight: '700',
     color: theme.colors.gray,
@@ -753,6 +1312,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
+    flexWrap: 'wrap',
   },
   destaqueBadge: {
     backgroundColor: theme.colors.warning,
@@ -799,6 +1359,32 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: theme.colors.dark,
   },
+  voceBadge: {
+    backgroundColor: '#DBEAFE',
+    borderWidth: 1.5,
+    borderColor: theme.colors.primary,
+    borderRadius: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  voceBadgeTxt: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: theme.colors.primary,
+  },
+  denunciadoBadge: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1.5,
+    borderColor: '#DC2626',
+    borderRadius: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  denunciadoBadgeTxt: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#991B1B',
+  },
   composerBox: {
     backgroundColor: theme.colors.white,
     borderWidth: 2.5,
@@ -815,20 +1401,20 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   composerInput: {
-    minHeight: 144,
+    minHeight: 120,
     backgroundColor: '#FAF9F5',
     borderWidth: 2,
     borderColor: theme.colors.dark,
     borderRadius: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 17,
-    lineHeight: 26,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15.5,
+    lineHeight: 23,
     color: theme.colors.dark,
     textAlignVertical: 'top',
   },
   composerInputMobile: {
-    minHeight: 96,
+    minHeight: 90,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14.5,
@@ -906,10 +1492,6 @@ const styles = StyleSheet.create({
   composerSemChipTxtMobile: {
     fontSize: 12,
   },
-  publicarBtnWrapMobile: {
-    width: '100%',
-    alignItems: 'stretch',
-  },
   composerSemChipTxtAtivo: {
     color: theme.colors.white,
     fontWeight: '900',
@@ -922,7 +1504,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     paddingHorizontal: 8,
     paddingVertical: 5,
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '800',
     color: theme.colors.dark,
     textAlign: 'center',
@@ -941,31 +1523,149 @@ const styles = StyleSheet.create({
     ...sombra(2),
   },
   notaChipTxt: {
-    fontSize: 13.5,
+    fontSize: 12.5,
     fontWeight: '800',
-    color: theme.colors.gray,
+    color: theme.colors.dark,
   },
   notaChipTxtAtiva: {
-    color: '#B45309',
     fontWeight: '900',
   },
+  publicarBtnWrapMobile: {
+    width: '100%',
+    alignItems: 'stretch',
+  },
+  gifSelectorWrap: {
+    gap: 8,
+  },
+  gifSelectorTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  gifToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FAF9F5',
+    borderWidth: 1.8,
+    borderColor: theme.colors.dark,
+    borderRadius: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  gifToggleBtnAtivo: {
+    backgroundColor: '#FEF08A',
+  },
+  gifToggleTxt: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
+  gifToggleTxtCompacto: {
+    fontSize: 11.5,
+  },
+  gifRemoverBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1.5,
+    borderColor: '#DC2626',
+    borderRadius: 4,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  gifRemoverTxt: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#991B1B',
+  },
+  gifGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    backgroundColor: '#FAF9F5',
+    borderWidth: 1.8,
+    borderColor: theme.colors.dark,
+    borderRadius: 6,
+    padding: 10,
+  },
+  gifThumbCard: {
+    width: 92,
+    borderWidth: 2,
+    borderColor: '#D1D5DB',
+    borderRadius: 6,
+    overflow: 'hidden',
+    backgroundColor: theme.colors.white,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  gifThumbCardSel: {
+    borderColor: theme.colors.primary,
+    ...sombra(2),
+  },
+  gifThumbImg: {
+    width: '100%',
+    height: 64,
+  },
+  gifThumbImgCompacto: {
+    width: '100%',
+    height: 54,
+  },
+  gifThumbLabel: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: theme.colors.dark,
+    textAlign: 'center',
+    paddingVertical: 3,
+    paddingHorizontal: 4,
+  },
+  gifDisplayCard: {
+    alignSelf: 'flex-start',
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    borderRadius: 6,
+    overflow: 'hidden',
+    backgroundColor: '#FAF9F5',
+    width: 196,
+    ...sombra(2),
+  },
+  gifDisplayImg: {
+    width: '100%',
+    height: 132,
+  },
+  gifDisplayBadge: {
+    backgroundColor: theme.colors.dark,
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+  },
+  gifDisplayBadgeTxt: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#FEF08A',
+    letterSpacing: 0.6,
+  },
   lista: {
-    gap: 14,
+    gap: 16,
   },
   comentarioCard: {
     backgroundColor: theme.colors.white,
     borderWidth: 2,
     borderColor: theme.colors.dark,
-    borderRadius: 6,
-    padding: 16,
-    gap: 10,
-    ...sombra(3),
-    ...(Platform.OS === 'web'
-      ? ({ transition: 'transform 0.18s ease, box-shadow 0.18s ease' } as object)
-      : {}),
+    borderRadius: 8,
+    padding: 18,
+    gap: 12,
+    ...sombra(4),
+  },
+  comentarioCardDenunciado: {
+    borderColor: '#DC2626',
+    borderWidth: 2.5,
+    backgroundColor: '#FFF8F8',
   },
   comentarioCardHover: {
-    ...sombra(5),
+    ...sombra(6),
   },
   comentarioTopo: {
     flexDirection: 'row',
@@ -974,9 +1674,14 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   autorBloco: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+  },
+  autorInfoCol: {
+    flex: 1,
+    gap: 2,
   },
   avatarBadge: {
     width: 38,
@@ -994,21 +1699,17 @@ const styles = StyleSheet.create({
   },
   autorLinha: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   autorNome: {
     fontSize: 15,
     fontWeight: '900',
     color: theme.colors.dark,
   },
-  semestreTag: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: theme.colors.gray,
-  },
   autorCurso: {
-    fontSize: 13,
+    fontSize: 12.5,
     color: theme.colors.gray,
   },
   badgeNota: {
@@ -1025,49 +1726,265 @@ const styles = StyleSheet.create({
     color: theme.colors.dark,
   },
   comentarioTexto: {
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: 15.5,
+    lineHeight: 23,
     color: theme.colors.darkCharcoal,
   },
   comentarioRodape: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
     marginTop: 2,
   },
   reacoesRow: {
     flexDirection: 'row',
-    gap: 8,
+    flexWrap: 'wrap',
+    gap: 6,
+    alignItems: 'center',
   },
   reacaoBtn: {
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
-    borderRadius: 3,
+    borderRadius: 4,
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
     backgroundColor: theme.colors.white,
-    ...(Platform.OS === 'web'
-      ? ({
-          cursor: 'pointer',
-          transition: 'transform 0.15s ease',
-        } as object)
-      : {}),
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  reacaoLikeAtiva: {
+    backgroundColor: '#D1FAE5',
+    borderColor: '#009A5E',
+  },
+  reacaoDislikeAtiva: {
+    backgroundColor: '#FEE2E2',
+    borderColor: '#DC2626',
+  },
+  reacaoDesabilitada: {
+    opacity: 0.48,
+    ...(Platform.OS === 'web' ? ({ cursor: 'not-allowed' } as object) : {}),
   },
   reacaoTxt: {
-    fontSize: 13,
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
+  reacaoTxtSmall: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
+  responderBtnTxt: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: theme.colors.primary,
+  },
+  responderBtnTxtSmall: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: theme.colors.primary,
+  },
+  acoesDireitaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
+  acaoIconeBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  acaoIconeTxt: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
+  acaoDeleteTxt: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#DC2626',
+  },
+  confirmDeleteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  confirmDeleteBtn: {
+    backgroundColor: '#DC2626',
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  confirmDeleteTxt: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: theme.colors.white,
+  },
+  cancelDeleteBtn: {
+    backgroundColor: theme.colors.white,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  cancelDeleteTxt: {
+    fontSize: 11,
     fontWeight: '800',
     color: theme.colors.dark,
   },
   denunciarBtn: {
+    paddingHorizontal: 4,
+    paddingVertical: 3,
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
   denunciarTxt: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '800',
     color: theme.colors.gray,
+  },
+  denunciarTxtAtivo: {
+    color: '#DC2626',
+  },
+  inlineEditBox: {
+    gap: 10,
+    backgroundColor: '#FAF9F5',
+    borderWidth: 1.8,
+    borderColor: theme.colors.dark,
+    borderRadius: 6,
+    padding: 10,
+  },
+  inlineEditInput: {
+    minHeight: 74,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 4,
+    backgroundColor: theme.colors.white,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 14,
+    color: theme.colors.dark,
+    textAlignVertical: 'top',
+  },
+  inlineEditActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
+  acaoSecundariaBtn: {
+    backgroundColor: theme.colors.white,
+    borderWidth: 1.8,
+    borderColor: theme.colors.dark,
+    borderRadius: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  acaoSecundariaTxt: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
+  acaoPrimariaBtn: {
+    backgroundColor: theme.colors.primary,
+    borderWidth: 1.8,
+    borderColor: theme.colors.dark,
+    borderRadius: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  acaoPrimariaTxt: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: theme.colors.white,
+  },
+  replyComposerBox: {
+    marginTop: 4,
+    borderLeftWidth: 3,
+    borderLeftColor: theme.colors.primary,
+    backgroundColor: '#F4F7FF',
+    borderWidth: 1.5,
+    borderColor: '#BFDBFE',
+    borderRadius: 6,
+    padding: 12,
+    gap: 10,
+  },
+  replyComposerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  replyComposerLabel: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: theme.colors.darkCharcoal,
+  },
+  replyMentionInline: {
+    color: theme.colors.primary,
+    fontWeight: '900',
+  },
+  replyInput: {
+    minHeight: 62,
+    backgroundColor: theme.colors.white,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13.5,
+    color: theme.colors.dark,
+    textAlignVertical: 'top',
+  },
+  respostasThread: {
+    marginTop: 4,
+    paddingLeft: 12,
+    borderLeftWidth: 3,
+    borderLeftColor: '#CBD5E1',
+    gap: 10,
+  },
+  respostaCard: {
+    backgroundColor: '#FAF9F5',
+    borderWidth: 1.8,
+    borderColor: '#1F1F1F',
+    borderRadius: 6,
+    padding: 12,
+    gap: 8,
+  },
+  respostaCardDenunciada: {
+    borderColor: '#DC2626',
+    borderWidth: 2.2,
+    backgroundColor: '#FFF5F5',
+  },
+  respostaTopo: {
+    gap: 2,
+  },
+  respostaAutor: {
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+  },
+  respostaMeta: {
+    fontSize: 11.5,
+    color: theme.colors.gray,
+  },
+  respostaTexto: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.darkCharcoal,
   },
   carregarMaisWrap: {
     alignItems: 'center',
     marginTop: 8,
+  },
+  btnPressed: {
+    transform: [{ scale: 0.97 }],
   },
 });

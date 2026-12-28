@@ -66,7 +66,6 @@ interface DataFileItem {
 export interface ScraperScreenProps {
   onNavigateHome?: () => void;
   onNavigateGrade?: () => void;
-  onNavigateSobre?: () => void;
   onNavigateComoFunciona?: () => void;
   onNavigateComoAjudar?: () => void;
 }
@@ -114,7 +113,6 @@ function classificarLinhaLog(linha: string): 'cmd' | 'success' | 'warn' | 'error
 export function ScraperScreen({
   onNavigateHome,
   onNavigateGrade,
-  onNavigateSobre,
   onNavigateComoFunciona,
   onNavigateComoAjudar,
 }: ScraperScreenProps) {
@@ -457,7 +455,7 @@ export function ScraperScreen({
         onPressLogo={onNavigateHome}
         onPressExplore={onNavigateHome}
         onPressSchedule={onNavigateGrade}
-        onPressAbout={onNavigateSobre}
+        onPressAbout={undefined}
         onPressHowItWorks={onNavigateComoFunciona}
         onPressDonate={onNavigateComoAjudar}
       />

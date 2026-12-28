@@ -58,7 +58,7 @@ export function CtaGradeSection({
 
 const styles = StyleSheet.create({
   sectionWrapper: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F1C321',
     width: '100%',
     paddingVertical: 64,
     borderBottomWidth: 2,
@@ -71,10 +71,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   mintBanner: {
-    backgroundColor: '#DCF5E7',
+    backgroundColor: '#FFFFFF',
     borderWidth: 2,
     borderColor: '#1F1F1F',
-    borderRadius: 14,
+    borderRadius: 4,
     paddingVertical: 42,
     paddingHorizontal: 44,
     flexDirection: 'row',
@@ -108,10 +108,10 @@ const styles = StyleSheet.create({
     lineHeight: 29,
   },
   bannerBtn: {
-    backgroundColor: '#0F3528',
+    backgroundColor: '#009A5E',
     borderWidth: 2,
     borderColor: '#1F1F1F',
-    borderRadius: 6,
+    borderRadius: 3,
     paddingVertical: 14,
     paddingHorizontal: 26,
     zIndex: 2,

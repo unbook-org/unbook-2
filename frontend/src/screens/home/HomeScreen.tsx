@@ -14,6 +14,8 @@ import { Navbar } from '../../components/Navbar';
 import { NewsBanner } from '../../components/NewsBanner';
 import { CubeTransition } from '../../components/CubeTransition';
 import type { NivelEnsino } from '../../utils/nivelEnsino';
+import type { FiltrosBuscaAvancados } from '../../constants/filtrosBusca';
+import type { AutocompleteTurmaItem } from '../../services/api';
 import type { ModoApoio } from '../como-ajudar';
 
 // Import das seções da Landing Page:
@@ -41,9 +43,10 @@ import {
 
 interface HomeScreenProps {
   onSelectMateria: (codigo: string, nivel?: NivelEnsino) => void;
+  onSelectTurma?: (turma: AutocompleteTurmaItem) => void;
   onSelectProfessor?: (identifier: string, origemNome?: string) => void;
+  onSubmitBuscaGeral?: (filtros: FiltrosBuscaAvancados) => void;
   onNavigateGrade?: () => void;
-  onNavigateSobre?: () => void;
   onNavigateComoFunciona?: () => void;
   onNavigateComoAjudar?: (tab?: ModoApoio) => void;
   onNavigateLogin?: () => void;
@@ -52,9 +55,10 @@ interface HomeScreenProps {
 
 export function HomeScreen({
   onSelectMateria,
+  onSelectTurma,
   onSelectProfessor,
+  onSubmitBuscaGeral,
   onNavigateGrade,
-  onNavigateSobre,
   onNavigateComoFunciona,
   onNavigateComoAjudar,
   onNavigateLogin,
@@ -137,7 +141,7 @@ export function HomeScreen({
         <Navbar
           onPressExplore={handleScrollToSearch}
           onPressSchedule={onNavigateGrade}
-          onPressAbout={onNavigateSobre || handleScrollToFeatures}
+          onPressAbout={handleScrollToFeatures}
           onPressHowItWorks={onNavigateComoFunciona}
           onPressDonate={() => onNavigateComoAjudar?.('doar')}
           onPressLogin={onNavigateLogin}
@@ -157,7 +161,9 @@ export function HomeScreen({
         <View onLayout={(e) => setSearchLayoutY(e.nativeEvent.layout.y)}>
           <SearchSection
             onSelectMateria={onSelectMateria}
+            onSelectTurma={onSelectTurma}
             onSelectProfessor={onSelectProfessor}
+            onSubmitBuscaGeral={onSubmitBuscaGeral}
           />
         </View>
 
@@ -186,7 +192,6 @@ export function HomeScreen({
         />
         <FaqSection />
         <Footer
-          onPressAbout={onNavigateSobre}
           onPressHowItWorks={onNavigateComoFunciona}
           onPressDonate={() => onNavigateComoAjudar?.('doar')}
         />

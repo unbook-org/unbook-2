@@ -15,18 +15,27 @@ import {
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
   Check,
   CheckCircle2,
   Eye,
   EyeOff,
+  Info,
+  X,
 } from 'lucide-react-native';
 import { CartoonAnimationStyles } from '../../components/CartoonAnimationStyles';
 import { NotebookBackground } from '../../components/NotebookBackground';
+import { SeletorCurso } from '../../components/SeletorCurso';
 import { curva, curvaCss } from '../../constants/motion';
 import { theme } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { ApiError } from '../../services/api';
+import {
+  ehSemestreValido,
+  formatarEntradaSemestre,
+  semestreAtual,
+} from '../../utils/horario';
 import { sombra } from '../materia/estilos';
 
 export type ModoAuth = 'login' | 'cadastro';
@@ -39,10 +48,20 @@ export interface AuthScreenProps {
 
 interface ErrosForm {
   nome?: string;
-  email?: string;
+  matricula?: string;
+  semestreIngresso?: string;
   senha?: string;
   confirmarSenha?: string;
 }
+
+const DOMINIO_ALUNO_UNB = '@aluno.unb.br';
+const TAMANHO_MATRICULA = 9;
+
+const ETAPAS_CADASTRO = [
+  { curto: 'Acesso' },
+  { curto: 'Perfil' },
+  { curto: 'Senha' },
+] as const;
 
 const transitionWeb = (props: string, ms = 160) =>
   Platform.OS === 'web'
@@ -53,13 +72,24 @@ const transitionWeb = (props: string, ms = 160) =>
       } as object)
     : {};
 
-function ehEmailValido(email: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+function limparMatricula(valor: string): string {
+  const parteLocal = (valor || '').split('@')[0] ?? '';
+  return parteLocal.replace(/\D/g, '').slice(0, TAMANHO_MATRICULA);
 }
 
-function ehEmailInstitucional(email: string): boolean {
-  const limpo = email.trim().toLowerCase();
-  return limpo.endsWith('@aluno.unb.br') || limpo.endsWith('@unb.br');
+function montarEmailMatricula(matricula: string): string {
+  return `${limparMatricula(matricula)}${DOMINIO_ALUNO_UNB}`;
+}
+
+function validarMatricula(matricula: string): string | undefined {
+  const limpos = limparMatricula(matricula);
+  if (!limpos) {
+    return 'Informe o número da sua matrícula da UnB.';
+  }
+  if (limpos.length !== TAMANHO_MATRICULA) {
+    return 'A matrícula da UnB deve ter 9 números (ex.: 221008451).';
+  }
+  return undefined;
 }
 
 interface CampoInputProps {
@@ -67,13 +97,15 @@ interface CampoInputProps {
   valor: string;
   onChangeText: (v: string) => void;
   placeholder: string;
+  dica?: string;
   erro?: string;
   senha?: boolean;
   mostrarSenha?: boolean;
   onToggleSenha?: () => void;
-  keyboardType?: 'default' | 'email-address';
+  keyboardType?: 'default' | 'email-address' | 'number-pad';
   autoCapitalize?: 'none' | 'sentences' | 'words';
   autoComplete?: 'email' | 'password' | 'name' | 'off';
+  maxLength?: number;
   onSubmitEditing?: () => void;
 }
 
@@ -82,6 +114,7 @@ function CampoInput({
   valor,
   onChangeText,
   placeholder,
+  dica,
   erro,
   senha = false,
   mostrarSenha = false,
@@ -89,20 +122,22 @@ function CampoInput({
   keyboardType = 'default',
   autoCapitalize = 'sentences',
   autoComplete = 'off',
+  maxLength,
   onSubmitEditing,
 }: CampoInputProps) {
   const [focado, setFocado] = useState(false);
+  const [hover, setHover] = useState(false);
 
   return (
     <View style={styles.campoWrap}>
       <Text style={styles.campoLabel}>{label}</Text>
       <View
+        onPointerEnter={Platform.OS === 'web' ? () => setHover(true) : undefined}
+        onPointerLeave={Platform.OS === 'web' ? () => setHover(false) : undefined}
         style={[
           styles.inputBox,
+          hover && !focado && !erro && styles.inputBoxHover,
           focado && styles.inputBoxFocado,
-          focado &&
-            Platform.OS === 'web' &&
-            ({ boxShadow: `3px 3px 0px ${theme.colors.primary}` } as object),
           erro ? styles.inputBoxErro : null,
         ]}
       >
@@ -116,6 +151,7 @@ function CampoInput({
           autoCapitalize={autoCapitalize}
           autoCorrect={false}
           autoComplete={autoComplete}
+          maxLength={maxLength}
           onFocus={() => setFocado(true)}
           onBlur={() => setFocado(false)}
           onSubmitEditing={onSubmitEditing}
@@ -142,7 +178,183 @@ function CampoInput({
           <AlertCircle size={13} color="#DC2626" strokeWidth={2.2} />
           <Text style={styles.erroTexto}>{erro}</Text>
         </View>
+      ) : dica ? (
+        <Text style={styles.dicaTxt}>{dica}</Text>
       ) : null}
+    </View>
+  );
+}
+
+interface CampoMatriculaProps {
+  label?: string;
+  valor: string;
+  onChangeText: (matriculaLimpa: string) => void;
+  erro?: string;
+  reducedMotion: boolean;
+  onSubmitEditing?: () => void;
+}
+
+function CampoMatricula({
+  label = 'Matrícula UnB',
+  valor,
+  onChangeText,
+  erro,
+  reducedMotion,
+  onSubmitEditing,
+}: CampoMatriculaProps) {
+  const [focado, setFocado] = useState(false);
+  const [hover, setHover] = useState(false);
+  const [infoFixado, setInfoFixado] = useState(false);
+  const [infoHover, setInfoHover] = useState(false);
+  const [popoverAnim] = useState(() => new Animated.Value(0));
+
+  const popoverVisivel = infoFixado || infoHover;
+  const matriculaLimpa = limparMatricula(valor);
+
+  useEffect(() => {
+    if (!popoverVisivel) {
+      popoverAnim.setValue(0);
+      return;
+    }
+    if (reducedMotion) {
+      popoverAnim.setValue(1);
+      return;
+    }
+    popoverAnim.setValue(0);
+    Animated.timing(popoverAnim, {
+      toValue: 1,
+      duration: 180,
+      easing: curva.saida,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [popoverVisivel, popoverAnim, reducedMotion]);
+
+  return (
+    <View style={[styles.campoWrap, popoverVisivel && styles.campoWrapTopo]}>
+      <View style={styles.labelInfoWrap}>
+        <View style={styles.labelInfoRow}>
+          <Text style={styles.campoLabel}>{label}</Text>
+          <Pressable
+            onPress={() => setInfoFixado((prev) => !prev)}
+            onHoverIn={() => setInfoHover(true)}
+            onHoverOut={() => setInfoHover(false)}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel="Por que pedir a matrícula?"
+            accessibilityState={{ expanded: popoverVisivel }}
+            style={({ pressed }) => [
+              styles.infoBtn,
+              pressed && styles.pressScale,
+            ]}
+          >
+            <Info
+              size={15}
+              color={popoverVisivel ? theme.colors.dark : '#6B7280'}
+              strokeWidth={2.2}
+            />
+          </Pressable>
+        </View>
+
+        {popoverVisivel ? (
+          <Animated.View
+            onPointerEnter={Platform.OS === 'web' ? () => setInfoHover(true) : undefined}
+            onPointerLeave={Platform.OS === 'web' ? () => setInfoHover(false) : undefined}
+            accessibilityRole="alert"
+            style={[
+              styles.popoverBox,
+              {
+                opacity: popoverAnim,
+                transform: [
+                  {
+                    translateY: popoverAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [reducedMotion ? 0 : -4, 0],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <View style={styles.popoverHeader}>
+              <Text style={styles.popoverTitulo}>Por que pedir a matrícula?</Text>
+              <Pressable
+                onPress={() => {
+                  setInfoFixado(false);
+                  setInfoHover(false);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Fechar explicação"
+                style={({ pressed }) => [styles.popoverFechar, pressed && styles.pressScale]}
+              >
+                <X size={13} color={theme.colors.dark} strokeWidth={2.5} />
+              </Pressable>
+            </View>
+            <Text style={styles.popoverCorpo}>
+              Usamos sua matrícula para montar o e-mail @aluno.unb.br e confirmar que você é
+              estudante da UnB. Nas avaliações públicas só aparece seu apelido — sua matrícula
+              nunca é exibida.
+            </Text>
+          </Animated.View>
+        ) : null}
+      </View>
+
+      <View
+        onPointerEnter={Platform.OS === 'web' ? () => setHover(true) : undefined}
+        onPointerLeave={Platform.OS === 'web' ? () => setHover(false) : undefined}
+        style={[
+          styles.inputBox,
+          styles.inputBoxMatricula,
+          hover && !focado && !erro && styles.inputBoxHover,
+          focado && styles.inputBoxFocado,
+          erro ? styles.inputBoxErro : null,
+        ]}
+      >
+        <TextInput
+          value={valor}
+          onChangeText={(txt) => onChangeText(limparMatricula(txt))}
+          placeholder="221008451"
+          placeholderTextColor="#6B7280"
+          keyboardType="number-pad"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="off"
+          maxLength={TAMANHO_MATRICULA}
+          onFocus={() => setFocado(true)}
+          onBlur={() => setFocado(false)}
+          onSubmitEditing={onSubmitEditing}
+          style={[styles.inputText, styles.inputTextMatricula]}
+        />
+        <View
+          style={[
+            styles.sufixoEmailBox,
+            focado && !erro && styles.sufixoEmailBoxFocado,
+            erro ? styles.sufixoEmailBoxErro : null,
+          ]}
+        >
+          <Text style={styles.sufixoEmailTxt}>{DOMINIO_ALUNO_UNB}</Text>
+        </View>
+      </View>
+
+      {erro ? (
+        <View style={styles.erroRow}>
+          <AlertCircle size={13} color="#DC2626" strokeWidth={2.2} />
+          <Text style={styles.erroTexto}>{erro}</Text>
+        </View>
+      ) : (
+        <Text style={styles.dicaTxt}>
+          {matriculaLimpa ? (
+            <>
+              E-mail institucional:{' '}
+              <Text style={styles.dicaDestaque}>
+                {matriculaLimpa}
+                {DOMINIO_ALUNO_UNB}
+              </Text>
+            </>
+          ) : (
+            `Já inclui automaticamente ${DOMINIO_ALUNO_UNB}`
+          )}
+        </Text>
+      )}
     </View>
   );
 }
@@ -159,16 +371,21 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
   const [recuperacaoEnviada, setRecuperacaoEnviada] = useState(false);
 
   const [nome, setNome] = useState('');
-  const [email, setEmail] = useState('');
+  const [matricula, setMatricula] = useState('');
   const [curso, setCurso] = useState('');
+  const [semestreIngresso, setSemestreIngresso] = useState('');
   const [senha, setSenha] = useState('');
   const [confirmarSenha, setConfirmarSenha] = useState('');
   const [lembrarMe, setLembrarMe] = useState(false);
+
+  const [etapaCadastro, setEtapaCadastro] = useState<0 | 1 | 2>(0);
+  const [direcaoSlide, setDirecaoSlide] = useState<1 | -1>(1);
 
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [mostrarConfirmarSenha, setMostrarConfirmarSenha] = useState(false);
   const [erros, setErros] = useState<ErrosForm>({});
   const [erroGeral, setErroGeral] = useState<string | null>(null);
+  const [erroStatus, setErroStatus] = useState<number | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [sucesso, setSucesso] = useState<ModoAuth | null>(null);
 
@@ -176,17 +393,21 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
   const [ctaHover, setCtaHover] = useState(false);
 
   const [formAnim] = useState(() => new Animated.Value(reducedMotion ? 1 : 0));
+  const [slideAnim] = useState(() => new Animated.Value(1));
   const [checkAnim] = useState(() => new Animated.Value(reducedMotion ? 1 : 0));
   const submitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   if (modoInicial !== ultimoModoInicial) {
     setUltimoModoInicial(modoInicial);
     setModo(modoInicial);
+    setEtapaCadastro(0);
+    setDirecaoSlide(1);
     setRecuperacaoAberta(false);
     setRecuperacaoEnviada(false);
     setSucesso(null);
     setErros({});
     setErroGeral(null);
+    setErroStatus(null);
   }
 
   useEffect(() => {
@@ -210,6 +431,21 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
   }, [modo, recuperacaoAberta, sucesso, formAnim, reducedMotion]);
 
   useEffect(() => {
+    if (modo !== 'cadastro') return;
+    if (reducedMotion) {
+      slideAnim.setValue(1);
+      return;
+    }
+    slideAnim.setValue(0);
+    Animated.timing(slideAnim, {
+      toValue: 1,
+      duration: 240,
+      easing: curva.saida,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [modo, etapaCadastro, direcaoSlide, slideAnim, reducedMotion]);
+
+  useEffect(() => {
     if (!sucesso) return;
     if (reducedMotion) {
       checkAnim.setValue(1);
@@ -227,11 +463,14 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
   const trocarModo = (novoModo: ModoAuth) => {
     if (enviando) return;
     setModo(novoModo);
+    setEtapaCadastro(0);
+    setDirecaoSlide(1);
     setRecuperacaoAberta(false);
     setRecuperacaoEnviada(false);
     setSucesso(null);
     setErros({});
     setErroGeral(null);
+    setErroStatus(null);
     onChangeModo?.(novoModo);
   };
 
@@ -239,18 +478,59 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
     setErros((prev) => (prev[campo] ? { ...prev, [campo]: undefined } : prev));
   };
 
+  const irParaEtapaCadastro = (novaEtapa: 0 | 1 | 2) => {
+    if (novaEtapa === etapaCadastro) return;
+    setDirecaoSlide(novaEtapa > etapaCadastro ? 1 : -1);
+    setErroGeral(null);
+    setErroStatus(null);
+    setEtapaCadastro(novaEtapa);
+  };
+
+  const avancarEtapa = () => {
+    if (enviando) return;
+    const novosErros: ErrosForm = {};
+
+    if (etapaCadastro === 0) {
+      const errMatricula = validarMatricula(matricula);
+      if (errMatricula) novosErros.matricula = errMatricula;
+      if (nome.trim().length < 2) {
+        novosErros.nome = 'Informe seu nome ou apelido (mín. 2 letras).';
+      }
+      setErros((prev) => ({
+        ...prev,
+        matricula: novosErros.matricula,
+        nome: novosErros.nome,
+      }));
+      if (Object.keys(novosErros).length > 0) return;
+      irParaEtapaCadastro(1);
+      return;
+    }
+
+    if (etapaCadastro === 1) {
+      const semLimpo = semestreIngresso.trim();
+      if (semLimpo && !ehSemestreValido(semLimpo)) {
+        novosErros.semestreIngresso = 'Use o formato AAAA.S (ex.: 2026.1).';
+      }
+      setErros((prev) => ({
+        ...prev,
+        semestreIngresso: novosErros.semestreIngresso,
+      }));
+      if (Object.keys(novosErros).length > 0) return;
+      irParaEtapaCadastro(2);
+    }
+  };
+
+  const emailCompleto = montarEmailMatricula(matricula);
+
   const handleSubmit = async () => {
     if (enviando) return;
     setErroGeral(null);
+    setErroStatus(null);
     const novosErros: ErrosForm = {};
-    const emailLimpo = email.trim();
 
     if (recuperacaoAberta) {
-      if (!emailLimpo) {
-        novosErros.email = 'Informe seu e-mail institucional.';
-      } else if (!ehEmailValido(emailLimpo)) {
-        novosErros.email = 'Digite um e-mail válido.';
-      }
+      const errMatricula = validarMatricula(matricula);
+      if (errMatricula) novosErros.matricula = errMatricula;
       setErros(novosErros);
       if (Object.keys(novosErros).length > 0) return;
 
@@ -262,16 +542,16 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
       return;
     }
 
-    if (modo === 'cadastro' && nome.trim().length < 2) {
-      novosErros.nome = 'Informe seu nome ou apelido (mín. 2 letras).';
-    }
+    const errMatricula = validarMatricula(matricula);
+    if (errMatricula) novosErros.matricula = errMatricula;
 
-    if (!emailLimpo) {
-      novosErros.email = 'Informe seu e-mail institucional.';
-    } else if (!ehEmailValido(emailLimpo)) {
-      novosErros.email = 'Digite um endereço de e-mail válido.';
-    } else if (!ehEmailInstitucional(emailLimpo)) {
-      novosErros.email = 'Use seu e-mail @aluno.unb.br ou @unb.br.';
+    if (modo === 'cadastro') {
+      if (nome.trim().length < 2) {
+        novosErros.nome = 'Informe seu nome ou apelido (mín. 2 letras).';
+      }
+      if (semestreIngresso.trim() && !ehSemestreValido(semestreIngresso)) {
+        novosErros.semestreIngresso = 'Use o formato AAAA.S (ex.: 2026.1).';
+      }
     }
 
     if (!senha) {
@@ -289,31 +569,102 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
     }
 
     setErros(novosErros);
-    if (Object.keys(novosErros).length > 0) return;
+    if (Object.keys(novosErros).length > 0) {
+      if (modo === 'cadastro') {
+        if (novosErros.matricula || novosErros.nome) {
+          irParaEtapaCadastro(0);
+        } else if (novosErros.semestreIngresso) {
+          irParaEtapaCadastro(1);
+        }
+      }
+      return;
+    }
 
     setEnviando(true);
     try {
       if (modo === 'login') {
-        await entrar({ email: emailLimpo, senha }, lembrarMe);
+        await entrar({ email: emailCompleto, senha }, lembrarMe);
       } else {
         await cadastrar({
           nome: nome.trim(),
-          email: emailLimpo,
+          email: emailCompleto,
           senha,
           curso_nome: curso.trim(),
+          semestre_ingresso: semestreIngresso.trim(),
         });
       }
       setSucesso(modo);
     } catch (erro) {
-      setErroGeral(
-        erro instanceof ApiError
-          ? erro.message
-          : 'Não foi possível concluir a autenticação.',
-      );
+      if (erro instanceof ApiError) {
+        setErroGeral(erro.message);
+        setErroStatus(erro.status);
+      } else {
+        setErroGeral('Não foi possível concluir a autenticação.');
+        setErroStatus(null);
+      }
     } finally {
       setEnviando(false);
     }
   };
+
+  const primeiroNome = nome.trim().split(/\s+/)[0] ?? '';
+  const cabecalhoCadastro =
+    etapaCadastro === 0
+      ? {
+          titulo: 'Cadastre-se',
+          subtitulo: 'Comece com sua matrícula da UnB e como quer ser chamado.',
+        }
+      : etapaCadastro === 1
+        ? {
+            titulo: primeiroNome ? `Bem-vindo, ${primeiroNome}!` : 'Bem-vindo!',
+            subtitulo: 'Qual curso você faz e quando entrou na UnB? (opcional)',
+          }
+        : {
+            titulo: 'Proteja sua conta',
+            subtitulo: primeiroNome
+              ? `Falta pouco, ${primeiroNome}. Crie uma senha segura para acessar o UnBook.`
+              : 'Crie uma senha segura para proteger sua conta.',
+          };
+
+  const renderBotaoVoltar = (
+    onPress: () => void,
+    accessibilityLabel: string,
+    disabled = false,
+  ) => (
+    <Pressable
+      onPress={() => {
+        setVoltarHover(false);
+        onPress();
+      }}
+      onHoverIn={() => {
+        if (!disabled) setVoltarHover(true);
+      }}
+      onHoverOut={() => setVoltarHover(false)}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      style={({ pressed }) => [
+        styles.voltarInlineBtn,
+        voltarHover && !disabled && !reducedMotion && styles.voltarInlineBtnHover,
+        disabled && styles.ctaBtnDisabled,
+        pressed && !disabled && styles.voltarInlineBtnPress,
+      ]}
+    >
+      <ArrowLeft
+        size={15}
+        color={voltarHover && !disabled ? theme.colors.dark : '#4B5563'}
+        strokeWidth={2.4}
+      />
+      <Text
+        style={[
+          styles.voltarInlineTxt,
+          voltarHover && !disabled && styles.voltarInlineTxtHover,
+        ]}
+      >
+        Voltar
+      </Text>
+    </Pressable>
+  );
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -332,25 +683,6 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
         />
       </View>
 
-      {/* Botão discreto de retorno no canto superior esquerdo (desktop) */}
-      {!isMobile ? (
-        <Pressable
-          onPress={onVoltar}
-          onHoverIn={() => setVoltarHover(true)}
-          onHoverOut={() => setVoltarHover(false)}
-          accessibilityRole="button"
-          accessibilityLabel="Voltar para o início"
-          style={({ pressed }) => [
-            styles.voltarFlutuante,
-            voltarHover && styles.voltarHover,
-            pressed && styles.pressScale,
-          ]}
-        >
-          <ArrowLeft size={15} color={theme.colors.dark} strokeWidth={2.3} />
-          <Text style={styles.voltarTxt}>Voltar</Text>
-        </Pressable>
-      ) : null}
-
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
@@ -359,21 +691,13 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {isMobile ? (
-          <View style={styles.voltarMobileWrap}>
-            <Pressable
-              onPress={onVoltar}
-              accessibilityRole="button"
-              accessibilityLabel="Voltar para o início"
-              style={({ pressed }) => [styles.voltarMobileBtn, pressed && styles.pressScale]}
-            >
-              <ArrowLeft size={15} color={theme.colors.dark} strokeWidth={2.3} />
-              <Text style={styles.voltarTxt}>Voltar</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        <View style={[styles.card, isMobile && styles.cardMobile]}>
+        <View
+          style={[
+            styles.card,
+            !isMobile && styles.cardDesktop,
+            isMobile && styles.cardMobile,
+          ]}
+        >
           <Animated.View
             style={{
               opacity: formAnim,
@@ -403,8 +727,8 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
                 </Text>
                 <Text style={styles.subtituloCentro}>
                   {sucesso === 'login'
-                    ? `Bem-vindo de volta, ${email.trim()}.`
-                    : `Olá, ${nome.trim()}! Cadastro validado para ${email.trim()}.`}
+                    ? `Bem-vindo de volta, ${emailCompleto}.`
+                    : `Olá, ${nome.trim()}! Cadastro validado para ${emailCompleto}.`}
                 </Text>
 
                 <View style={styles.demoAvisoBox}>
@@ -429,10 +753,19 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
               </View>
             ) : recuperacaoAberta ? (
               <View style={styles.camposStack}>
+                {renderBotaoVoltar(
+                  () => {
+                    setRecuperacaoAberta(false);
+                    setRecuperacaoEnviada(false);
+                    setErros({});
+                  },
+                  'Voltar para o login',
+                )}
+
                 <View style={styles.formHeader}>
                   <Text style={styles.titulo}>Recuperar senha</Text>
                   <Text style={styles.subtitulo}>
-                    Informe seu email institucional para receber as instruções.
+                    Informe sua matrícula para receber as instruções em @aluno.unb.br.
                   </Text>
                 </View>
 
@@ -440,23 +773,19 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
                   <View style={styles.recuperacaoOkBox}>
                     <CheckCircle2 size={18} color="#065F46" strokeWidth={2.2} />
                     <Text style={styles.recuperacaoOkTxt}>
-                      Link simulado enviado para {email.trim()}.
+                      Link simulado enviado para {emailCompleto}.
                     </Text>
                   </View>
                 ) : (
                   <>
-                    <CampoInput
-                      label="Insira seu email institucional"
-                      valor={email}
+                    <CampoMatricula
+                      valor={matricula}
                       onChangeText={(v) => {
-                        setEmail(v);
-                        limparErroCampo('email');
+                        setMatricula(v);
+                        limparErroCampo('matricula');
                       }}
-                      placeholder="seunome@aluno.unb.br"
-                      erro={erros.email}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      autoComplete="email"
+                      erro={erros.matricula}
+                      reducedMotion={reducedMotion}
                       onSubmitEditing={handleSubmit}
                     />
 
@@ -481,39 +810,28 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
                     </Pressable>
                   </>
                 )}
-
-                <Pressable
-                  onPress={() => {
-                    setRecuperacaoAberta(false);
-                    setRecuperacaoEnviada(false);
-                    setErros({});
-                  }}
-                  style={styles.rodapeTroca}
-                >
-                  <Text style={styles.linkAzul}>← Voltar para o login</Text>
-                </Pressable>
               </View>
             ) : modo === 'login' ? (
               <View style={styles.camposStack}>
+                {renderBotaoVoltar(onVoltar, 'Voltar para a página anterior')}
+
                 <View style={styles.formHeader}>
                   <Text style={styles.titulo}>Entrar</Text>
                   <Text style={styles.subtitulo}>
-                    Acesse sua conta para iniciar sessão no nosso site!
+                    Acesse sua conta com sua matrícula da UnB.
                   </Text>
                 </View>
 
-                <CampoInput
-                  label="Insira seu email institucional"
-                  valor={email}
+                <CampoMatricula
+                  valor={matricula}
                   onChangeText={(v) => {
-                    setEmail(v);
-                    limparErroCampo('email');
+                    setMatricula(v);
+                    limparErroCampo('matricula');
+                    setErroGeral(null);
+                    setErroStatus(null);
                   }}
-                  placeholder="seunome@aluno.unb.br"
-                  erro={erros.email}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoComplete="email"
+                  erro={erros.matricula}
+                  reducedMotion={reducedMotion}
                 />
 
                 <CampoInput
@@ -602,88 +920,177 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
               </View>
             ) : (
               <View style={styles.camposStackCadastro}>
-                <View style={styles.formHeader}>
-                  <Text style={styles.titulo}>Cadastre-se</Text>
+                {renderBotaoVoltar(
+                  etapaCadastro === 0
+                    ? onVoltar
+                    : () => irParaEtapaCadastro((etapaCadastro - 1) as 0 | 1 | 2),
+                  etapaCadastro === 0
+                    ? 'Voltar para a página anterior'
+                    : 'Voltar para a etapa anterior',
+                  etapaCadastro > 0 && enviando,
+                )}
+
+                <Animated.View
+                  style={[
+                    styles.formHeader,
+                    {
+                      opacity: slideAnim,
+                      transform: [
+                        {
+                          translateY: slideAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [reducedMotion ? 0 : 6, 0],
+                          }),
+                        },
+                      ],
+                    },
+                  ]}
+                >
+                  <View style={styles.cadastroTopoRow}>
+                    <Text style={[styles.titulo, styles.tituloCadastro]}>
+                      {cabecalhoCadastro.titulo}
+                    </Text>
+                    <View style={styles.etapaBadge}>
+                      <Text style={styles.etapaBadgeTxt}>
+                        Etapa {etapaCadastro + 1} de 3
+                      </Text>
+                    </View>
+                  </View>
                   <Text style={styles.subtitulo}>
-                    Crie sua conta com seu e-mail institucional da UnB.
+                    {cabecalhoCadastro.subtitulo}
                   </Text>
+                </Animated.View>
+
+                <View style={styles.wizardViewport}>
+                  <Animated.View
+                    style={[
+                      styles.wizardEtapaWrap,
+                      {
+                        opacity: slideAnim,
+                        transform: [
+                          {
+                            translateX: slideAnim.interpolate({
+                              inputRange: [0, 1],
+                              outputRange: [reducedMotion ? 0 : direcaoSlide * 40, 0],
+                            }),
+                          },
+                        ],
+                      },
+                    ]}
+                  >
+                    {etapaCadastro === 0 ? (
+                      <>
+                        <CampoMatricula
+                          valor={matricula}
+                          onChangeText={(v) => {
+                            setMatricula(v);
+                            limparErroCampo('matricula');
+                            setErroGeral(null);
+                            setErroStatus(null);
+                          }}
+                          erro={erros.matricula}
+                          reducedMotion={reducedMotion}
+                        />
+
+                        <CampoInput
+                          label="Nome ou apelido"
+                          valor={nome}
+                          onChangeText={(v) => {
+                            setNome(v);
+                            limparErroCampo('nome');
+                          }}
+                          placeholder="Como quer ser chamado"
+                          erro={erros.nome}
+                          autoCapitalize="words"
+                          autoComplete="name"
+                          onSubmitEditing={avancarEtapa}
+                        />
+                      </>
+                    ) : etapaCadastro === 1 ? (
+                      <>
+                        <SeletorCurso
+                          label="Qual é o seu curso? (opcional)"
+                          valor={curso}
+                          onSelecionar={setCurso}
+                          placeholder="Selecione seu curso da UnB"
+                          allowClear
+                        />
+
+                        <CampoInput
+                          label="Em que semestre entrou? (opcional)"
+                          valor={semestreIngresso}
+                          onChangeText={(v) => {
+                            setSemestreIngresso(formatarEntradaSemestre(v));
+                            limparErroCampo('semestreIngresso');
+                          }}
+                          placeholder={`Ex.: ${semestreAtual()}`}
+                          dica="Digite ex.: 20261 — formatamos para 2026.1 automaticamente."
+                          erro={erros.semestreIngresso}
+                          keyboardType="number-pad"
+                          autoCapitalize="none"
+                          maxLength={6}
+                          onSubmitEditing={avancarEtapa}
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <CampoInput
+                          label="Crie sua senha"
+                          valor={senha}
+                          onChangeText={(v) => {
+                            setSenha(v);
+                            limparErroCampo('senha');
+                          }}
+                          placeholder="Mínimo 6 caracteres"
+                          erro={erros.senha}
+                          senha
+                          mostrarSenha={mostrarSenha}
+                          onToggleSenha={() => setMostrarSenha((v) => !v)}
+                          autoCapitalize="none"
+                        />
+
+                        <CampoInput
+                          label="Confirme sua senha"
+                          valor={confirmarSenha}
+                          onChangeText={(v) => {
+                            setConfirmarSenha(v);
+                            limparErroCampo('confirmarSenha');
+                            setErroGeral(null);
+                            setErroStatus(null);
+                          }}
+                          placeholder="Repita sua senha"
+                          erro={erros.confirmarSenha}
+                          senha
+                          mostrarSenha={mostrarConfirmarSenha}
+                          onToggleSenha={() => setMostrarConfirmarSenha((v) => !v)}
+                          autoCapitalize="none"
+                          onSubmitEditing={handleSubmit}
+                        />
+                      </>
+                    )}
+                  </Animated.View>
                 </View>
-
-                <CampoInput
-                  label="Nome ou apelido"
-                  valor={nome}
-                  onChangeText={(v) => {
-                    setNome(v);
-                    limparErroCampo('nome');
-                  }}
-                  placeholder="Como quer ser chamado"
-                  erro={erros.nome}
-                  autoCapitalize="words"
-                  autoComplete="name"
-                />
-
-                <CampoInput
-                  label="Insira seu email institucional"
-                  valor={email}
-                  onChangeText={(v) => {
-                    setEmail(v);
-                    limparErroCampo('email');
-                  }}
-                  placeholder="seunome@aluno.unb.br"
-                  erro={erros.email}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoComplete="email"
-                />
-
-                <CampoInput
-                  label="Curso (opcional)"
-                  valor={curso}
-                  onChangeText={setCurso}
-                  placeholder="Ex.: Engenharia de Software"
-                />
-
-                <CampoInput
-                  label="Crie sua senha"
-                  valor={senha}
-                  onChangeText={(v) => {
-                    setSenha(v);
-                    limparErroCampo('senha');
-                  }}
-                  placeholder="Mínimo 6 caracteres"
-                  erro={erros.senha}
-                  senha
-                  mostrarSenha={mostrarSenha}
-                  onToggleSenha={() => setMostrarSenha((v) => !v)}
-                  autoCapitalize="none"
-                />
-
-                <CampoInput
-                  label="Confirme sua senha"
-                  valor={confirmarSenha}
-                  onChangeText={(v) => {
-                    setConfirmarSenha(v);
-                    limparErroCampo('confirmarSenha');
-                    setErroGeral(null);
-                  }}
-                  placeholder="Repita sua senha"
-                  erro={erros.confirmarSenha}
-                  senha
-                  mostrarSenha={mostrarConfirmarSenha}
-                  onToggleSenha={() => setMostrarConfirmarSenha((v) => !v)}
-                  autoCapitalize="none"
-                  onSubmitEditing={handleSubmit}
-                />
 
                 {erroGeral ? (
                   <View style={styles.erroGeralBox}>
                     <AlertCircle size={15} color="#DC2626" strokeWidth={2.2} />
-                    <Text style={styles.erroTexto}>{erroGeral}</Text>
+                    <View style={styles.erroGeralConteudo}>
+                      <Text style={styles.erroTexto}>{erroGeral}</Text>
+                      {erroStatus === 409 ? (
+                        <Pressable
+                          onPress={() => irParaEtapaCadastro(0)}
+                          accessibilityRole="button"
+                          style={styles.corrigirLinkBtn}
+                        >
+                          <Text style={styles.corrigirLinkTxt}>Corrigir matrícula</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
                   </View>
                 ) : null}
 
                 <Pressable
-                  onPress={handleSubmit}
+                  onPress={etapaCadastro < 2 ? avancarEtapa : handleSubmit}
                   onHoverIn={() => setCtaHover(true)}
                   onHoverOut={() => setCtaHover(false)}
                   disabled={enviando}
@@ -699,9 +1106,50 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
                     <ActivityIndicator color={theme.colors.white} size="small" />
                   ) : null}
                   <Text style={styles.ctaBtnTxt}>
-                    {enviando ? 'Cadastrando...' : 'Cadastrar'}
+                    {etapaCadastro < 2
+                      ? 'Continuar'
+                      : enviando
+                        ? 'Criando...'
+                        : 'Criar conta'}
                   </Text>
+                  {etapaCadastro < 2 ? (
+                    <ArrowRight size={17} color={theme.colors.white} strokeWidth={2.5} />
+                  ) : null}
                 </Pressable>
+
+                <View style={styles.progressoRow}>
+                  {ETAPAS_CADASTRO.map((etapa, idx) => {
+                    const ativa = idx === etapaCadastro;
+                    const concluida = idx < etapaCadastro;
+                    const podeClicar = concluida && !enviando;
+                    return (
+                      <Pressable
+                        key={etapa.curto}
+                        disabled={!podeClicar}
+                        onPress={() => irParaEtapaCadastro(idx as 0 | 1 | 2)}
+                        accessibilityRole={podeClicar ? 'button' : 'none'}
+                        accessibilityLabel={`Etapa ${idx + 1}: ${etapa.curto}`}
+                        style={styles.progressoItem}
+                      >
+                        <View
+                          style={[
+                            styles.progressoBarra,
+                            (ativa || concluida) && styles.progressoBarraAtiva,
+                          ]}
+                        />
+                        <Text
+                          style={[
+                            styles.progressoLabel,
+                            ativa && styles.progressoLabelAtiva,
+                            concluida && styles.progressoLabelConcluida,
+                          ]}
+                        >
+                          {idx + 1}. {etapa.curto}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
 
                 <View style={styles.rodapeTroca}>
                   <Text style={styles.rodapeTrocaTxt}>Já possui uma conta? </Text>
@@ -738,49 +1186,29 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  voltarFlutuante: {
-    position: 'absolute',
-    top: 20,
-    left: 24,
-    zIndex: 10,
+  voltarInlineBtn: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: theme.colors.white,
-    borderWidth: 1.5,
-    borderColor: theme.colors.dark,
-    borderRadius: 0,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    ...sombra(3),
-    ...transitionWeb('transform, box-shadow', 150),
+    gap: 5,
+    paddingVertical: 2,
+    marginBottom: -4,
+    ...transitionWeb('transform, opacity', 150),
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
-  voltarHover: {
-    transform: [{ translateY: -2 }],
-    ...sombra(5),
+  voltarInlineBtnHover: {
+    transform: [{ translateX: -2 }],
   },
-  voltarMobileWrap: {
-    width: '100%',
-    maxWidth: 460,
-    marginBottom: 14,
-    alignItems: 'flex-start',
+  voltarInlineBtnPress: {
+    opacity: 0.7,
+    transform: [{ scale: 0.98 }],
   },
-  voltarMobileBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: theme.colors.white,
-    borderWidth: 1.5,
-    borderColor: theme.colors.dark,
-    borderRadius: 0,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    ...sombra(2),
-  },
-  voltarTxt: {
+  voltarInlineTxt: {
     fontSize: 13,
     fontWeight: '700',
+    color: '#4B5563',
+  },
+  voltarInlineTxtHover: {
     color: theme.colors.dark,
   },
   scrollContent: {
@@ -797,41 +1225,112 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
-    maxWidth: 460,
+    maxWidth: 560,
     backgroundColor: theme.colors.white,
     borderWidth: 2,
     borderColor: theme.colors.dark,
     borderRadius: 0,
-    paddingHorizontal: 38,
-    paddingVertical: 40,
+    paddingHorizontal: 46,
+    paddingVertical: 46,
+    justifyContent: 'center',
     zIndex: 2,
     ...sombra(6),
   },
+  cardDesktop: {
+    minHeight: 540,
+  },
   cardMobile: {
     paddingHorizontal: 24,
-    paddingVertical: 28,
+    paddingVertical: 30,
   },
   camposStack: {
-    gap: 16,
+    gap: 18,
   },
   camposStackCadastro: {
-    gap: 13,
+    gap: 18,
+  },
+  cadastroTopoRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  etapaBadge: {
+    flexShrink: 0,
+    marginTop: 4,
+    backgroundColor: '#E6F4EE',
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    ...sombra(2),
+  },
+  etapaBadgeTxt: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#065F46',
+  },
+  progressoRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4,
+  },
+  progressoItem: {
+    flex: 1,
+    gap: 5,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  progressoBarra: {
+    height: 7,
+    backgroundColor: '#E5E7EB',
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+  },
+  progressoBarraAtiva: {
+    backgroundColor: '#009A5E',
+  },
+  progressoLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#6B7280',
+  },
+  progressoLabelAtiva: {
+    color: theme.colors.dark,
+    fontWeight: '800',
+  },
+  progressoLabelConcluida: {
+    color: '#065F46',
+    fontWeight: '700',
+  },
+  wizardViewport: {
+    overflow: 'hidden',
+    paddingBottom: 4,
+    paddingRight: 4,
+    marginRight: -4,
+  },
+  wizardEtapaWrap: {
+    gap: 14,
   },
   formHeader: {
     gap: 4,
     marginBottom: 2,
   },
   titulo: {
-    fontSize: 30,
+    fontSize: 32,
     fontWeight: '900',
     color: theme.colors.dark,
     letterSpacing: -0.5,
   },
+  tituloCadastro: {
+    flex: 1,
+    fontSize: 29,
+    lineHeight: 35,
+  },
   subtitulo: {
-    fontSize: 12.5,
+    fontSize: 13.5,
     fontWeight: '500',
     color: '#6B7280',
-    lineHeight: 18,
+    lineHeight: 20,
   },
   tituloCentro: {
     fontSize: 26,
@@ -848,10 +1347,74 @@ const styles = StyleSheet.create({
   },
   campoWrap: {
     gap: 7,
+    position: 'relative',
+  },
+  campoWrapTopo: {
+    zIndex: 30,
+  },
+  labelInfoWrap: {
+    position: 'relative',
+    zIndex: 40,
+  },
+  labelInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    gap: 6,
+  },
+  infoBtn: {
+    padding: 2,
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...transitionWeb('opacity, transform', 150),
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  popoverBox: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    marginTop: 6,
+    zIndex: 60,
+    backgroundColor: '#FEF9C3',
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 5,
+    ...sombra(4),
+  },
+  popoverHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  popoverTitulo: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: theme.colors.dark,
+  },
+  popoverFechar: {
+    width: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.dark,
+    backgroundColor: theme.colors.white,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  popoverCorpo: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: theme.colors.darkCharcoal,
+    lineHeight: 16.5,
   },
   campoLabel: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
     color: theme.colors.dark,
   },
   inputBox: {
@@ -861,14 +1424,22 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
     borderRadius: 0,
-    paddingHorizontal: 13,
-    height: 44,
+    paddingHorizontal: 15,
+    height: 52,
     gap: 8,
-    ...sombra(3),
-    ...transitionWeb('border-color, box-shadow, background-color', 150),
+    ...transitionWeb('border-color, background-color', 150),
+  },
+  inputBoxMatricula: {
+    paddingHorizontal: 0,
+    gap: 0,
+    overflow: 'hidden',
+  },
+  inputBoxHover: {
+    backgroundColor: '#F9FAFB',
+    borderColor: theme.colors.dark,
   },
   inputBoxFocado: {
-    borderColor: theme.colors.primary,
+    borderColor: theme.colors.secondary,
     backgroundColor: theme.colors.white,
   },
   inputBoxErro: {
@@ -877,11 +1448,45 @@ const styles = StyleSheet.create({
   },
   inputText: {
     flex: 1,
-    fontSize: 13.5,
+    fontSize: 16,
     fontWeight: '500',
     color: theme.colors.dark,
-    paddingVertical: 8,
-    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}),
+    paddingVertical: 10,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as object) : {}),
+  },
+  inputTextMatricula: {
+    minWidth: 0,
+    paddingHorizontal: 15,
+  },
+  sufixoEmailBox: {
+    borderLeftWidth: 1.5,
+    borderLeftColor: theme.colors.dark,
+    backgroundColor: '#E6F4EE',
+    paddingHorizontal: 12,
+    height: '100%',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  sufixoEmailBoxFocado: {
+    borderLeftColor: theme.colors.secondary,
+  },
+  sufixoEmailBoxErro: {
+    borderLeftColor: '#DC2626',
+  },
+  sufixoEmailTxt: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#065F46',
+  },
+  dicaTxt: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#4B5563',
+    lineHeight: 16,
+  },
+  dicaDestaque: {
+    fontWeight: '800',
+    color: '#065F46',
   },
   eyeBtn: {
     padding: 4,
@@ -894,7 +1499,7 @@ const styles = StyleSheet.create({
   },
   erroGeralBox: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: 8,
     backgroundColor: '#FEF2F2',
     borderWidth: 1.5,
@@ -902,6 +1507,20 @@ const styles = StyleSheet.create({
     borderRadius: 0,
     paddingHorizontal: 12,
     paddingVertical: 10,
+  },
+  erroGeralConteudo: {
+    flex: 1,
+    gap: 4,
+  },
+  corrigirLinkBtn: {
+    alignSelf: 'flex-start',
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  corrigirLinkTxt: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: theme.colors.primary,
+    textDecorationLine: 'underline',
   },
   erroTexto: {
     fontSize: 12,
@@ -947,7 +1566,7 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
   ctaBtn: {
-    height: 48,
+    height: 54,
     borderRadius: 0,
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
@@ -977,7 +1596,7 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' ? ({ cursor: 'wait' } as object) : {}),
   },
   ctaBtnTxt: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '800',
     color: theme.colors.white,
   },

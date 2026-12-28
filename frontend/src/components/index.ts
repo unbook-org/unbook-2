@@ -12,6 +12,8 @@ export * from './HeroTornPaper';
 export * from './FeaturesTornPaper';
 export * from './FloatingQuickNav';
 export * from './SeletorDepartamento';
+export * from './SeletorCurso';
+export * from './GraphPaperBackground';
 export * from './CubeTransition';
 export * from './CircularRevealModal';
 export * from './PageColorTransition';
