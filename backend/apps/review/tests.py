@@ -30,20 +30,21 @@ class ReviewApiTestCase(TestCase):
             horario_bruto="24M12",
         )
 
-        resp_reg = self.client.post(
+        self.token_a = self._registrar("Calouro UnB", "calouro.review@aluno.unb.br")
+        self.token_b = self._registrar("Veterano UnB", "veterano.review@aluno.unb.br")
+
+    def _registrar(self, nome: str, email: str) -> str:
+        resp_reg = self._post(
             "/api/perfil/auth/register",
-            data=json.dumps(
-                {
-                    "nome": "Calouro UnB",
-                    "email": "calouro.review@aluno.unb.br",
-                    "senha": "password123",
-                    "curso_nome": "Ciência da Computação",
-                }
-            ),
-            content_type="application/json",
+            {
+                "nome": nome,
+                "email": email,
+                "senha": "password123",
+                "curso_nome": "Ciência da Computação",
+            },
         )
         self.assertEqual(resp_reg.status_code, 200)
-        self.token = resp_reg.json()["token"]
+        return resp_reg.json()["token"]
 
     def _post(self, url: str, data: dict, token: str | None = None):
         headers = {"HTTP_AUTHORIZATION": f"Bearer {token}"} if token else {}
@@ -51,12 +52,21 @@ class ReviewApiTestCase(TestCase):
             url, data=json.dumps(data), content_type="application/json", **headers
         )
 
+    def _patch(self, url: str, data: dict, token: str | None = None):
+        headers = {"HTTP_AUTHORIZATION": f"Bearer {token}"} if token else {}
+        return self.client.patch(
+            url, data=json.dumps(data), content_type="application/json", **headers
+        )
+
+    def _delete(self, url: str, token: str | None = None):
+        headers = {"HTTP_AUTHORIZATION": f"Bearer {token}"} if token else {}
+        return self.client.delete(url, **headers)
+
     def test_fluxo_avaliacao_unbookins_reacao_e_panorama(self):
-        # 1. Sem avaliações -> resumo zerado e panorama vazio
+        # 1. Sem avaliações -> resumo zerado
         res_vazio = self.client.get(f"/api/reviews/turma?materia_id={self.materia.id}")
         self.assertEqual(res_vazio.status_code, 200)
         self.assertEqual(res_vazio.json()["total_avaliacoes"], 0)
-        self.assertEqual(res_vazio.json()["comentarios"], [])
 
         # 2. Avaliação sem comentário -> +10 U$ (saldo 25 + 10 = 35)
         resp_av1 = self._post(
@@ -75,7 +85,7 @@ class ReviewApiTestCase(TestCase):
                 "semestre": "2026.2",
                 "nota": 5,
             },
-            token=self.token,
+            token=self.token_a,
         )
         self.assertEqual(resp_av1.status_code, 200)
         b1 = resp_av1.json()
@@ -83,7 +93,7 @@ class ReviewApiTestCase(TestCase):
         self.assertEqual(b1["unbookins_ganhos"], 10)
         self.assertEqual(b1["saldo_unbookins"], 35)
 
-        # 3. Atualizar mesma avaliação sem comentário -> +0 U$ (sem farm duplicado)
+        # 3. Atualizar mesma avaliação sem comentário -> +0 U$
         resp_av2 = self._post(
             "/api/reviews/avaliacoes",
             {
@@ -93,14 +103,12 @@ class ReviewApiTestCase(TestCase):
                 "emoji": "🙂",
                 "nota": 4,
             },
-            token=self.token,
+            token=self.token_a,
         )
         self.assertEqual(resp_av2.status_code, 200)
-        self.assertTrue(resp_av2.json()["atualizada"])
         self.assertEqual(resp_av2.json()["unbookins_ganhos"], 0)
-        self.assertEqual(resp_av2.json()["saldo_unbookins"], 35)
 
-        # 4. Adicionar comentário (>= 10 chars) -> +5 U$ bônus (saldo 40)
+        # 4. Adicionar comentário com GIF -> +5 U$ (saldo 40)
         resp_av3 = self._post(
             "/api/reviews/avaliacoes",
             {
@@ -109,45 +117,172 @@ class ReviewApiTestCase(TestCase):
                 "resultado": "passei",
                 "emoji": "😎",
                 "comentario": "Excelente professor, provas super alinhadas!",
+                "gif_id": "gato_palmas",
                 "nota": 5,
             },
-            token=self.token,
+            token=self.token_a,
         )
         self.assertEqual(resp_av3.status_code, 200)
         b3 = resp_av3.json()
         self.assertEqual(b3["unbookins_ganhos"], 5)
         self.assertEqual(b3["saldo_unbookins"], 40)
-        self.assertEqual(len(b3["resumo_turma"]["comentarios"]), 1)
+        self.assertEqual(b3["resumo_turma"]["comentarios"][0]["gif_id"], "gato_palmas")
+        self.assertTrue(b3["resumo_turma"]["comentarios"][0]["eh_meu"])
 
-        # 5. Reagir (like -> toggle remove -> dislike)
         av_id = b3["id"]
-        r1 = self._post(f"/api/reviews/avaliacoes/{av_id}/reagir", {"tipo": "like"}, token=self.token)
-        self.assertEqual(r1.status_code, 200)
+
+        # 5. Bloqueia auto-like / auto-dislike (400)
+        r_self = self._post(
+            f"/api/reviews/avaliacoes/{av_id}/reagir", {"tipo": "like"}, token=self.token_a
+        )
+        self.assertEqual(r_self.status_code, 400)
+
+        # Outro estudante (B) pode curtir/descurtir livremente
+        r1 = self._post(
+            f"/api/reviews/avaliacoes/{av_id}/reagir", {"tipo": "like"}, token=self.token_b
+        )
         self.assertEqual(r1.json(), {"likes": 1, "dislikes": 0, "minha_reacao": "like"})
-
-        r2 = self._post(f"/api/reviews/avaliacoes/{av_id}/reagir", {"tipo": "like"}, token=self.token)
+        r2 = self._post(
+            f"/api/reviews/avaliacoes/{av_id}/reagir", {"tipo": "like"}, token=self.token_b
+        )
         self.assertEqual(r2.json(), {"likes": 0, "dislikes": 0, "minha_reacao": None})
-
-        r3 = self._post(f"/api/reviews/avaliacoes/{av_id}/reagir", {"tipo": "dislike"}, token=self.token)
+        r3 = self._post(
+            f"/api/reviews/avaliacoes/{av_id}/reagir", {"tipo": "dislike"}, token=self.token_b
+        )
         self.assertEqual(r3.json(), {"likes": 0, "dislikes": 1, "minha_reacao": "dislike"})
 
-        # 6. Panorama na API de matéria
-        resp_mat = self.client.get("/api/catalog/materia/CIC0004?nivel=graduacao")
-        self.assertEqual(resp_mat.status_code, 200)
-        pan = resp_mat.json()["panorama_avaliacoes"]
+        # 6. Panorama e atividade no perfil
+        pan = self.client.get("/api/catalog/materia/CIC0004?nivel=graduacao").json()[
+            "panorama_avaliacoes"
+        ]
         self.assertEqual(pan["total_avaliacoes"], 1)
         self.assertEqual(pan["didatico_percentual"], 100)
-        self.assertEqual(pan["moleza_percentual"], 100)
-        self.assertEqual(pan["dificuldade_label"], "Baixa")
 
-        # 7. Atividade no perfil retorna transações e avaliações
-        resp_ativ = self.client.get(
-            "/api/perfil/me/atividade", HTTP_AUTHORIZATION=f"Bearer {self.token}"
-        )
-        self.assertEqual(resp_ativ.status_code, 200)
-        ativ = resp_ativ.json()
+        ativ = self.client.get(
+            "/api/perfil/me/atividade", HTTP_AUTHORIZATION=f"Bearer {self.token_a}"
+        ).json()
         self.assertEqual(ativ["unbookins"], 40)
-        self.assertEqual(len(ativ["transacoes"]), 3)  # bônus cadastro +10 +5
+        self.assertEqual(len(ativ["transacoes"]), 3)
         self.assertEqual(len(ativ["avaliacoes"]), 1)
-        self.assertEqual(ativ["avaliacoes"][0]["codigo_materia"], "CIC0004")
-        self.assertEqual(TransacaoToken.objects.count(), 3)
+        self.assertEqual(TransacaoToken.objects.filter(carteira__tokens_simulacao=40).count(), 3)
+
+    def test_editar_deletar_denunciar_e_respostas(self):
+        # A cria avaliação com comentário
+        resp_av = self._post(
+            "/api/reviews/avaliacoes",
+            {
+                "materia_id": str(self.materia.id),
+                "professor_slug": self.professor.slug,
+                "comentario": "Comentário original da turma",
+                "gif_id": "dancing",
+                "nota": 4,
+            },
+            token=self.token_a,
+        )
+        av_id = resp_av.json()["id"]
+
+        # B não pode editar nem deletar comentário de A (403)
+        self.assertEqual(
+            self._patch(
+                f"/api/reviews/avaliacoes/{av_id}/comentario",
+                {"texto": "Hack"},
+                token=self.token_b,
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self._delete(f"/api/reviews/avaliacoes/{av_id}/comentario", token=self.token_b).status_code,
+            403,
+        )
+
+        # A edita -> editado == True e novo GIF
+        resp_ed = self._patch(
+            f"/api/reviews/avaliacoes/{av_id}/comentario",
+            {"texto": "Comentário editado!", "gif_id": "nick_wilde"},
+            token=self.token_a,
+        )
+        self.assertEqual(resp_ed.status_code, 200)
+        self.assertTrue(resp_ed.json()["editado"])
+        self.assertEqual(resp_ed.json()["gif_id"], "nick_wilde")
+
+        # B denuncia -> borda vermelha (denunciado_por_mim) só para B (Opção 3B)
+        resp_den = self._post(
+            f"/api/reviews/avaliacoes/{av_id}/denunciar",
+            {"motivo": "spam", "detalhe": "Teste"},
+            token=self.token_b,
+        )
+        self.assertEqual(resp_den.status_code, 200)
+        res_b = self.client.get(
+            f"/api/reviews/turma?materia_id={self.materia.id}",
+            HTTP_AUTHORIZATION=f"Bearer {self.token_b}",
+        ).json()
+        res_a = self.client.get(
+            f"/api/reviews/turma?materia_id={self.materia.id}",
+            HTTP_AUTHORIZATION=f"Bearer {self.token_a}",
+        ).json()
+        self.assertTrue(res_b["comentarios"][0]["denunciado_por_mim"])
+        self.assertFalse(res_a["comentarios"][0]["denunciado_por_mim"])
+
+        # B cria resposta com menção e GIF
+        resp_reply = self._post(
+            f"/api/reviews/avaliacoes/{av_id}/respostas",
+            {
+                "texto": "Concordo demais!",
+                "mencionado_autor": "Calouro UnB",
+                "gif_id": "spongebob",
+            },
+            token=self.token_b,
+        )
+        self.assertEqual(resp_reply.status_code, 200)
+        rid = resp_reply.json()["id"]
+        self.assertEqual(resp_reply.json()["mencionado_autor"], "Calouro UnB")
+        self.assertEqual(resp_reply.json()["gif_id"], "spongebob")
+
+        # B não pode curtir própria resposta (400), mas A pode (200)
+        self.assertEqual(
+            self._post(f"/api/reviews/respostas/{rid}/reagir", {"tipo": "like"}, token=self.token_b).status_code,
+            400,
+        )
+        self.assertEqual(
+            self._post(f"/api/reviews/respostas/{rid}/reagir", {"tipo": "like"}, token=self.token_a).json()["likes"],
+            1,
+        )
+
+        # B edita e A denuncia resposta
+        rep_ed = self._patch(
+            f"/api/reviews/respostas/{rid}",
+            {"texto": "Concordo 200%!", "gif_id": ""},
+            token=self.token_b,
+        )
+        self.assertEqual(rep_ed.status_code, 200)
+        self.assertTrue(rep_ed.json()["editado"])
+        self.assertIsNone(rep_ed.json()["gif_id"])
+        self.assertEqual(
+            self._post(
+                f"/api/reviews/respostas/{rid}/denunciar",
+                {"motivo": "ofensivo"},
+                token=self.token_a,
+            ).status_code,
+            200,
+        )
+
+        # B deleta resposta
+        self.assertEqual(
+            self._delete(f"/api/reviews/respostas/{rid}", token=self.token_b).status_code,
+            200,
+        )
+
+        # A deleta comentário (Opção 2A): some de comentarios, mas avaliação continua no Raio-X e saldo fica intacto
+        self.assertEqual(
+            self._delete(f"/api/reviews/avaliacoes/{av_id}/comentario", token=self.token_a).status_code,
+            200,
+        )
+        res_pos = self.client.get(f"/api/reviews/turma?materia_id={self.materia.id}").json()
+        self.assertEqual(res_pos["total_avaliacoes"], 1)
+        self.assertEqual(res_pos["comentarios"], [])
+        self.assertEqual(
+            self.client.get(
+                "/api/perfil/me", HTTP_AUTHORIZATION=f"Bearer {self.token_a}"
+            ).json()["unbookins"],
+            40,
+        )

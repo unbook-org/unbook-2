@@ -124,3 +124,25 @@ export function formatarHorario(horarioBruto: string) {
 export function semestreAtual(data = new Date()) {
   return `${data.getFullYear()}.${data.getMonth() < 6 ? 1 : 2}`;
 }
+
+/**
+ * Formata entrada numérica de semestre da UnB: ex.: "20261" -> "2026.1".
+ * Aceita períodos 0 (verão), 1 e 2 e mantém até 4 dígitos sem ponto para
+ * não travar o backspace.
+ */
+export function formatarEntradaSemestre(valor: string): string {
+  const digitos = (valor || '').replace(/\D/g, '').slice(0, 5);
+  if (digitos.length <= 4) {
+    return digitos;
+  }
+  const ano = digitos.slice(0, 4);
+  const periodo = digitos[4];
+  if (periodo === '0' || periodo === '1' || periodo === '2') {
+    return `${ano}.${periodo}`;
+  }
+  return ano;
+}
+
+export function ehSemestreValido(valor: string): boolean {
+  return /^(19|20)\d{2}\.[012]$/.test((valor || '').trim());
+}

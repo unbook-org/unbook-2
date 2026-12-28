@@ -46,7 +46,7 @@ import { CircularRevealModal } from '../../../components/CircularRevealModal';
 import { curva, curvaCss } from '../../../constants/motion';
 import { theme } from '../../../constants/theme';
 import { useReducedMotion } from '../../../hooks/useReducedMotion';
-import { semestreAtual } from '../../../utils/horario';
+import { formatarEntradaSemestre, semestreAtual } from '../../../utils/horario';
 import { sombra } from '../../materia/estilos';
 import type {
   AvaliacaoCompletaPayload,
@@ -1093,9 +1093,11 @@ export function ModalAvaliacaoTurma({
 
                 <TextInput
                   value={semestre}
-                  onChangeText={setSemestre}
+                  onChangeText={(txt) => setSemestre(formatarEntradaSemestre(txt))}
                   placeholder={`Ou digite outro (ex: ${semestreAtual()})`}
                   placeholderTextColor={theme.colors.gray}
+                  keyboardType="number-pad"
+                  maxLength={6}
                   style={styles.inputSolo}
                 />
 

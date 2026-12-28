@@ -78,6 +78,8 @@ class Avaliacao(models.Model):
     autor_exibicao = models.CharField(max_length=80, blank=True, default="")
     curso_autor = models.CharField(max_length=120, blank=True, default="")
     comentario = models.TextField(blank=True, null=True)
+    gif_id = models.CharField(max_length=40, blank=True, default="")
+    editado_em = models.DateTimeField(null=True, blank=True)
     status_moderacao = models.CharField(
         max_length=15,
         choices=StatusModeracao.choices,
@@ -137,6 +139,92 @@ class ReacaoAvaliacao(models.Model):
 
     def __str__(self):
         return f"{self.tipo_reacao} em {self.avaliacao_id}"
+
+
+class RespostaAvaliacao(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    avaliacao = models.ForeignKey(
+        Avaliacao,
+        on_delete=models.CASCADE,
+        related_name="respostas",
+    )
+    mencionado_autor = models.CharField(max_length=80, blank=True, default="")
+    hash_anonimo = models.CharField(max_length=64, db_index=True)
+    autor_exibicao = models.CharField(max_length=80, blank=True, default="")
+    curso_autor = models.CharField(max_length=120, blank=True, default="")
+    texto = models.TextField(blank=True, default="")
+    gif_id = models.CharField(max_length=40, blank=True, default="")
+    editado_em = models.DateTimeField(null=True, blank=True)
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "respostas_avaliacao"
+        ordering = ["criado_em"]
+        verbose_name = "Resposta de Avaliação"
+        verbose_name_plural = "Respostas de Avaliações"
+
+    def __str__(self):
+        return f"Resposta em {self.avaliacao_id} por {self.autor_exibicao}"
+
+
+class ReacaoResposta(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    resposta = models.ForeignKey(
+        RespostaAvaliacao,
+        on_delete=models.CASCADE,
+        related_name="reacoes",
+    )
+    hash_reator = models.CharField(max_length=64, db_index=True)
+    tipo_reacao = models.CharField(
+        max_length=10,
+        choices=ReacaoAvaliacao.TipoReacao.choices,
+        default=ReacaoAvaliacao.TipoReacao.UPVOTE,
+    )
+
+    class Meta:
+        db_table = "reacoes_resposta"
+        unique_together = ("resposta", "hash_reator")
+
+    def __str__(self):
+        return f"{self.tipo_reacao} em resposta {self.resposta_id}"
+
+
+class DenunciaComentario(models.Model):
+    class MotivoDenuncia(models.TextChoices):
+        OFENSIVO = "ofensivo", "Conteúdo ofensivo ou desrespeitoso"
+        SPAM = "spam", "Spam ou propaganda"
+        INFORMACAO_FALSA = "informacao_falsa", "Informação falsa sobre a turma"
+        ASSEDIO = "assedio", "Assédio ou ataque pessoal"
+        OUTRO = "outro", "Outro motivo"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    avaliacao = models.ForeignKey(
+        Avaliacao,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="denuncias",
+    )
+    resposta = models.ForeignKey(
+        RespostaAvaliacao,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="denuncias",
+    )
+    hash_denunciante = models.CharField(max_length=64, db_index=True)
+    motivo = models.CharField(max_length=30, choices=MotivoDenuncia.choices)
+    detalhe = models.TextField(blank=True, default="")
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "denuncias_comentario"
+        verbose_name = "Denúncia de Comentário"
+        verbose_name_plural = "Denúncias de Comentários"
+
+    def __str__(self):
+        alvo = self.avaliacao_id or self.resposta_id
+        return f"Denúncia ({self.motivo}) em {alvo}"
 
 
 class ResumoIADocente(models.Model):

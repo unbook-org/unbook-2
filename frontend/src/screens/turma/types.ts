@@ -20,6 +20,23 @@ export interface DesfechoSemestreItem extends EstatisticasResultado {
   semestre: string;
 }
 
+export interface RespostaTurmaComentario {
+  id: string;
+  avaliacaoId: string;
+  autor: string;
+  curso: string;
+  mencionadoAutor?: string;
+  texto: string;
+  gifId?: string | null;
+  likes: number;
+  dislikes: number;
+  minhaReacao?: 'like' | 'dislike' | null;
+  ehMeu?: boolean;
+  editado?: boolean;
+  denunciadoPorMim?: boolean;
+  timestamp: number;
+}
+
 export interface AvaliacaoTurmaComentario {
   id: string;
   autor: string;
@@ -28,8 +45,14 @@ export interface AvaliacaoTurmaComentario {
   nota: number;
   palavraChave?: string;
   texto: string;
+  gifId?: string | null;
   likes: number;
   dislikes: number;
+  minhaReacao?: 'like' | 'dislike' | null;
+  ehMeu?: boolean;
+  editado?: boolean;
+  denunciadoPorMim?: boolean;
+  respostas?: RespostaTurmaComentario[];
   timestamp: number;
 }
 

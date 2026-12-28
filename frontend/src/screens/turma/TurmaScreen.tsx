@@ -24,9 +24,18 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useConsulta } from '../../hooks/useConsulta';
 import { ApiError, getMateria, getProfessor } from '../../services/api';
 import {
+  criarRespostaApi,
+  deletarComentarioApi,
+  deletarRespostaApi,
+  denunciarComentarioApi,
+  denunciarRespostaApi,
+  editarComentarioApi,
+  editarRespostaApi,
   enviarAvaliacaoTurmaApi,
   getResumoTurmaAvaliacoes,
   reagirAvaliacaoApi,
+  reagirRespostaApi,
+  type MotivoDenunciaId,
   type ResumoTurmaAvaliacoes,
 } from '../../services/reviews';
 import type { MateriaDetalhe, ProfessorResumo, Turma } from '../../types/materia';
@@ -213,8 +222,29 @@ export function TurmaScreen({
         nota: c.nota,
         palavraChave: c.palavra_chave ?? undefined,
         texto: c.texto,
+        gifId: c.gif_id ?? null,
         likes: c.likes,
         dislikes: c.dislikes,
+        minhaReacao: c.minha_reacao ?? null,
+        ehMeu: Boolean(c.eh_meu),
+        editado: Boolean(c.editado),
+        denunciadoPorMim: Boolean(c.denunciado_por_mim),
+        respostas: (c.respostas ?? []).map((r) => ({
+          id: r.id,
+          avaliacaoId: r.avaliacao_id,
+          autor: r.autor,
+          curso: r.curso,
+          mencionadoAutor: r.mencionado_autor ?? undefined,
+          texto: r.texto,
+          gifId: r.gif_id ?? null,
+          likes: r.likes,
+          dislikes: r.dislikes,
+          minhaReacao: r.minha_reacao ?? null,
+          ehMeu: Boolean(r.eh_meu),
+          editado: Boolean(r.editado),
+          denunciadoPorMim: Boolean(r.denunciado_por_mim),
+          timestamp: r.timestamp,
+        })),
         timestamp: c.timestamp,
       })),
     );
@@ -336,6 +366,7 @@ export function TurmaScreen({
     texto: string;
     nota: number;
     semestre: string;
+    gifId?: string | null;
   }) => {
     if (!autenticado || !token || !materia?.id) {
       irParaLogin();
@@ -350,6 +381,7 @@ export function TurmaScreen({
         resultado: 'passei',
         emoji: emojiPrincipal,
         comentario: novo.texto,
+        gif_id: novo.gifId ?? '',
         semestre: novo.semestre || semestreBadge,
         nota: novo.nota,
       });
@@ -384,12 +416,271 @@ export function TurmaScreen({
                 ...c,
                 likes: resp.likes,
                 dislikes: resp.dislikes,
+                minhaReacao: resp.minha_reacao,
               }
             : c,
         ),
       );
-    } catch {
-      // mantém estado atual em erro transitório
+    } catch (erro) {
+      if (erro instanceof ApiError && erro.status === 400) {
+        setErroAvaliacao(erro.message);
+      }
+    }
+  };
+
+  const handleEditarComentario = async (
+    id: string,
+    payload: { texto: string; gifId?: string | null },
+  ) => {
+    if (!autenticado || !token) {
+      irParaLogin();
+      return;
+    }
+    setErroAvaliacao(null);
+    try {
+      const updated = await editarComentarioApi(token, id, {
+        texto: payload.texto,
+        gif_id: payload.gifId ?? '',
+      });
+      setComentarios((prev) =>
+        prev.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                texto: updated.texto,
+                gifId: updated.gif_id ?? null,
+                editado: Boolean(updated.editado),
+              }
+            : c,
+        ),
+      );
+    } catch (erro) {
+      setErroAvaliacao(
+        erro instanceof ApiError ? erro.message : 'Não foi possível editar o comentário.',
+      );
+    }
+  };
+
+  const handleDeletarComentario = async (id: string) => {
+    if (!autenticado || !token) {
+      irParaLogin();
+      return;
+    }
+    setErroAvaliacao(null);
+    try {
+      await deletarComentarioApi(token, id);
+      setComentarios((prev) => prev.filter((c) => c.id !== id));
+    } catch (erro) {
+      setErroAvaliacao(
+        erro instanceof ApiError ? erro.message : 'Não foi possível excluir o comentário.',
+      );
+    }
+  };
+
+  const handleDenunciarComentario = async (
+    id: string,
+    motivo: MotivoDenunciaId,
+    detalhe: string,
+  ) => {
+    if (!autenticado || !token) {
+      irParaLogin();
+      return;
+    }
+    setErroAvaliacao(null);
+    try {
+      await denunciarComentarioApi(token, id, motivo, detalhe);
+      setComentarios((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, denunciadoPorMim: true } : c)),
+      );
+    } catch (erro) {
+      setErroAvaliacao(
+        erro instanceof ApiError ? erro.message : 'Não foi possível enviar a denúncia.',
+      );
+    }
+  };
+
+  const handleCriarResposta = async (
+    avaliacaoId: string,
+    payload: { texto: string; gifId?: string | null; mencionadoAutor?: string | null },
+  ) => {
+    if (!autenticado || !token) {
+      irParaLogin();
+      return;
+    }
+    setErroAvaliacao(null);
+    try {
+      const r = await criarRespostaApi(token, avaliacaoId, {
+        texto: payload.texto,
+        gif_id: payload.gifId ?? '',
+        mencionado_autor: payload.mencionadoAutor ?? '',
+      });
+      setComentarios((prev) =>
+        prev.map((c) =>
+          c.id === avaliacaoId
+            ? {
+                ...c,
+                respostas: [
+                  ...(c.respostas ?? []),
+                  {
+                    id: r.id,
+                    avaliacaoId: r.avaliacao_id,
+                    autor: r.autor,
+                    curso: r.curso,
+                    mencionadoAutor: r.mencionado_autor ?? undefined,
+                    texto: r.texto,
+                    gifId: r.gif_id ?? null,
+                    likes: r.likes,
+                    dislikes: r.dislikes,
+                    minhaReacao: r.minha_reacao ?? null,
+                    ehMeu: Boolean(r.eh_meu),
+                    editado: Boolean(r.editado),
+                    denunciadoPorMim: Boolean(r.denunciado_por_mim),
+                    timestamp: r.timestamp,
+                  },
+                ],
+              }
+            : c,
+        ),
+      );
+    } catch (erro) {
+      setErroAvaliacao(
+        erro instanceof ApiError ? erro.message : 'Não foi possível enviar a resposta.',
+      );
+    }
+  };
+
+  const handleEditarResposta = async (
+    avaliacaoId: string,
+    respostaId: string,
+    payload: { texto: string; gifId?: string | null },
+  ) => {
+    if (!autenticado || !token) {
+      irParaLogin();
+      return;
+    }
+    setErroAvaliacao(null);
+    try {
+      const r = await editarRespostaApi(token, respostaId, {
+        texto: payload.texto,
+        gif_id: payload.gifId ?? '',
+      });
+      setComentarios((prev) =>
+        prev.map((c) =>
+          c.id === avaliacaoId
+            ? {
+                ...c,
+                respostas: (c.respostas ?? []).map((item) =>
+                  item.id === respostaId
+                    ? {
+                        ...item,
+                        texto: r.texto,
+                        gifId: r.gif_id ?? null,
+                        editado: Boolean(r.editado),
+                      }
+                    : item,
+                ),
+              }
+            : c,
+        ),
+      );
+    } catch (erro) {
+      setErroAvaliacao(
+        erro instanceof ApiError ? erro.message : 'Não foi possível editar a resposta.',
+      );
+    }
+  };
+
+  const handleDeletarResposta = async (avaliacaoId: string, respostaId: string) => {
+    if (!autenticado || !token) {
+      irParaLogin();
+      return;
+    }
+    setErroAvaliacao(null);
+    try {
+      await deletarRespostaApi(token, respostaId);
+      setComentarios((prev) =>
+        prev.map((c) =>
+          c.id === avaliacaoId
+            ? {
+                ...c,
+                respostas: (c.respostas ?? []).filter((item) => item.id !== respostaId),
+              }
+            : c,
+        ),
+      );
+    } catch (erro) {
+      setErroAvaliacao(
+        erro instanceof ApiError ? erro.message : 'Não foi possível excluir a resposta.',
+      );
+    }
+  };
+
+  const handleReagirResposta = async (
+    avaliacaoId: string,
+    respostaId: string,
+    tipo: 'like' | 'dislike',
+  ) => {
+    if (!autenticado || !token) {
+      irParaLogin();
+      return;
+    }
+    try {
+      const resp = await reagirRespostaApi(token, respostaId, tipo);
+      setComentarios((prev) =>
+        prev.map((c) =>
+          c.id === avaliacaoId
+            ? {
+                ...c,
+                respostas: (c.respostas ?? []).map((item) =>
+                  item.id === respostaId
+                    ? {
+                        ...item,
+                        likes: resp.likes,
+                        dislikes: resp.dislikes,
+                        minhaReacao: resp.minha_reacao,
+                      }
+                    : item,
+                ),
+              }
+            : c,
+        ),
+      );
+    } catch (erro) {
+      if (erro instanceof ApiError && erro.status === 400) {
+        setErroAvaliacao(erro.message);
+      }
+    }
+  };
+
+  const handleDenunciarResposta = async (
+    avaliacaoId: string,
+    respostaId: string,
+    motivo: MotivoDenunciaId,
+    detalhe: string,
+  ) => {
+    if (!autenticado || !token) {
+      irParaLogin();
+      return;
+    }
+    setErroAvaliacao(null);
+    try {
+      await denunciarRespostaApi(token, respostaId, motivo, detalhe);
+      setComentarios((prev) =>
+        prev.map((c) =>
+          c.id === avaliacaoId
+            ? {
+                ...c,
+                respostas: (c.respostas ?? []).map((item) =>
+                  item.id === respostaId ? { ...item, denunciadoPorMim: true } : item,
+                ),
+              }
+            : c,
+        ),
+      );
+    } catch (erro) {
+      setErroAvaliacao(
+        erro instanceof ApiError ? erro.message : 'Não foi possível enviar a denúncia.',
+      );
     }
   };
 
@@ -479,8 +770,21 @@ export function TurmaScreen({
         curso: ofuscarTexto(c.curso, i + 7),
         palavraChave: c.palavraChave ? ofuscarTexto(c.palavraChave, i + 11) : undefined,
         texto: ofuscarTexto(c.texto, i + 17),
+        gifId: undefined,
         likes: ofuscarNumero(c.likes, i + 21),
         dislikes: ofuscarNumero(c.dislikes, i + 25),
+        respostas: (c.respostas ?? []).map((r, j) => ({
+          ...r,
+          autor: ofuscarTexto(r.autor, i + j + 29),
+          curso: ofuscarTexto(r.curso, i + j + 33),
+          mencionadoAutor: r.mencionadoAutor
+            ? ofuscarTexto(r.mencionadoAutor, i + j + 37)
+            : undefined,
+          texto: ofuscarTexto(r.texto, i + j + 41),
+          gifId: undefined,
+          likes: ofuscarNumero(r.likes, i + j + 45),
+          dislikes: ofuscarNumero(r.dislikes, i + j + 49),
+        })),
       }));
 
   return (
@@ -624,6 +928,30 @@ export function TurmaScreen({
                   }
                   onReagirComentario={
                     autenticado ? handleReagirComentario : () => irParaLogin()
+                  }
+                  onEditarComentario={
+                    autenticado ? handleEditarComentario : () => irParaLogin()
+                  }
+                  onDeletarComentario={
+                    autenticado ? handleDeletarComentario : () => irParaLogin()
+                  }
+                  onDenunciarComentario={
+                    autenticado ? handleDenunciarComentario : () => irParaLogin()
+                  }
+                  onCriarResposta={
+                    autenticado ? handleCriarResposta : () => irParaLogin()
+                  }
+                  onEditarResposta={
+                    autenticado ? handleEditarResposta : () => irParaLogin()
+                  }
+                  onDeletarResposta={
+                    autenticado ? handleDeletarResposta : () => irParaLogin()
+                  }
+                  onReagirResposta={
+                    autenticado ? handleReagirResposta : () => irParaLogin()
+                  }
+                  onDenunciarResposta={
+                    autenticado ? handleDenunciarResposta : () => irParaLogin()
                   }
                 />
               </ConteudoRestritoBlur>
