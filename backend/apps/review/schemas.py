@@ -15,9 +15,26 @@ class CriarAvaliacaoIn(Schema):
     monitoria: bool | None = None
     palavra_percepcao: str | None = None
     comentario: str | None = None
+    gif_id: str | None = None
     semestre: str | None = None
     nota: float = 4.0
     dificuldade: int | None = None
+
+
+class EditarComentarioIn(Schema):
+    texto: str | None = None
+    gif_id: str | None = None
+
+
+class CriarRespostaIn(Schema):
+    texto: str | None = None
+    gif_id: str | None = None
+    mencionado_autor: str | None = None
+
+
+class DenunciarComentarioIn(Schema):
+    motivo: str
+    detalhe: str | None = ""
 
 
 class ReagirAvaliacaoIn(Schema):
@@ -46,6 +63,23 @@ class DesfechoSemestreOut(Schema):
     reprovei: int
 
 
+class RespostaComentarioOut(Schema):
+    id: UUID
+    avaliacao_id: UUID
+    autor: str
+    curso: str
+    mencionado_autor: str | None = None
+    texto: str
+    gif_id: str | None = None
+    likes: int
+    dislikes: int
+    minha_reacao: str | None = None
+    eh_meu: bool = False
+    editado: bool = False
+    denunciado_por_mim: bool = False
+    timestamp: int
+
+
 class AvaliacaoComentarioOut(Schema):
     id: UUID
     autor: str
@@ -54,9 +88,14 @@ class AvaliacaoComentarioOut(Schema):
     nota: float
     palavra_chave: str | None = None
     texto: str
+    gif_id: str | None = None
     likes: int
     dislikes: int
     minha_reacao: str | None = None
+    eh_meu: bool = False
+    editado: bool = False
+    denunciado_por_mim: bool = False
+    respostas: list[RespostaComentarioOut] = []
     timestamp: int
 
 
@@ -85,6 +124,15 @@ class ReacaoOut(Schema):
     likes: int
     dislikes: int
     minha_reacao: str | None = None
+
+
+class DenunciaOut(Schema):
+    ok: bool
+    denunciado_por_mim: bool
+
+
+class OkOut(Schema):
+    ok: bool
 
 
 class PanoramaMateriaOut(Schema):

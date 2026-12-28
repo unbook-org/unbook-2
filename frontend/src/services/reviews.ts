@@ -5,6 +5,30 @@ import type {
   IndicadorMetodologia,
 } from '../screens/turma/types';
 
+export type MotivoDenunciaId =
+  | 'ofensivo'
+  | 'spam'
+  | 'informacao_falsa'
+  | 'assedio'
+  | 'outro';
+
+export interface RespostaComentarioApi {
+  id: string;
+  avaliacao_id: string;
+  autor: string;
+  curso: string;
+  mencionado_autor?: string | null;
+  texto: string;
+  gif_id?: string | null;
+  likes: number;
+  dislikes: number;
+  minha_reacao?: 'like' | 'dislike' | null;
+  eh_meu?: boolean;
+  editado?: boolean;
+  denunciado_por_mim?: boolean;
+  timestamp: number;
+}
+
 export interface AvaliacaoComentarioApi {
   id: string;
   autor: string;
@@ -13,9 +37,14 @@ export interface AvaliacaoComentarioApi {
   nota: number;
   palavra_chave?: string | null;
   texto: string;
+  gif_id?: string | null;
   likes: number;
   dislikes: number;
   minha_reacao?: 'like' | 'dislike' | null;
+  eh_meu?: boolean;
+  editado?: boolean;
+  denunciado_por_mim?: boolean;
+  respostas?: RespostaComentarioApi[];
   timestamp: number;
 }
 
@@ -43,6 +72,7 @@ export interface CriarAvaliacaoPayloadApi {
   monitoria?: boolean | null;
   palavra_percepcao?: string;
   comentario?: string;
+  gif_id?: string | null;
   semestre?: string;
   nota: number;
   dificuldade?: number;
@@ -61,6 +91,11 @@ export interface ReacaoResposta {
   likes: number;
   dislikes: number;
   minha_reacao: 'like' | 'dislike' | null;
+}
+
+export interface DenunciaResposta {
+  ok: boolean;
+  denunciado_por_mim: boolean;
 }
 
 async function requisitarReview<T>(
@@ -130,6 +165,32 @@ export function enviarAvaliacaoTurmaApi(
   );
 }
 
+export function editarComentarioApi(
+  token: string,
+  avaliacaoId: string,
+  payload: { texto?: string; gif_id?: string | null },
+): Promise<AvaliacaoComentarioApi> {
+  return requisitarReview<AvaliacaoComentarioApi>(
+    `/reviews/avaliacoes/${avaliacaoId}/comentario`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+    token,
+  );
+}
+
+export function deletarComentarioApi(
+  token: string,
+  avaliacaoId: string,
+): Promise<{ ok: boolean }> {
+  return requisitarReview<{ ok: boolean }>(
+    `/reviews/avaliacoes/${avaliacaoId}/comentario`,
+    { method: 'DELETE' },
+    token,
+  );
+}
+
 export function reagirAvaliacaoApi(
   token: string,
   avaliacaoId: string,
@@ -140,6 +201,94 @@ export function reagirAvaliacaoApi(
     {
       method: 'POST',
       body: JSON.stringify({ tipo }),
+    },
+    token,
+  );
+}
+
+export function denunciarComentarioApi(
+  token: string,
+  avaliacaoId: string,
+  motivo: MotivoDenunciaId,
+  detalhe = '',
+): Promise<DenunciaResposta> {
+  return requisitarReview<DenunciaResposta>(
+    `/reviews/avaliacoes/${avaliacaoId}/denunciar`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ motivo, detalhe }),
+    },
+    token,
+  );
+}
+
+export function criarRespostaApi(
+  token: string,
+  avaliacaoId: string,
+  payload: { texto?: string; gif_id?: string | null; mencionado_autor?: string | null },
+): Promise<RespostaComentarioApi> {
+  return requisitarReview<RespostaComentarioApi>(
+    `/reviews/avaliacoes/${avaliacaoId}/respostas`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token,
+  );
+}
+
+export function editarRespostaApi(
+  token: string,
+  respostaId: string,
+  payload: { texto?: string; gif_id?: string | null },
+): Promise<RespostaComentarioApi> {
+  return requisitarReview<RespostaComentarioApi>(
+    `/reviews/respostas/${respostaId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    },
+    token,
+  );
+}
+
+export function deletarRespostaApi(
+  token: string,
+  respostaId: string,
+): Promise<{ ok: boolean }> {
+  return requisitarReview<{ ok: boolean }>(
+    `/reviews/respostas/${respostaId}`,
+    { method: 'DELETE' },
+    token,
+  );
+}
+
+export function reagirRespostaApi(
+  token: string,
+  respostaId: string,
+  tipo: 'like' | 'dislike',
+): Promise<ReacaoResposta> {
+  return requisitarReview<ReacaoResposta>(
+    `/reviews/respostas/${respostaId}/reagir`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ tipo }),
+    },
+    token,
+  );
+}
+
+export function denunciarRespostaApi(
+  token: string,
+  respostaId: string,
+  motivo: MotivoDenunciaId,
+  detalhe = '',
+): Promise<DenunciaResposta> {
+  return requisitarReview<DenunciaResposta>(
+    `/reviews/respostas/${respostaId}/denunciar`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ motivo, detalhe }),
     },
     token,
   );

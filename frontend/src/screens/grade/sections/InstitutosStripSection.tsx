@@ -56,10 +56,10 @@ export function InstitutosStripSection() {
 
 const styles = StyleSheet.create({
   sectionWrapper: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#009A5E',
     width: '100%',
-    paddingTop: 44,
-    paddingBottom: 36,
+    paddingTop: 42,
+    paddingBottom: 42,
   },
   container: {
     width: '100%',
@@ -70,13 +70,14 @@ const styles = StyleSheet.create({
   },
   caption: {
     fontSize: 13.5,
-    color: '#64748B',
+    color: 'rgba(255, 255, 255, 0.9)',
     textAlign: 'center',
-    marginBottom: 28,
+    marginBottom: 26,
+    fontWeight: '600',
   },
   captionStrong: {
-    fontWeight: '800',
-    color: '#1E293B',
+    fontWeight: '900',
+    color: '#FFFFFF',
   },
   logosRow: {
     width: '100%',
@@ -97,26 +98,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    opacity: 0.72,
   },
   instMark: {
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 3,
     borderWidth: 1.5,
-    borderColor: '#94A3B8',
-    backgroundColor: '#F8FAFC',
+    borderColor: '#1F1F1F',
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#1F1F1F',
+    shadowOffset: { width: 2, height: 2 },
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    elevation: 2,
   },
   instMarkText: {
     fontSize: 11,
     fontWeight: '900',
-    color: '#475569',
+    color: '#1F1F1F',
     letterSpacing: 0.6,
   },
   instName: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#64748B',
+    color: '#FFFFFF',
     letterSpacing: -0.2,
   },
 });

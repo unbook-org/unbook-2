@@ -47,7 +47,7 @@ export function AvatarDocente({
       {mostrarFoto ? (
         <Image
           source={{ uri: urlFoto as string }}
-          style={styles.foto}
+          style={[styles.foto, { borderRadius: tamanho / 2 }]}
           resizeMode="cover"
           onError={() => setFalhou(true)}
           accessibilityLabel={`Foto de ${nome}`}

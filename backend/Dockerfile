@@ -17,4 +17,4 @@ COPY . ./
 EXPOSE 8080
 
 # Comando padrão para produção (Render injeta $PORT); docker-compose local sobrescreve com --reload
-CMD ["sh", "-c", "uvicorn config.asgi:application --host 0.0.0.0 --port ${PORT:-8080}"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && uvicorn config.asgi:application --host 0.0.0.0 --port ${PORT:-8080}"]

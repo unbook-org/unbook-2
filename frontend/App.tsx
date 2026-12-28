@@ -6,11 +6,14 @@ import { MateriaScreen } from "./src/screens/materia/MateriaScreen";
 import { ProfessorScreen } from "./src/screens/professor/ProfessorScreen";
 import { TurmaScreen } from "./src/screens/turma/TurmaScreen";
 import type { Turma } from "./src/types/materia";
-import { SobreScreen } from "./src/screens/sobre/SobreScreen";
 import { ComoFuncionaScreen } from "./src/screens/como-funciona/ComoFuncionaScreen";
 import { ComoAjudarScreen } from "./src/screens/como-ajudar/ComoAjudarScreen";
 import { GradeScreen } from "./src/screens/grade/GradeScreen";
+import { BuscaScreen } from "./src/screens/busca";
+import { CatalogoScreen } from "./src/screens/catalogo";
 import { ScraperScreen } from "./src/screens/scraper/ScraperScreen";
+import type { FiltrosBuscaAvancados, SearchTab } from "./src/constants/filtrosBusca";
+import type { AutocompleteTurmaItem } from "./src/services/api";
 import { AuthScreen, type ModoAuth } from "./src/screens/auth";
 import { PerfilScreen } from "./src/screens/perfil";
 import { AuthProvider } from "./src/contexts/AuthContext";
@@ -34,8 +37,9 @@ interface TurmaSelecionada {
 
 export type TipoTela =
   | "home"
+  | "busca"
+  | "catalogo"
   | "grade"
-  | "sobre"
   | "como-funciona"
   | "como-ajudar"
   | "scraper"
@@ -51,11 +55,12 @@ interface EstadoRota {
   materia: MateriaSelecionada | null;
   turma: TurmaSelecionada | null;
   professorIdentifier: string | null;
+  busca: FiltrosBuscaAvancados | null;
 }
 
 function lerRotaAtual(): EstadoRota {
   if (Platform.OS !== "web" || typeof window === "undefined") {
-    return { tipo: "home", materia: null, turma: null, professorIdentifier: null };
+    return { tipo: "home", materia: null, turma: null, professorIdentifier: null, busca: null };
   }
 
   const pathname = window.location.pathname;
@@ -66,12 +71,12 @@ function lerRotaAtual(): EstadoRota {
     const subpath = pathname.replace(/^\/docs/, "");
     const destino = subpath ? `${docsUrl.replace(/\/$/, "")}${subpath}${window.location.search}` : docsUrl;
     window.location.replace(destino);
-    return { tipo: "home", materia: null, turma: null, professorIdentifier: null };
+    return { tipo: "home", materia: null, turma: null, professorIdentifier: null, busca: null };
   }
 
   // Rota interna do Scraper IDE (Admin): /admin/scraper ou /scraper
   if (pathname.match(/^\/(admin\/)?scraper\/?$/i)) {
-    return { tipo: "scraper", materia: null, turma: null, professorIdentifier: null };
+    return { tipo: "scraper", materia: null, turma: null, professorIdentifier: null, busca: null };
   }
 
   // Rota de administração: redireciona para o Django Admin
@@ -79,41 +84,72 @@ function lerRotaAtual(): EstadoRota {
     const backendUrl = (process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8080/api").replace(/\/api\/?$/, "");
     const rotaFormatada = pathname.endsWith("/") ? pathname : `${pathname}/`;
     window.location.replace(`${backendUrl}${rotaFormatada}${window.location.search}`);
-    return { tipo: "home", materia: null, turma: null, professorIdentifier: null };
+    return { tipo: "home", materia: null, turma: null, professorIdentifier: null, busca: null };
   }
 
   const params = new URLSearchParams(window.location.search);
   const nivelParam = nivelDaApi(params.get("nivel")) ?? NIVEL_PADRAO;
 
-  // Rota de Grade / Criador de Grades: /grade, /grades, /montar-grade
-  if (pathname.match(/^\/(grade|grades|montar-grade)\/?$/i)) {
-    return { tipo: "grade", materia: null, turma: null, professorIdentifier: null };
+  // Rota de busca geral estilo Google: /busca
+  if (pathname.match(/^\/busca\/?$/i)) {
+    const tipoParam = (params.get("tipo") ?? "todos").toLowerCase();
+    const tabValida: SearchTab =
+      tipoParam === "disciplinas" ||
+      tipoParam === "turmas" ||
+      tipoParam === "docentes" ||
+      tipoParam === "ia"
+        ? tipoParam
+        : "todos";
+    return {
+      tipo: "busca",
+      materia: null,
+      turma: null,
+      professorIdentifier: null,
+      busca: {
+        termo: params.get("q") ?? "",
+        tab: tabValida,
+        departamentoId: params.get("departamento") || null,
+        nivel: params.get("nivel") || null,
+        cargaHoraria: params.get("horas") || null,
+        cursoNome: params.get("curso") ?? "",
+      },
+    };
   }
 
-  // Rota de Sobre: /sobre
+  // Rota de Catálogo Geral: /catalogo
+  if (pathname.match(/^\/catalogo\/?$/i)) {
+    return { tipo: "catalogo", materia: null, turma: null, professorIdentifier: null, busca: null };
+  }
+
+  // Rota de Grade / Criador de Grades: /grade, /grades, /montar-grade
+  if (pathname.match(/^\/(grade|grades|montar-grade)\/?$/i)) {
+    return { tipo: "grade", materia: null, turma: null, professorIdentifier: null, busca: null };
+  }
+
+  // Rota legada de Sobre redireciona para Como Funciona (unificada)
   if (pathname.match(/^\/sobre\/?$/i)) {
-    return { tipo: "sobre", materia: null, turma: null, professorIdentifier: null };
+    return { tipo: "como-funciona", materia: null, turma: null, professorIdentifier: null, busca: null };
   }
 
   // Rota de Como Funciona: /como-funciona
   if (pathname.match(/^\/como-funciona\/?$/i)) {
-    return { tipo: "como-funciona", materia: null, turma: null, professorIdentifier: null };
+    return { tipo: "como-funciona", materia: null, turma: null, professorIdentifier: null, busca: null };
   }
 
   // Rota de Como Ajudar / Doações / Apoiar: /como-ajudar, /apoiar, /doar, /doacao
   if (pathname.match(/^\/(como-ajudar|apoiar|doar|doacao)\/?$/i)) {
-    return { tipo: "como-ajudar", materia: null, turma: null, professorIdentifier: null };
+    return { tipo: "como-ajudar", materia: null, turma: null, professorIdentifier: null, busca: null };
   }
 
   // Rotas de Login e Cadastro: /login, /entrar, /cadastro, /cadastre-se, /registro, /register
   if (pathname.match(/^\/(login|entrar)\/?$/i)) {
-    return { tipo: "login", materia: null, turma: null, professorIdentifier: null };
+    return { tipo: "login", materia: null, turma: null, professorIdentifier: null, busca: null };
   }
   if (pathname.match(/^\/(cadastro|cadastre-se|registro|register)\/?$/i)) {
-    return { tipo: "cadastro", materia: null, turma: null, professorIdentifier: null };
+    return { tipo: "cadastro", materia: null, turma: null, professorIdentifier: null, busca: null };
   }
   if (pathname.match(/^\/(perfil|profile|conta)\/?$/i)) {
-    return { tipo: "perfil", materia: null, turma: null, professorIdentifier: null };
+    return { tipo: "perfil", materia: null, turma: null, professorIdentifier: null, busca: null };
   }
 
   // Rota de turma / oferta docente: /materias/MAT123/turma/prof-slug (ou sem prof-slug)
@@ -131,6 +167,7 @@ function lerRotaAtual(): EstadoRota {
         turmaId: params.get("turmaId"),
       },
       professorIdentifier: null,
+      busca: null,
     };
   }
 
@@ -146,6 +183,7 @@ function lerRotaAtual(): EstadoRota {
         materia: { codigo: seg2.toUpperCase(), nivel: nivelExtraido },
         turma: null,
         professorIdentifier: null,
+        busca: null,
       };
     }
   }
@@ -158,6 +196,7 @@ function lerRotaAtual(): EstadoRota {
       materia: { codigo, nivel: nivelParam },
       turma: null,
       professorIdentifier: null,
+      busca: null,
     };
   }
 
@@ -170,6 +209,7 @@ function lerRotaAtual(): EstadoRota {
       materia: null,
       turma: null,
       professorIdentifier: identifier,
+      busca: null,
     };
   }
 
@@ -181,6 +221,7 @@ function lerRotaAtual(): EstadoRota {
       materia: { codigo: matQuery.toUpperCase(), nivel: nivelParam },
       turma: null,
       professorIdentifier: null,
+      busca: null,
     };
   }
 
@@ -191,10 +232,23 @@ function lerRotaAtual(): EstadoRota {
       materia: null,
       turma: null,
       professorIdentifier: profQuery,
+      busca: null,
     };
   }
 
-  return { tipo: "home", materia: null, turma: null, professorIdentifier: null };
+  return { tipo: "home", materia: null, turma: null, professorIdentifier: null, busca: null };
+}
+
+function construirUrlBusca(filtros: FiltrosBuscaAvancados): string {
+  const params = new URLSearchParams();
+  if (filtros.termo.trim()) params.set("q", filtros.termo.trim());
+  if (filtros.tab && filtros.tab !== "todos") params.set("tipo", filtros.tab);
+  if (filtros.departamentoId) params.set("departamento", filtros.departamentoId);
+  if (filtros.nivel) params.set("nivel", filtros.nivel);
+  if (filtros.cargaHoraria) params.set("horas", filtros.cargaHoraria);
+  if (filtros.cursoNome.trim()) params.set("curso", filtros.cursoNome.trim());
+  const query = params.toString();
+  return query ? `/busca?${query}` : "/busca";
 }
 
 function construirUrlMateria(codigo: string, nivel: NivelEnsino): string {
@@ -254,6 +308,9 @@ function AppConteudo() {
   const [professorIdentifier, setProfessorIdentifier] = useState<string | null>(
     rotaInicial.professorIdentifier,
   );
+  const [filtrosBusca, setFiltrosBusca] = useState<FiltrosBuscaAvancados | null>(
+    rotaInicial.busca,
+  );
   const [origemProfessorNome, setOrigemProfessorNome] = useState<string | undefined>(undefined);
   const transitionRef = useRef<PageColorTransitionHandle | null>(null);
 
@@ -280,29 +337,99 @@ function AppConteudo() {
 
     const aoMudarHistorico = () => {
       const novaRota = lerRotaAtual();
-      executarComTransicao(() => {
+      const aplicar = () => {
         setTelaAtiva(novaRota.tipo);
         setMateria(novaRota.materia);
         setTurmaSelecionada(novaRota.turma);
         setProfessorIdentifier(novaRota.professorIdentifier);
+        setFiltrosBusca(novaRota.busca);
         if (!novaRota.professorIdentifier) {
           setOrigemProfessorNome(undefined);
         }
-      });
+      };
+      if (novaRota.tipo === "busca" || novaRota.tipo === "home") {
+        aplicar();
+      } else {
+        executarComTransicao(aplicar);
+      }
     };
 
     window.addEventListener("popstate", aoMudarHistorico);
     return () => window.removeEventListener("popstate", aoMudarHistorico);
   }, []);
 
+  const navegarParaBusca = useCallback(
+    (filtros: FiltrosBuscaAvancados) => {
+      setTelaAtiva("busca");
+      setFiltrosBusca(filtros);
+      setProfessorIdentifier(null);
+      setOrigemProfessorNome(undefined);
+      setMateria(null);
+      setTurmaSelecionada(null);
+      atualizarUrlNavegador(construirUrlBusca(filtros));
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+    },
+    [],
+  );
+
+  const atualizarUrlBusca = useCallback((novosFiltros: FiltrosBuscaAvancados) => {
+    setFiltrosBusca(novosFiltros);
+    atualizarUrlNavegador(construirUrlBusca(novosFiltros), true);
+  }, []);
+
+  const selecionarTurmaDaBusca = useCallback(
+    (turmaClicada: AutocompleteTurmaItem) => {
+      const nivel = nivelDaApi(turmaClicada.materia.nivel_de_ensino) ?? NIVEL_PADRAO;
+      const profPrincipal =
+        (turmaClicada.professores && turmaClicada.professores[0]) ||
+        turmaClicada.professor ||
+        null;
+      const profSlug = profPrincipal?.slug ?? null;
+      const codigoMateria = turmaClicada.materia.codigo_materia.trim().toUpperCase();
+      executarComTransicao(() => {
+        setTelaAtiva("turma");
+        setProfessorIdentifier(null);
+        setTurmaSelecionada({
+          codigoMateria,
+          nivel,
+          professorSlug: profSlug,
+          turmaId: turmaClicada.id,
+        });
+        atualizarUrlNavegador(construirUrlTurma(codigoMateria, nivel, profSlug));
+      });
+    },
+    [executarComTransicao],
+  );
+
   const voltarParaHome = useCallback(() => {
     if (telaAtiva === "home") return;
-    executarComTransicao(() => {
+    const aplicar = () => {
       setTelaAtiva("home");
       setProfessorIdentifier(null);
       setOrigemProfessorNome(undefined);
       setMateria(null);
       atualizarUrlNavegador("/");
+    };
+    if (telaAtiva === "busca") {
+      aplicar();
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+    } else {
+      executarComTransicao(aplicar);
+    }
+  }, [telaAtiva, executarComTransicao]);
+
+  const navegarParaCatalogo = useCallback(() => {
+    if (telaAtiva === "catalogo") return;
+    executarComTransicao(() => {
+      setTelaAtiva("catalogo");
+      setProfessorIdentifier(null);
+      setOrigemProfessorNome(undefined);
+      setMateria(null);
+      atualizarUrlNavegador("/catalogo");
     });
   }, [telaAtiva, executarComTransicao]);
 
@@ -314,17 +441,6 @@ function AppConteudo() {
       setOrigemProfessorNome(undefined);
       setMateria(null);
       atualizarUrlNavegador("/grade");
-    });
-  }, [telaAtiva, executarComTransicao]);
-
-  const navegarParaSobre = useCallback(() => {
-    if (telaAtiva === "sobre") return;
-    executarComTransicao(() => {
-      setTelaAtiva("sobre");
-      setProfessorIdentifier(null);
-      setOrigemProfessorNome(undefined);
-      setMateria(null);
-      atualizarUrlNavegador("/sobre");
     });
   }, [telaAtiva, executarComTransicao]);
 
@@ -455,9 +571,10 @@ function AppConteudo() {
       <View style={[styles.tela, telaAtiva !== "home" && styles.oculta]}>
         <HomeScreen
           onSelectMateria={selecionarMateria}
+          onSelectTurma={selecionarTurmaDaBusca}
           onSelectProfessor={selecionarProfessor}
+          onSubmitBuscaGeral={navegarParaBusca}
           onNavigateGrade={navegarParaGrade}
-          onNavigateSobre={navegarParaSobre}
           onNavigateComoFunciona={navegarParaComoFunciona}
           onNavigateComoAjudar={navegarParaComoAjudar}
           onNavigateLogin={navegarParaLogin}
@@ -465,24 +582,41 @@ function AppConteudo() {
         />
       </View>
 
-      {telaAtiva === "grade" && (
-        <GradeScreen
-          onNavigateHome={voltarParaHome}
-          onNavigateSobre={navegarParaSobre}
-          onNavigateComoFunciona={navegarParaComoFunciona}
-          onNavigateComoAjudar={navegarParaComoAjudar}
-          onNavigateExplore={voltarParaHome}
-          onSelectMateria={(codigo) => selecionarMateria(codigo)}
-        />
-      )}
-
-      {telaAtiva === "sobre" && (
-        <SobreScreen
-          onNavigateHome={voltarParaHome}
+      {telaAtiva === "busca" && filtrosBusca !== null && (
+        <BuscaScreen
+          filtrosIniciais={filtrosBusca}
+          onAtualizarUrl={atualizarUrlBusca}
+          onVoltarHome={voltarParaHome}
+          onSelectMateria={selecionarMateria}
+          onSelectTurma={selecionarTurmaDaBusca}
+          onSelectProfessor={selecionarProfessor}
           onNavigateGrade={navegarParaGrade}
           onNavigateComoFunciona={navegarParaComoFunciona}
           onNavigateComoAjudar={navegarParaComoAjudar}
-          onNavigateExplore={voltarParaHome}
+          onNavigateLogin={navegarParaLogin}
+          onNavigateCadastro={navegarParaCadastro}
+        />
+      )}
+
+      {telaAtiva === "catalogo" && (
+        <CatalogoScreen
+          onVoltarHome={voltarParaHome}
+          onSelectMateria={selecionarMateria}
+          onNavigateGrade={navegarParaGrade}
+          onNavigateComoFunciona={navegarParaComoFunciona}
+          onNavigateComoAjudar={navegarParaComoAjudar}
+          onNavigateLogin={navegarParaLogin}
+          onNavigateCadastro={navegarParaCadastro}
+        />
+      )}
+
+      {telaAtiva === "grade" && (
+        <GradeScreen
+          onNavigateHome={voltarParaHome}
+          onNavigateComoFunciona={navegarParaComoFunciona}
+          onNavigateComoAjudar={navegarParaComoAjudar}
+          onNavigateExplore={navegarParaCatalogo}
+          onSelectMateria={(codigo) => selecionarMateria(codigo)}
         />
       )}
 
@@ -490,9 +624,8 @@ function AppConteudo() {
         <ComoFuncionaScreen
           onNavigateHome={voltarParaHome}
           onNavigateGrade={navegarParaGrade}
-          onNavigateSobre={navegarParaSobre}
           onNavigateComoAjudar={navegarParaComoAjudar}
-          onNavigateExplore={voltarParaHome}
+          onNavigateExplore={navegarParaCatalogo}
         />
       )}
 
@@ -500,9 +633,8 @@ function AppConteudo() {
         <ComoAjudarScreen
           onNavigateHome={voltarParaHome}
           onNavigateGrade={navegarParaGrade}
-          onNavigateSobre={navegarParaSobre}
           onNavigateComoFunciona={navegarParaComoFunciona}
-          onNavigateExplore={voltarParaHome}
+          onNavigateExplore={navegarParaCatalogo}
         />
       )}
 
@@ -510,7 +642,6 @@ function AppConteudo() {
         <ScraperScreen
           onNavigateHome={voltarParaHome}
           onNavigateGrade={navegarParaGrade}
-          onNavigateSobre={navegarParaSobre}
           onNavigateComoFunciona={navegarParaComoFunciona}
           onNavigateComoAjudar={navegarParaComoAjudar}
         />

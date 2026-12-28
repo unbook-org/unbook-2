@@ -9,15 +9,14 @@ import {
   ComoFuncionaHeroSection,
   ModulosSection,
   AvaliacoesSincerasSection,
-  FluxoAnonimatoSection,
-  GuiaRecursosSection,
+  MuralMinhocaoSection,
+  EquipeSection,
   FaqComoFuncionaSection,
 } from './sections';
 
 interface ComoFuncionaScreenProps {
   onNavigateHome: () => void;
   onNavigateGrade?: () => void;
-  onNavigateSobre: () => void;
   onNavigateComoAjudar: () => void;
   onNavigateExplore?: () => void;
 }
@@ -25,7 +24,6 @@ interface ComoFuncionaScreenProps {
 export function ComoFuncionaScreen({
   onNavigateHome,
   onNavigateGrade,
-  onNavigateSobre,
   onNavigateComoAjudar,
   onNavigateExplore,
 }: ComoFuncionaScreenProps) {
@@ -49,7 +47,6 @@ export function ComoFuncionaScreen({
           onPressLogo={onNavigateHome}
           onPressExplore={onNavigateExplore || onNavigateHome}
           onPressSchedule={onNavigateGrade}
-          onPressAbout={onNavigateSobre}
           onPressHowItWorks={() => {}}
           onPressDonate={onNavigateComoAjudar}
         />
@@ -59,7 +56,7 @@ export function ComoFuncionaScreen({
           onPressExplore={onNavigateExplore || onNavigateHome}
           scrollY={scrollY}
         />
-        
+
         {/* Avaliações sinceras: Texto à esquerda e Fan Stacked Cards à direita */}
         <AvaliacoesSincerasSection />
 
@@ -74,17 +71,15 @@ export function ComoFuncionaScreen({
           }}
         />
 
+        {/* Mural do Minhocão (trazido da antiga página Sobre) */}
+        <MuralMinhocaoSection />
 
-        <FluxoAnonimatoSection />
-
-        <GuiaRecursosSection
-          onPressExplore={onNavigateExplore || onNavigateHome}
-        />
+        {/* Quem constrói o UnBook (trazido da antiga página Sobre) */}
+        <EquipeSection onPressJoinTeam={onNavigateComoAjudar} />
 
         <FaqComoFuncionaSection />
 
         <Footer
-          onPressAbout={onNavigateSobre}
           onPressHowItWorks={() => {}}
           onPressDonate={onNavigateComoAjudar}
         />

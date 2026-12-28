@@ -1,9 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Animated,
-  Easing,
-  Image,
+  Linking,
   Platform,
   Pressable,
   StyleSheet,
@@ -11,24 +9,48 @@ import {
   TextInput,
   View,
   useWindowDimensions,
-  Linking,
 } from 'react-native';
-import Svg, { Path, Circle, Line, Defs, Pattern, Rect } from 'react-native-svg';
-import { SeletorDepartamento } from '../../../components/SeletorDepartamento';
+import {
+  ArrowRight,
+  BookOpen,
+  Calendar,
+  ChevronRight,
+  Layers,
+  Search,
+  SlidersHorizontal,
+  User,
+  X,
+  Zap,
+} from 'lucide-react-native';
+import { GraphPaperBackground } from '../../../components/GraphPaperBackground';
+import {
+  SEMESTRE_BUSCA_ATUAL,
+  getCategoryColors,
+  rotuloAbaBusca,
+  type FiltrosBuscaAvancados,
+  type SearchTab,
+} from '../../../constants/filtrosBusca';
+import { theme } from '../../../constants/theme';
+import { useAuth } from '../../../contexts/AuthContext';
 import { useConsulta } from '../../../hooks/useConsulta';
+import { useReducedMotion } from '../../../hooks/useReducedMotion';
 import {
   buscarAutocomplete,
   listarDepartamentos,
   type AutocompleteMateriaItem,
   type AutocompleteProfessorItem,
+  type AutocompleteTurmaItem,
 } from '../../../services/api';
+import { formatarNomeProfessor } from '../../../utils/formatadorTexto';
+import { nivelDaApi, type NivelEnsino } from '../../../utils/nivelEnsino';
 import {
-  formatarDepartamentoCurto,
-  formatarNomeDepartamentoLimpo,
-  formatarNomeProfessor,
-  obterIniciaisDocente,
-} from '../../../utils/formatadorTexto';
-import { estiloNivelEnsino, nivelDaApi, type NivelEnsino } from '../../../utils/nivelEnsino';
+  ItemMateriaCard,
+  ItemProfessorCard,
+  ItemTurmaCard,
+  PainelFiltrosBusca,
+} from '../../busca/componentes';
+
+export { getCategoryColors, type SearchTab };
 
 const ATRASO_AUTOCOMPLETE_MS = 120;
 const MIN_CARACTERES_AUTOCOMPLETE = 2;
@@ -45,8 +67,47 @@ const DEFAULT_RECENT_SEARCHES: RecentSearchItem[] = [
   { label: 'Cálculo I', query: 'Cálculo 1', tab: 'disciplinas' },
   { label: 'Prof. Silva', query: 'Silva', tab: 'docentes' },
   { label: 'APC', query: 'APC', tab: 'disciplinas' },
-  { label: 'Física 1', query: 'Física 1', tab: 'disciplinas' },
+  { label: 'Física 1', query: 'Física 1', tab: 'turmas' },
   { label: 'Estruturas', query: 'Estruturas de Dados', tab: 'disciplinas' },
+];
+
+interface CategoriaCardDef {
+  tab: Exclude<SearchTab, 'todos'>;
+  titulo: string;
+  descricao: string;
+  cor: string;
+  bgAtivo: string;
+}
+
+const CATEGORIA_CARDS: CategoriaCardDef[] = [
+  {
+    tab: 'disciplinas',
+    titulo: 'Disciplinas',
+    descricao: 'Encontre ementas, créditos e horários',
+    cor: '#009A5E',
+    bgAtivo: '#EAF7F0',
+  },
+  {
+    tab: 'turmas',
+    titulo: 'Turmas',
+    descricao: 'Horários, salas, vagas e professores',
+    cor: '#7C3AED',
+    bgAtivo: '#F5F0FF',
+  },
+  {
+    tab: 'docentes',
+    titulo: 'Docentes',
+    descricao: 'Perfis, didática e avaliações',
+    cor: '#1349EB',
+    bgAtivo: '#EEF4FF',
+  },
+  {
+    tab: 'ia',
+    titulo: 'Pesquisa Inteligente',
+    descricao: 'Pesquise com nosso modelo de IA',
+    cor: '#EA580C',
+    bgAtivo: '#FFF4EB',
+  },
 ];
 
 function normalizarPrefixo(texto: string): string {
@@ -73,262 +134,97 @@ function lerHistoricoRecente(): RecentSearchItem[] {
   return DEFAULT_RECENT_SEARCHES;
 }
 
-export type SearchTab = 'todos' | 'disciplinas' | 'docentes' | 'ia';
-
-export function getCategoryColors(tab: SearchTab) {
-  switch (tab) {
-    case 'todos':
-    case 'disciplinas':
-      return {
-        main: '#009A5E',
-        bg: '#EAF7F0',
-        badgeBg: '#009A5E',
-        badgeText: '#FFFFFF',
-      };
-    case 'docentes':
-      return {
-        main: '#1349EB',
-        bg: '#EEF4FF',
-        badgeBg: '#1349EB',
-        badgeText: '#FFFFFF',
-      };
-    case 'ia':
-      return {
-        main: '#EA580C',
-        bg: '#FFF4EB',
-        badgeBg: '#EA580C',
-        badgeText: '#FFFFFF',
-      };
-  }
-}
-
 interface SearchSectionProps {
   onSelectMateria: (codigo: string, nivel?: NivelEnsino) => void;
+  onSelectTurma?: (turma: AutocompleteTurmaItem) => void;
   onSelectProfessor?: (identifier: string, origemNome?: string) => void;
+  onSubmitBuscaGeral?: (filtros: FiltrosBuscaAvancados) => void;
 }
 
-// =========================================================================
-// ÍCONES VETORIAIS NEO-BRUTALISTAS
-// =========================================================================
+function CategoryCardItem({
+  card,
+  ativo,
+  isCompact,
+  reducedMotion,
+  onPress,
+}: {
+  card: CategoriaCardDef;
+  ativo: boolean;
+  isCompact: boolean;
+  reducedMotion: boolean;
+  onPress: () => void;
+}) {
+  const [hovered, setHovered] = useState(false);
 
-function SearchIcon({ size = 20, color = '#1F1F1F' }: { size?: number; color?: string }) {
+  const renderIcone = () => {
+    if (card.tab === 'disciplinas') {
+      return <BookOpen size={17} color="#FFFFFF" strokeWidth={2.4} />;
+    }
+    if (card.tab === 'turmas') {
+      return <Layers size={17} color="#FFFFFF" strokeWidth={2.4} />;
+    }
+    if (card.tab === 'docentes') {
+      return <User size={17} color="#FFFFFF" strokeWidth={2.4} />;
+    }
+    return <Zap size={17} color="#FFFFFF" strokeWidth={2.4} />;
+  };
+
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx="11" cy="11" r="7" stroke={color} strokeWidth="2.5" />
-      <Line
-        x1="16.5"
-        y1="16.5"
-        x2="21"
-        y2="21"
-        stroke={color}
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
-    </Svg>
+    <Pressable
+      onPress={onPress}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      accessibilityRole="button"
+      accessibilityState={{ selected: ativo }}
+      accessibilityLabel={`Pesquisar em ${card.titulo}`}
+      style={({ pressed }) => [
+        styles.catCard,
+        isCompact && styles.catCardCompact,
+        ativo && { backgroundColor: card.bgAtivo, borderColor: card.cor },
+        hovered && !reducedMotion && styles.catCardHover,
+        pressed && styles.catCardPress,
+      ]}
+    >
+      <View style={styles.catCardTopRow}>
+        <View style={[styles.catCardIconBox, { backgroundColor: card.cor }]}>
+          {renderIcone()}
+        </View>
+        {ativo ? (
+          <View style={[styles.catAtivoBadge, { backgroundColor: card.cor }]}>
+            <Text style={styles.catAtivoBadgeText}>ATIVO</Text>
+          </View>
+        ) : null}
+      </View>
+
+      <View style={styles.catCardBody}>
+        <Text style={styles.catCardTitle}>{card.titulo}</Text>
+        <Text style={styles.catCardDesc} numberOfLines={2}>
+          {card.descricao}
+        </Text>
+      </View>
+
+      <View style={styles.catCardFooter}>
+        <ChevronRight
+          size={15}
+          color={ativo ? card.cor : '#9CA3AF'}
+          strokeWidth={2.6}
+        />
+      </View>
+    </Pressable>
   );
 }
 
-function BookIcon({ size = 15, color = '#FFFFFF' }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"
-        stroke={color}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"
-        stroke={color}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
-function UserIcon({ size = 15, color = '#1F1F1F' }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"
-        stroke={color}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Circle cx="12" cy="7" r="4" stroke={color} strokeWidth="2.4" />
-    </Svg>
-  );
-}
-
-function SparklesIcon({ size = 15, color = '#1F1F1F' }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5z"
-        stroke={color}
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M19 15l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1 1-2.5z"
-        stroke={color}
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
-function LightningIcon({ size = 15, color = '#1F1F1F' }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"
-        stroke={color}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
-function ChevronLeftIcon({ size = 15, color = '#1F1F1F' }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M15 18l-6-6 6-6"
-        stroke={color}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
-function ChevronRightIcon({ size = 15, color = '#9CA3AF' }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M9 18l6-6-6-6"
-        stroke={color}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
-function SlidersIcon({ size = 13, color = '#1F1F1F' }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Line x1="4" y1="21" x2="4" y2="14" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
-      <Line x1="4" y1="10" x2="4" y2="3" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
-      <Line x1="12" y1="21" x2="12" y2="12" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
-      <Line x1="12" y1="8" x2="12" y2="3" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
-      <Line x1="20" y1="21" x2="20" y2="16" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
-      <Line x1="20" y1="12" x2="20" y2="3" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
-      <Circle cx="4" cy="12" r="2" stroke={color} strokeWidth="2.4" fill="none" />
-      <Circle cx="12" cy="10" r="2" stroke={color} strokeWidth="2.4" fill="none" />
-      <Circle cx="20" cy="14" r="2" stroke={color} strokeWidth="2.4" fill="none" />
-    </Svg>
-  );
-}
-
-function MailIcon({ size = 13, color = '#4B5563' }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Rect x="2" y="4" width="20" height="16" rx="2" stroke={color} strokeWidth="2.2" />
-      <Path d="M22 6L12 13 2 6" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
-function TipBulbIcon({ size = 15, color = '#1F1F1F' }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M9 18h6m-4 3h2M12 2a7 7 0 0 0-7 7c0 2.5 1.3 4.6 3.2 5.8.5.3.8.9.8 1.5v.7h6v-.7c0-.6.3-1.2.8-1.5C17.7 13.6 19 11.5 19 9a7 7 0 0 0-7-7z"
-        stroke={color}
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
-
-// =========================================================================
-// FUNDO PAPEL QUADRICULADO (CADERNO MILLIMÉTRICO / GRAPH PAPER)
-// =========================================================================
-
-const GRID_TILE_SIZE = 36;
-
-function GraphPaperBackground() {
-  const [driftX] = useState(() => new Animated.Value(0));
-
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.timing(driftX, {
-        toValue: -GRID_TILE_SIZE,
-        duration: 1200,
-        easing: Easing.linear,
-        useNativeDriver: Platform.OS !== 'web',
-      })
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [driftX]);
-
-  return (
-    <View style={styles.graphPaperClip} pointerEvents="none">
-      <Animated.View
-        style={[
-          styles.graphPaperTrack,
-          { transform: [{ translateX: driftX }] },
-        ]}
-      >
-        <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
-          <Defs>
-            <Pattern
-              id="search-graph-grid"
-              width={GRID_TILE_SIZE}
-              height={GRID_TILE_SIZE}
-              patternUnits="userSpaceOnUse"
-            >
-              <Path
-                d={`M ${GRID_TILE_SIZE} 0 L 0 0 0 ${GRID_TILE_SIZE}`}
-                fill="none"
-                stroke="rgba(0, 0, 0, 0.065)"
-                strokeWidth="1"
-              />
-            </Pattern>
-          </Defs>
-          {/* Papel base branco suave */}
-          <Rect width="100%" height="100%" fill="#FAF9F5" />
-          {/* Grade milimétrica em movimento contínuo */}
-          <Rect width="100%" height="100%" fill="url(#search-graph-grid)" />
-        </Svg>
-      </Animated.View>
-    </View>
-  );
-}
-
-// =========================================================================
-// COMPONENTE PRINCIPAL SEARCH SECTION
-// =========================================================================
-
-export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSectionProps) {
+export function SearchSection({
+  onSelectMateria,
+  onSelectTurma,
+  onSelectProfessor,
+  onSubmitBuscaGeral,
+}: SearchSectionProps) {
   const { width, height } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
+  const { usuario } = useAuth();
   const isMobile = width < 640;
+  const isCompactCards = width < 768;
   const sectionMinHeight = isMobile
     ? Math.max(Math.round(height * 0.72), 540)
     : Math.max(Math.round(height * 0.84), 680);
@@ -337,26 +233,38 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
 
   const [termo, setTermo] = useState('');
   const [departamentoId, setDepartamentoId] = useState<string | null>(null);
+  const [nivelEnsino, setNivelEnsino] = useState<string | null>(null);
+  const [cargaHoraria, setCargaHoraria] = useState<string | null>(null);
+  const [cursoManual, setCursoManual] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<SearchTab>('todos');
-  const [showDeptSelector, setShowDeptSelector] = useState(false);
   const [showFilterTray, setShowFilterTray] = useState(false);
-  const [exibirDicas, setExibirDicas] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [navigatedWithArrows, setNavigatedWithArrows] = useState(false);
   const [recentSearches, setRecentSearches] = useState<RecentSearchItem[]>(lerHistoricoRecente);
-
   const [pesquisarHovered, setPesquisarHovered] = useState(false);
 
+  const cursoSelecionado = cursoManual !== null ? cursoManual : (usuario?.curso_nome ?? '');
   const termoLimpo = termo.trim();
-  const termoCurto = termoLimpo.length > 0 && termoLimpo.length < MIN_CARACTERES_AUTOCOMPLETE;
-  const emBusca = termoLimpo.length > 0 || departamentoId !== null;
-  const buscaTodosAtiva =
-    activeTab === 'todos' && !termoCurto && (termoLimpo.length > 0 || departamentoId !== null);
-  const buscaAtiva =
-    activeTab === 'disciplinas' && !termoCurto && (termoLimpo.length > 0 || departamentoId !== null);
-  const buscaDocentesAtiva =
-    activeTab === 'docentes' && !termoCurto && (termoLimpo.length > 0 || departamentoId !== null);
+  const temFiltroBackend =
+    departamentoId !== null || nivelEnsino !== null || cargaHoraria !== null;
+  const filtrosAtivosCount =
+    (departamentoId !== null ? 1 : 0) +
+    (nivelEnsino !== null ? 1 : 0) +
+    (cargaHoraria !== null ? 1 : 0) +
+    (cursoSelecionado.trim().length > 0 ? 1 : 0);
+
+  const termoCurto =
+    termoLimpo.length > 0 && termoLimpo.length < MIN_CARACTERES_AUTOCOMPLETE;
+  const emBusca = termoLimpo.length > 0 || temFiltroBackend;
+
+  const podeConsultar = !termoCurto && (termoLimpo.length > 0 || temFiltroBackend);
+  const buscaTodosAtiva = activeTab === 'todos' && podeConsultar;
+  const buscaDisciplinasAtiva = activeTab === 'disciplinas' && podeConsultar;
+  const buscaTurmasAtiva = activeTab === 'turmas' && podeConsultar;
+  const buscaDocentesAtiva = activeTab === 'docentes' && podeConsultar;
 
   const departamentos = useConsulta((sinal) => listarDepartamentos(sinal), []);
+
   const {
     dados: dadosTodos,
     carregando: carregandoTodos,
@@ -369,32 +277,66 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
               termo: termoLimpo,
               tipo: 'todos',
               departamentoId,
+              nivel: nivelEnsino,
+              cargaHoraria,
               limit: MAX_RESULTADOS_VISIVEIS,
             },
             sinal,
           )
       : null,
-    [buscaTodosAtiva, termoLimpo, departamentoId],
+    [buscaTodosAtiva, termoLimpo, departamentoId, nivelEnsino, cargaHoraria],
     ATRASO_AUTOCOMPLETE_MS,
     true,
   );
-  const { dados, carregando, erro } = useConsulta(
-    buscaAtiva
+
+  const {
+    dados: dadosDisciplinas,
+    carregando: carregandoDisciplinas,
+    erro: erroDisciplinas,
+  } = useConsulta(
+    buscaDisciplinasAtiva
       ? (sinal) =>
           buscarAutocomplete<AutocompleteMateriaItem>(
             {
               termo: termoLimpo,
               tipo: 'disciplinas',
               departamentoId,
+              nivel: nivelEnsino,
+              cargaHoraria,
               limit: MAX_RESULTADOS_VISIVEIS,
             },
             sinal,
           )
       : null,
-    [buscaAtiva, termoLimpo, departamentoId],
+    [buscaDisciplinasAtiva, termoLimpo, departamentoId, nivelEnsino, cargaHoraria],
     ATRASO_AUTOCOMPLETE_MS,
     true,
   );
+
+  const {
+    dados: dadosTurmas,
+    carregando: carregandoTurmas,
+    erro: erroTurmas,
+  } = useConsulta(
+    buscaTurmasAtiva
+      ? (sinal) =>
+          buscarAutocomplete<AutocompleteTurmaItem>(
+            {
+              termo: termoLimpo,
+              tipo: 'turmas',
+              departamentoId,
+              nivel: nivelEnsino,
+              cargaHoraria,
+              limit: MAX_RESULTADOS_VISIVEIS,
+            },
+            sinal,
+          )
+      : null,
+    [buscaTurmasAtiva, termoLimpo, departamentoId, nivelEnsino, cargaHoraria],
+    ATRASO_AUTOCOMPLETE_MS,
+    true,
+  );
+
   const {
     dados: dadosDocentes,
     carregando: carregandoDocentes,
@@ -418,41 +360,64 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
   );
 
   const categoryColors = getCategoryColors(activeTab);
-  const deptoSelecionado = departamentos.dados?.find((d) => d.id === departamentoId);
 
+  const intencaoTodos = dadosTodos?.intencao ?? 'geral';
   const todosDisciplinas = dadosTodos?.disciplinas?.slice(0, 3) ?? [];
+  const todosTurmas = dadosTodos?.turmas?.slice(0, intencaoTodos === 'docente' ? 4 : 3) ?? [];
   const todosDocentes = dadosTodos?.docentes?.slice(0, 2) ?? [];
-  const itensVisiveisDisciplinas = dados ? dados.items.slice(0, MAX_RESULTADOS_VISIVEIS) : [];
-  const itensVisiveisDocentes = dadosDocentes
-    ? dadosDocentes.items.slice(0, MAX_RESULTADOS_VISIVEIS)
-    : [];
+  const itensDisciplinas = dadosDisciplinas?.items.slice(0, MAX_RESULTADOS_VISIVEIS) ?? [];
+  const itensTurmas = dadosTurmas?.items.slice(0, MAX_RESULTADOS_VISIVEIS) ?? [];
+  const itensDocentes = dadosDocentes?.items.slice(0, MAX_RESULTADOS_VISIVEIS) ?? [];
+
+  type SecaoTodosKey = 'disciplinas' | 'turmas' | 'docentes';
+  const ordemSecoesTodos: SecaoTodosKey[] =
+    intencaoTodos === 'docente'
+      ? ['docentes', 'turmas', 'disciplinas']
+      : intencaoTodos === 'turma'
+        ? ['turmas', 'disciplinas', 'docentes']
+        : ['disciplinas', 'turmas', 'docentes'];
 
   type ItemNavegavel =
     | { kind: 'materia'; item: AutocompleteMateriaItem }
+    | { kind: 'turma'; item: AutocompleteTurmaItem }
     | { kind: 'professor'; item: AutocompleteProfessorItem };
 
   const itensNavegaveis: ItemNavegavel[] =
     activeTab === 'todos'
-      ? [
-          ...todosDisciplinas.map((item) => ({ kind: 'materia' as const, item })),
-          ...todosDocentes.map((item) => ({ kind: 'professor' as const, item })),
-        ]
+      ? ordemSecoesTodos.flatMap<ItemNavegavel>((sec) => {
+          if (sec === 'disciplinas') {
+            return todosDisciplinas.map((item) => ({ kind: 'materia' as const, item }));
+          }
+          if (sec === 'turmas') {
+            return todosTurmas.map((item) => ({ kind: 'turma' as const, item }));
+          }
+          return todosDocentes.map((item) => ({ kind: 'professor' as const, item }));
+        })
       : activeTab === 'disciplinas'
-      ? itensVisiveisDisciplinas.map((item) => ({ kind: 'materia' as const, item }))
-      : activeTab === 'docentes'
-      ? itensVisiveisDocentes.map((item) => ({ kind: 'professor' as const, item }))
-      : [];
+        ? itensDisciplinas.map((item) => ({ kind: 'materia' as const, item }))
+        : activeTab === 'turmas'
+          ? itensTurmas.map((item) => ({ kind: 'turma' as const, item }))
+          : activeTab === 'docentes'
+            ? itensDocentes.map((item) => ({ kind: 'professor' as const, item }))
+            : [];
 
   const itensAtivosCount = itensNavegaveis.length;
-  const indiceSeguro = itensAtivosCount > 0 ? Math.min(selectedIndex, itensAtivosCount - 1) : 0;
+  const indiceSeguro =
+    itensAtivosCount > 0 ? Math.min(selectedIndex, itensAtivosCount - 1) : 0;
 
-  // Calcula o texto alvo para autocompletar com Tab a partir do item selecionado na lista
   const textoAlvoTab: string | null = (() => {
     if (!termoLimpo || itensAtivosCount === 0) return null;
     const selecionado = itensNavegaveis[indiceSeguro];
     if (!selecionado) return null;
     if (selecionado.kind === 'materia') {
       const mat = selecionado.item;
+      if (normalizarPrefixo(mat.codigo_materia).startsWith(normalizarPrefixo(termoLimpo))) {
+        return mat.codigo_materia;
+      }
+      return formatarNomeProfessor(mat.nome);
+    }
+    if (selecionado.kind === 'turma') {
+      const mat = selecionado.item.materia;
       if (normalizarPrefixo(mat.codigo_materia).startsWith(normalizarPrefixo(termoLimpo))) {
         return mat.codigo_materia;
       }
@@ -489,7 +454,6 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
     });
   };
 
-  // Atalho global '/' na Web para focar rapidamente no input de busca
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onGlobalKeyDown = (e: KeyboardEvent) => {
@@ -511,30 +475,55 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
   const alterarTermo = (novoTermo: string) => {
     setTermo(novoTermo);
     setSelectedIndex(0);
+    setNavigatedWithArrows(false);
   };
 
-  const alterarDepartamento = (novoDepartamentoId: string | null) => {
-    setDepartamentoId(novoDepartamentoId);
+  const limparTodosFiltros = () => {
+    setDepartamentoId(null);
+    setNivelEnsino(null);
+    setCargaHoraria(null);
+    setCursoManual('');
     setSelectedIndex(0);
+    setNavigatedWithArrows(false);
   };
 
-  const handleRecentSearch = (termoPesquisa: string, tab: SearchTab = 'disciplinas') => {
-    setActiveTab(tab);
-    setTermo(termoPesquisa);
+  const selecionarCardCategoria = (tab: Exclude<SearchTab, 'todos'>) => {
+    setActiveTab((prev) => (prev === tab ? 'todos' : tab));
     setSelectedIndex(0);
+    setNavigatedWithArrows(false);
     inputRef.current?.focus();
   };
 
-  const trocarAba = (tab: SearchTab) => {
+  const handleRecentSearch = (termoPesquisa: string, tab: SearchTab = 'todos') => {
     setActiveTab(tab);
+    setTermo(termoPesquisa);
     setSelectedIndex(0);
+    setNavigatedWithArrows(false);
+    inputRef.current?.focus();
   };
 
   const aceitarSugestaoTab = () => {
     if (!textoAlvoTab) return;
     setTermo(textoAlvoTab);
     setSelectedIndex(0);
+    setNavigatedWithArrows(false);
     inputRef.current?.focus();
+  };
+
+  const abrirTurmaItem = (turma: AutocompleteTurmaItem) => {
+    salvarBuscaRecente(
+      `${turma.materia.codigo_materia} (${turma.codigo_turma})`,
+      termoLimpo || turma.materia.nome,
+      'turmas',
+    );
+    if (onSelectTurma) {
+      onSelectTurma(turma);
+    } else {
+      onSelectMateria(
+        turma.materia.codigo_materia,
+        nivelDaApi(turma.materia.nivel_de_ensino) ?? undefined,
+      );
+    }
   };
 
   const abrirItemSelecionado = (idx: number) => {
@@ -542,16 +531,43 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
     if (!selecionado) return;
     if (selecionado.kind === 'materia') {
       const mat = selecionado.item;
-      salvarBuscaRecente(mat.codigo_materia, termoLimpo || mat.nome, 'todos');
+      salvarBuscaRecente(mat.codigo_materia, termoLimpo || mat.nome, activeTab);
       onSelectMateria(mat.codigo_materia, nivelDaApi(mat.nivel_de_ensino) ?? undefined);
+    } else if (selecionado.kind === 'turma') {
+      abrirTurmaItem(selecionado.item);
     } else {
       const prof = selecionado.item;
-      salvarBuscaRecente(formatarNomeProfessor(prof.nome_completo), termoLimpo || prof.nome_completo, 'todos');
+      salvarBuscaRecente(
+        formatarNomeProfessor(prof.nome_completo),
+        termoLimpo || prof.nome_completo,
+        activeTab,
+      );
       onSelectProfessor?.(prof.slug || prof.id, 'pesquisa');
     }
   };
 
-  // Ref sempre atualizada com o handler de teclado para listener nativo no <input> na Web
+  const submeterBuscaGeral = () => {
+    if (!termoLimpo && !temFiltroBackend && activeTab === 'todos') {
+      inputRef.current?.focus();
+      return;
+    }
+    if (termoLimpo) {
+      salvarBuscaRecente(termoLimpo, termoLimpo, activeTab);
+    }
+    if (onSubmitBuscaGeral) {
+      onSubmitBuscaGeral({
+        termo: termoLimpo,
+        tab: activeTab,
+        departamentoId,
+        nivel: nivelEnsino,
+        cargaHoraria,
+        cursoNome: cursoSelecionado.trim(),
+      });
+    } else if (itensAtivosCount > 0) {
+      abrirItemSelecionado(indiceSeguro);
+    }
+  };
+
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
     keyHandlerRef.current = (e: KeyboardEvent) => {
@@ -562,29 +578,36 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
       }
       if (e.key === 'ArrowDown' && itensAtivosCount > 0) {
         e.preventDefault();
+        setNavigatedWithArrows(true);
         setSelectedIndex((prev) => (prev + 1) % itensAtivosCount);
         return;
       }
       if (e.key === 'ArrowUp' && itensAtivosCount > 0) {
         e.preventDefault();
+        setNavigatedWithArrows(true);
         setSelectedIndex((prev) => (prev - 1 + itensAtivosCount) % itensAtivosCount);
         return;
       }
-      if (e.key === 'Enter' && itensAtivosCount > 0) {
-        e.preventDefault();
-        abrirItemSelecionado(indiceSeguro);
-        return;
+      if (e.key === 'Enter') {
+        if (navigatedWithArrows && itensAtivosCount > 0) {
+          e.preventDefault();
+          abrirItemSelecionado(indiceSeguro);
+          return;
+        }
+        if (termoLimpo.length > 0 || temFiltroBackend) {
+          e.preventDefault();
+          submeterBuscaGeral();
+          return;
+        }
       }
       if (e.key === 'Escape' && emBusca) {
         e.preventDefault();
         setTermo('');
-        setDepartamentoId(null);
-        setSelectedIndex(0);
+        limparTodosFiltros();
       }
     };
   });
 
-  // Listener nativo de keydown no DOM do TextInput na Web (RN Web não repassa onKeyDown confiavelmente)
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const node = inputRef.current as unknown as HTMLElement | null;
@@ -605,20 +628,18 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
 
   const getPlaceholderText = () => {
     switch (activeTab) {
-      case 'todos':
-        return 'Busque disciplinas, códigos ou professores (ex.: Física 1, C1, MAT0025)...';
       case 'disciplinas':
-        return 'Ex.: FÍSICA 1, Cálculo, CIC0004, Estruturas...';
+        return 'Ex.: Física 1, Cálculo, CIC0004, Estruturas...';
+      case 'turmas':
+        return 'Ex.: MAT0025, Turma A, 24M12, professor ou sala...';
       case 'docentes':
-        return 'Ex.: Prof. Alberto, Carla, Departamento...';
+        return 'Ex.: Prof. Alberto, Carla, Silva...';
       case 'ia':
-        return 'Ex.: Quais matérias puxar no 3º semestre de CC?';
+        return 'Ex.: Quais matérias puxar no 3º semestre de Software?';
       default:
-        return 'Digite sua busca...';
+        return 'Busque disciplinas, turmas, códigos ou docentes (ex.: Física 1, C1)...';
     }
   };
-
-  const RECENT_SEARCHES = recentSearches;
 
   return (
     <View
@@ -631,57 +652,48 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
         { minHeight: sectionMinHeight },
       ]}
     >
-      {/* Fundo quadriculado milimétrico (estilo caderno de exatas) */}
-      <GraphPaperBackground />
+      <GraphPaperBackground patternId="search-graph-grid" />
 
       <View style={styles.centerContainer}>
-        {/* ========================================================================= */}
-        {/* BADGE SUPERIOR 'BUSCAR' */}
-        {/* ========================================================================= */}
         <View style={styles.topBadgeWrapper}>
           <View style={styles.topBadge}>
             <Text style={styles.topBadgeText}>BUSCAR</Text>
           </View>
         </View>
 
-        {/* ========================================================================= */}
-        {/* TÍTULO PRINCIPAL E SUBTÍTULO */}
-        {/* ========================================================================= */}
         <Text style={[styles.mainTitle, isMobile && styles.mainTitleMobile]}>
           Qual informação você{' '}
           <Text style={styles.mainTitleGreen}>gostaria de encontrar</Text> hoje?
         </Text>
 
         <Text style={[styles.mainSubtitle, isMobile && styles.mainSubtitleMobile]}>
-          Descubra informações sobre disciplinas, professores e muito mais
+          Descubra disciplinas, turmas, professores e monte sua grade da UnB
         </Text>
 
-        {/* ========================================================================= */}
         {/* CAIXA DE PESQUISA NEO-BRUTALISTA */}
-        {/* ========================================================================= */}
         <View style={[styles.searchBoxCard, isMobile && styles.searchBoxCardMobile]}>
-          {/* Linha Superior: Campo de Input de Texto */}
           <View style={styles.inputArea}>
             <View style={styles.searchIconWrapper}>
-              <SearchIcon size={20} color="#1F1F1F" />
+              <Search size={20} color={theme.colors.dark} strokeWidth={2.5} />
             </View>
 
             <View style={styles.inputFieldWrapper}>
-              {/* Texto fantasma inline do item selecionado (pressione Tab para completar) */}
-              {Platform.OS === 'web' && ghostSuffix && termo.length > 0 && (
+              {Platform.OS === 'web' && ghostSuffix && termo.length > 0 ? (
                 <Text style={styles.ghostTextOverlay} numberOfLines={1} pointerEvents="none">
                   <Text style={styles.ghostTextHiddenPrefix}>{termo}</Text>
                   {ghostSuffix}
                 </Text>
-              )}
+              ) : null}
 
               <TextInput
                 ref={inputRef}
                 value={termo}
                 onChangeText={alterarTermo}
                 onSubmitEditing={() => {
-                  if (itensAtivosCount > 0) {
+                  if (navigatedWithArrows && itensAtivosCount > 0) {
                     abrirItemSelecionado(indiceSeguro);
+                  } else {
+                    submeterBuscaGeral();
                   }
                 }}
                 placeholder={getPlaceholderText()}
@@ -694,25 +706,25 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
               />
             </View>
 
-            {!emBusca && Platform.OS === 'web' && !isMobile && (
+            {!emBusca && Platform.OS === 'web' && !isMobile ? (
               <View style={styles.slashHintPill} pointerEvents="none">
                 <Text style={styles.slashHintText}>/</Text>
               </View>
-            )}
+            ) : null}
 
-            {termo.length > 0 && (
+            {termo.length > 0 ? (
               <Pressable
                 onPress={() => alterarTermo('')}
                 style={styles.clearInputBtn}
                 accessibilityRole="button"
                 accessibilityLabel="Limpar texto digitado"
               >
-                <Text style={styles.clearInputText}>✕</Text>
+                <X size={16} color="#6B7280" strokeWidth={2.6} />
               </Pressable>
-            )}
+            ) : null}
           </View>
 
-          {/* Barra Inferior: Abas de Filtros + Botões Limpar e Pesquisar */}
+          {/* TOOLBAR INFERIOR: SEMESTRE + ESCOPO ATIVO + FILTROS + PESQUISAR */}
           <View
             style={[
               styles.toolbarRow,
@@ -720,92 +732,46 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
               isMobile && styles.toolbarRowMobile,
             ]}
           >
-            {/* Abas de Categorias */}
-            <View style={[styles.filterTabsRow, isMobile && styles.filterTabsRowMobile]}>
-              <Pressable
-                accessibilityRole="tab"
-                onPress={() => trocarAba('todos')}
-                style={({ pressed }) => [
-                  styles.filterTab,
-                  activeTab === 'todos'
-                    ? styles.filterTabDisciplinasActive
-                    : styles.filterTabInactive,
-                  pressed && styles.filterTabPressed,
-                ]}
-              >
-                <SearchIcon
-                  size={13}
-                  color={activeTab === 'todos' ? '#FFFFFF' : '#1F1F1F'}
-                />
-                <Text
-                  style={[
-                    styles.filterTabText,
-                    activeTab === 'todos'
-                      ? styles.filterTabTextActive
-                      : styles.filterTabTextInactive,
-                  ]}
-                >
-                  TODOS
+            <View style={styles.toolbarLeftMeta}>
+              <View style={styles.semestreBadge}>
+                <Calendar size={13} color={theme.colors.secondary} strokeWidth={2.5} />
+                <Text style={styles.semestreBadgeText}>
+                  {`SEMESTRE ${SEMESTRE_BUSCA_ATUAL}`}
                 </Text>
-              </Pressable>
+              </View>
 
-              <Pressable
-                accessibilityRole="tab"
-                onPress={() => trocarAba('disciplinas')}
-                style={({ pressed }) => [
-                  styles.filterTab,
-                  activeTab === 'disciplinas'
-                    ? styles.filterTabDisciplinasActive
-                    : styles.filterTabInactive,
-                  pressed && styles.filterTabPressed,
-                ]}
-              >
-                <BookIcon
-                  size={14}
-                  color={activeTab === 'disciplinas' ? '#FFFFFF' : '#1F1F1F'}
-                />
-                <Text
+              {activeTab === 'todos' ? (
+                <View style={styles.escopoNeutroPill}>
+                  <Text style={styles.escopoNeutroText}>Escopo: Todos</Text>
+                </View>
+              ) : (
+                <Pressable
+                  onPress={() => {
+                    setActiveTab('todos');
+                    setSelectedIndex(0);
+                    setNavigatedWithArrows(false);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Voltar escopo para Todos"
                   style={[
-                    styles.filterTabText,
-                    activeTab === 'disciplinas'
-                      ? styles.filterTabTextActive
-                      : styles.filterTabTextInactive,
+                    styles.escopoAtivoPill,
+                    { backgroundColor: categoryColors.main },
                   ]}
                 >
-                  DISCIPLINAS
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="tab"
-                onPress={() => trocarAba('docentes')}
-                style={({ pressed }) => [
-                  styles.filterTab,
-                  activeTab === 'docentes'
-                    ? styles.filterTabDocentesActive
-                    : styles.filterTabInactive,
-                  pressed && styles.filterTabPressed,
-                ]}
-              >
-                <UserIcon
-                  size={14}
-                  color={activeTab === 'docentes' ? '#FFFFFF' : '#1F1F1F'}
-                />
-                <Text
-                  style={[
-                    styles.filterTabText,
-                    activeTab === 'docentes'
-                      ? styles.filterTabTextActive
-                      : styles.filterTabTextInactive,
-                  ]}
-                >
-                  DOCENTES
-                </Text>
-              </Pressable>
+                  <Text style={styles.escopoAtivoText}>
+                    {rotuloAbaBusca(activeTab).toUpperCase()}
+                  </Text>
+                  <X size={11} color="#FFFFFF" strokeWidth={2.8} />
+                </Pressable>
+              )}
             </View>
 
-            {/* Ações da Direita: FILTROS e PESQUISAR */}
-            <View style={[styles.toolbarRightActions, isMobile && styles.toolbarRightActionsMobile]}>
+            <View
+              style={[
+                styles.toolbarRightActions,
+                isMobile && styles.toolbarRightActionsMobile,
+              ]}
+            >
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={showFilterTray ? 'Recolher filtros' : 'Expandir filtros'}
@@ -816,9 +782,10 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
                   pressed && styles.filtrosButtonPressed,
                 ]}
               >
-                <SlidersIcon
+                <SlidersHorizontal
                   size={13}
-                  color={showFilterTray ? categoryColors.main : '#1F1F1F'}
+                  color={showFilterTray ? categoryColors.main : theme.colors.dark}
+                  strokeWidth={2.4}
                 />
                 <Text
                   style={[
@@ -828,7 +795,16 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
                 >
                   FILTROS
                 </Text>
-                {departamentoId !== null && <View style={styles.filtrosActiveDot} />}
+                {filtrosAtivosCount > 0 ? (
+                  <View
+                    style={[
+                      styles.filtrosCountBadge,
+                      { backgroundColor: categoryColors.main },
+                    ]}
+                  >
+                    <Text style={styles.filtrosCountText}>{filtrosAtivosCount}</Text>
+                  </View>
+                ) : null}
                 <Text
                   style={[
                     styles.filtrosArrow,
@@ -841,18 +817,12 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
 
               <Pressable
                 accessibilityRole="button"
-                onPress={() => {
-                  if (itensAtivosCount > 0) {
-                    abrirItemSelecionado(Math.min(selectedIndex, itensAtivosCount - 1));
-                  } else if (inputRef.current) {
-                    inputRef.current.focus();
-                  }
-                }}
+                onPress={submeterBuscaGeral}
                 onHoverIn={() => setPesquisarHovered(true)}
                 onHoverOut={() => setPesquisarHovered(false)}
                 style={({ pressed }) => [
                   styles.pesquisarButton,
-                  pesquisarHovered && styles.pesquisarButtonHovered,
+                  pesquisarHovered && !reducedMotion && styles.pesquisarButtonHovered,
                   pressed && styles.pesquisarButtonPressed,
                 ]}
               >
@@ -861,533 +831,427 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
             </View>
           </View>
 
-          {/* ========================================================================= */}
-          {/* BANDEJA DINÂMICA DE FERRAMENTAS (EXPANDIDA VIA BOTÃO FILTROS OU CARDS) */}
-          {/* ========================================================================= */}
-          {showFilterTray && (
+          {/* BANDEJA DE FILTROS */}
+          {showFilterTray ? (
             <View
               style={[
                 styles.contextToolTray,
                 { backgroundColor: categoryColors.bg },
               ]}
             >
-              {/* FERRAMENTA 1: TODOS / DISCIPLINAS -> FILTRO POR DEPARTAMENTO */}
-              {(activeTab === 'todos' || activeTab === 'disciplinas') && (
-                <View style={styles.toolTrayContent}>
-                  <View style={styles.toolTrayHeader}>
-                    <View style={[styles.toolTagBadge, { backgroundColor: '#009A5E' }]}>
-                      <Text style={styles.toolTagBadgeText}>FILTRO DE DEPARTAMENTO</Text>
+              <PainelFiltrosBusca
+                activeTab={activeTab}
+                isMobile={isMobile}
+                departamentos={departamentos.dados}
+                departamentosCarregando={departamentos.carregando}
+                departamentosErro={departamentos.erro}
+                departamentoId={departamentoId}
+                onChangeDepartamento={(id) => {
+                  setDepartamentoId(id);
+                  setSelectedIndex(0);
+                  setNavigatedWithArrows(false);
+                }}
+                nivelEnsino={nivelEnsino}
+                onChangeNivel={(slug) => {
+                  setNivelEnsino(slug);
+                  setSelectedIndex(0);
+                  setNavigatedWithArrows(false);
+                }}
+                cargaHoraria={cargaHoraria}
+                onChangeCargaHoraria={(valor) => {
+                  setCargaHoraria(valor);
+                  setSelectedIndex(0);
+                  setNavigatedWithArrows(false);
+                }}
+                cursoSelecionado={cursoSelecionado}
+                onChangeCurso={setCursoManual}
+                onLimparTodos={limparTodosFiltros}
+                filtrosAtivosCount={filtrosAtivosCount}
+                onSelectPromptIa={(prompt) => alterarTermo(prompt)}
+                termoAtual={termo}
+              />
+            </View>
+          ) : null}
+
+          {/* RESULTADOS RÁPIDOS (AUTOCOMPLETE) */}
+          {emBusca ? (
+            <View
+              style={[styles.resultsArea, { backgroundColor: categoryColors.bg }]}
+            >
+              <View style={styles.resultsInnerBox}>
+                {termoCurto && !temFiltroBackend ? (
+                  <View style={styles.noticeBox}>
+                    <Text style={styles.noticeText}>
+                      {`Digite pelo menos ${MIN_CARACTERES_AUTOCOMPLETE} caracteres ou pressione Enter para abrir a busca geral.`}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {/* TODOS */}
+                {buscaTodosAtiva && carregandoTodos && !dadosTodos ? (
+                  <View style={styles.loadingBox}>
+                    <ActivityIndicator color="#009A5E" size="small" />
+                    <Text style={styles.loadingText}>
+                      Buscando disciplinas, turmas e docentes da UnB...
+                    </Text>
+                  </View>
+                ) : null}
+
+                {buscaTodosAtiva && !carregandoTodos && erroTodos && !dadosTodos ? (
+                  <View style={styles.errorBox}>
+                    <Text style={styles.errorText}>{erroTodos}</Text>
+                  </View>
+                ) : null}
+
+                {buscaTodosAtiva && dadosTodos ? (
+                  <View>
+                    <View style={styles.resultsHeaderRow}>
+                      <View style={styles.resultsCountRow}>
+                        <Text style={styles.resultsTotalCount}>
+                          {todosDisciplinas.length === 0 &&
+                          todosTurmas.length === 0 &&
+                          todosDocentes.length === 0
+                            ? 'Nenhum resultado rápido encontrado.'
+                            : `${dadosTodos.total_disciplinas ?? todosDisciplinas.length} disc. • ${dadosTodos.total_turmas ?? todosTurmas.length} turmas • ${dadosTodos.total_docentes ?? todosDocentes.length} doc.`}
+                        </Text>
+                        {carregandoTodos ? (
+                          <ActivityIndicator color="#009A5E" size="small" />
+                        ) : null}
+                      </View>
+                      {Platform.OS === 'web' && !isMobile && itensAtivosCount > 0 ? (
+                        <Text style={styles.kbdNavHint}>↑↓ navegar • Tab completar • ↵ busca geral</Text>
+                      ) : null}
                     </View>
-                  <Text style={styles.toolTraySubtitle}>
-                    Filtre o catálogo por departamento da UnB ou use os atalhos:
-                  </Text>
-                </View>
 
-                <View style={[styles.toolControlsRow, isMobile && styles.toolControlsRowMobile]}>
-                  {/* Dropdown / Botão Seletor de Departamento */}
-                  <Pressable
-                    onPress={() => setShowDeptSelector((prev) => !prev)}
-                    style={({ pressed }) => [
-                      styles.deptSelectorBtn,
-                      departamentoId !== null && styles.deptSelectorBtnActive,
-                      pressed && styles.deptSelectorBtnPressed,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Escolher departamento da UnB"
-                  >
-                    <Text
-                      style={[
-                        styles.deptSelectorBtnText,
-                        departamentoId !== null && styles.deptSelectorBtnTextActive,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {departamentos.carregando
-                        ? 'Carregando departamentos...'
-                        : deptoSelecionado
-                        ? `${deptoSelecionado.codigo} — ${formatarNomeDepartamentoLimpo(deptoSelecionado.nome)}`
-                        : 'Filtrar por Departamento UnB ▾'}
-                    </Text>
-                    <Text style={styles.deptSelectorBtnArrow}>
-                      {showDeptSelector ? '▲' : '▼'}
-                    </Text>
-                  </Pressable>
-
-                  {/* Botão Limpar Departamento */}
-                  {departamentoId !== null && (
-                    <Pressable
-                      onPress={() => alterarDepartamento(null)}
-                      style={styles.deptClearActionBtn}
-                      accessibilityRole="button"
-                      accessibilityLabel="Limpar filtro de departamento"
-                    >
-                      <Text style={styles.deptClearActionText}>✕ Limpar Depto</Text>
-                    </Pressable>
-                  )}
-
-                  {/* Atalhos Rápidos dos Departamentos mais buscados */}
-                  <View style={styles.quickDeptsGroup}>
-                    {['Todos', 'CIC', 'MAT', 'FGA', 'IF', 'IQ', 'FT'].map((sigla) => {
-                      const isTodos = sigla === 'Todos';
-                      const dptoEncontrado = departamentos.dados?.find(
-                        (d) =>
-                          d.codigo.toUpperCase() === sigla ||
-                          d.nome.toUpperCase().includes(sigla)
-                      );
-                      const isAtivo = isTodos
-                        ? departamentoId === null
-                        : dptoEncontrado && dptoEncontrado.id === departamentoId;
-
-                      return (
-                        <Pressable
-                          key={sigla}
-                          onPress={() => {
-                            if (isTodos) {
-                              alterarDepartamento(null);
-                            } else if (dptoEncontrado) {
-                              alterarDepartamento(
-                                isAtivo ? null : dptoEncontrado.id
+                    {todosDisciplinas.length === 0 &&
+                    todosTurmas.length === 0 &&
+                    todosDocentes.length === 0 ? (
+                      <View style={styles.emptyStateBox}>
+                        <Text style={styles.emptyStateTitle}>Nenhum resultado encontrado</Text>
+                        <Text style={styles.emptyStateDesc}>
+                          Tente buscar por outro código, sigla (ex.: C1, APC) ou ajuste os filtros.
+                        </Text>
+                      </View>
+                    ) : (
+                      <View>
+                        {(() => {
+                          const secoesVisiveis = ordemSecoesTodos.filter((sec) => {
+                            if (sec === 'disciplinas') return todosDisciplinas.length > 0;
+                            if (sec === 'turmas') return todosTurmas.length > 0;
+                            return todosDocentes.length > 0;
+                          });
+                          let offset = 0;
+                          return secoesVisiveis.map((sec, secIdx) => {
+                            const ehUltimaSecao = secIdx === secoesVisiveis.length - 1;
+                            if (sec === 'disciplinas') {
+                              const start = offset;
+                              offset += todosDisciplinas.length;
+                              return (
+                                <View key="sec-disc">
+                                  <View style={styles.groupSubheader}>
+                                    <Text style={styles.groupSubheaderText}>
+                                      {intencaoTodos === 'docente'
+                                        ? 'DISCIPLINAS LECIONADAS'
+                                        : 'DISCIPLINAS'}
+                                    </Text>
+                                  </View>
+                                  {todosDisciplinas.map((materia, idx) => (
+                                    <ItemMateriaCard
+                                      key={`todos-mat-${materia.codigo_materia}-${materia.nivel_de_ensino ?? idx}`}
+                                      materia={materia}
+                                      isLast={ehUltimaSecao && idx === todosDisciplinas.length - 1}
+                                      isSelected={navigatedWithArrows && start + idx === indiceSeguro}
+                                      onPress={() => {
+                                        salvarBuscaRecente(
+                                          materia.codigo_materia,
+                                          termoLimpo || materia.nome,
+                                          'todos',
+                                        );
+                                        onSelectMateria(
+                                          materia.codigo_materia,
+                                          nivelDaApi(materia.nivel_de_ensino) ?? undefined,
+                                        );
+                                      }}
+                                    />
+                                  ))}
+                                </View>
                               );
                             }
+                            if (sec === 'turmas') {
+                              const start = offset;
+                              offset += todosTurmas.length;
+                              return (
+                                <View key="sec-turmas">
+                                  <View style={[styles.groupSubheader, styles.groupSubheaderPurple]}>
+                                    <Text style={[styles.groupSubheaderText, { color: '#5B21B6' }]}>
+                                      {intencaoTodos === 'docente'
+                                        ? 'TURMAS OFERECIDAS'
+                                        : 'TURMAS'}
+                                    </Text>
+                                  </View>
+                                  {todosTurmas.map((turma, idx) => (
+                                    <ItemTurmaCard
+                                      key={`todos-turma-${turma.id}`}
+                                      turma={turma}
+                                      isLast={ehUltimaSecao && idx === todosTurmas.length - 1}
+                                      isSelected={navigatedWithArrows && start + idx === indiceSeguro}
+                                      onPress={() => abrirTurmaItem(turma)}
+                                    />
+                                  ))}
+                                </View>
+                              );
+                            }
+                            const start = offset;
+                            offset += todosDocentes.length;
+                            return (
+                              <View key="sec-doc">
+                                <View style={[styles.groupSubheader, styles.groupSubheaderBlue]}>
+                                  <Text style={[styles.groupSubheaderText, { color: '#1349EB' }]}>
+                                    DOCENTES
+                                  </Text>
+                                </View>
+                                {todosDocentes.map((professor, idx) => (
+                                  <ItemProfessorCard
+                                    key={`todos-prof-${professor.id}`}
+                                    professor={professor}
+                                    isLast={ehUltimaSecao && idx === todosDocentes.length - 1}
+                                    isSelected={navigatedWithArrows && start + idx === indiceSeguro}
+                                    onPress={() => {
+                                      salvarBuscaRecente(
+                                        formatarNomeProfessor(professor.nome_completo),
+                                        termoLimpo || professor.nome_completo,
+                                        'todos',
+                                      );
+                                      onSelectProfessor?.(professor.slug || professor.id, 'pesquisa');
+                                    }}
+                                  />
+                                ))}
+                              </View>
+                            );
+                          });
+                        })()}
+                      </View>
+                    )}
+                  </View>
+                ) : null}
+
+                {/* DISCIPLINAS */}
+                {buscaDisciplinasAtiva && carregandoDisciplinas && !dadosDisciplinas ? (
+                  <View style={styles.loadingBox}>
+                    <ActivityIndicator color="#009A5E" size="small" />
+                    <Text style={styles.loadingText}>Buscando disciplinas da UnB...</Text>
+                  </View>
+                ) : null}
+
+                {buscaDisciplinasAtiva && !carregandoDisciplinas && erroDisciplinas && !dadosDisciplinas ? (
+                  <View style={styles.errorBox}>
+                    <Text style={styles.errorText}>{erroDisciplinas}</Text>
+                  </View>
+                ) : null}
+
+                {buscaDisciplinasAtiva && dadosDisciplinas ? (
+                  <View>
+                    <View style={styles.resultsHeaderRow}>
+                      <Text style={styles.resultsTotalCount}>
+                        {dadosDisciplinas.total_estimado === 0
+                          ? 'Nenhuma disciplina encontrada.'
+                          : `${dadosDisciplinas.total_estimado} ${
+                              dadosDisciplinas.total_estimado === 1
+                                ? 'disciplina encontrada'
+                                : 'disciplinas encontradas'
+                            }`}
+                      </Text>
+                      {carregandoDisciplinas ? (
+                        <ActivityIndicator color="#009A5E" size="small" />
+                      ) : null}
+                    </View>
+                    {itensDisciplinas.length === 0 ? (
+                      <View style={styles.emptyStateBox}>
+                        <Text style={styles.emptyStateTitle}>Nenhuma disciplina encontrada</Text>
+                        <Text style={styles.emptyStateDesc}>
+                          Tente buscar por código, sigla ou relaxar os filtros de nível/horas.
+                        </Text>
+                      </View>
+                    ) : (
+                      itensDisciplinas.map((materia, idx, arr) => (
+                        <ItemMateriaCard
+                          key={`${materia.codigo_materia}-${materia.nivel_de_ensino ?? idx}`}
+                          materia={materia}
+                          isLast={idx === arr.length - 1}
+                          isSelected={navigatedWithArrows && idx === indiceSeguro}
+                          onPress={() => {
+                            salvarBuscaRecente(
+                              materia.codigo_materia,
+                              termoLimpo || materia.nome,
+                              'disciplinas',
+                            );
+                            onSelectMateria(
+                              materia.codigo_materia,
+                              nivelDaApi(materia.nivel_de_ensino) ?? undefined,
+                            );
                           }}
-                          style={({ pressed }) => [
-                            styles.quickDeptChip,
-                            isAtivo && styles.quickDeptChipGreenActive,
-                            pressed && styles.quickDeptChipPressed,
-                          ]}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Filtrar por ${sigla}`}
-                        >
-                          <Text
-                            style={[
-                              styles.quickDeptChipText,
-                              isAtivo && styles.quickDeptChipTextActive,
-                            ]}
-                          >
-                            {sigla}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                {/* Dropdown com a lista completa se expandido */}
-                {showDeptSelector && (
-                  <View style={styles.deptFullDropdownWrapper}>
-                    <SeletorDepartamento
-                      departamentos={departamentos.dados}
-                      selecionadoId={departamentoId}
-                      onSelecionar={(id) => {
-                        alterarDepartamento(id);
-                        setShowDeptSelector(false);
-                      }}
-                      carregando={departamentos.carregando}
-                      erro={departamentos.erro}
-                    />
-                  </View>
-                )}
-              </View>
-            )}
-
-            {/* FERRAMENTA 2: DOCENTES -> FILTRO DE PROFESSORES */}
-            {activeTab === 'docentes' && (
-              <View style={styles.toolTrayContent}>
-                <View style={styles.toolTrayHeader}>
-                  <View style={[styles.toolTagBadge, { backgroundColor: '#1349EB' }]}>
-                    <Text style={styles.toolTagBadgeText}>CORPO DOCENTE UnB</Text>
-                  </View>
-                  <Text style={styles.toolTraySubtitle}>
-                    Filtros rápidos de titulação e departamentos de professores:
-                  </Text>
-                </View>
-
-                <View style={styles.quickDeptsGroup}>
-                  {[
-                    { label: 'Todos', query: '' },
-                    { label: 'Prof. Adjunto', query: 'Adjunto' },
-                    { label: 'Prof. Titular', query: 'Titular' },
-                    { label: 'Doutorado', query: 'Doutor' },
-                    { label: 'Com Avaliações', query: 'Avaliações' },
-                    { label: 'Ciência da Computação', query: 'Computação' },
-                    { label: 'Matemática', query: 'Matemática' },
-                  ].map((item, idx) => {
-                    const isAtivo =
-                      item.query === '' ? termo === '' : termo === item.query;
-                    return (
-                      <Pressable
-                        key={idx}
-                        onPress={() => alterarTermo(item.query)}
-                        style={({ pressed }) => [
-                          styles.quickDeptChip,
-                          isAtivo && styles.quickDeptChipBlueActive,
-                          pressed && styles.quickDeptChipPressed,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.quickDeptChipText,
-                            isAtivo && styles.quickDeptChipTextActive,
-                          ]}
-                        >
-                          {item.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-            )}
-
-            {/* FERRAMENTA 4: PESQUISA INTELIGENTE -> MODELO IA */}
-            {activeTab === 'ia' && (
-              <View style={styles.toolTrayContent}>
-                <View style={styles.toolTrayHeader}>
-                  <View style={[styles.toolTagBadge, { backgroundColor: '#EA580C' }]}>
-                    <Text style={styles.toolTagBadgeText}>PROMPTS UNBOOK IA</Text>
-                  </View>
-                  <Text style={styles.toolTraySubtitle}>
-                    Clique em um atalho para preencher a pergunta para a IA:
-                  </Text>
-                </View>
-
-                <View style={styles.quickDeptsGroup}>
-                  {[
-                    {
-                      label: 'Montar Grade Sem Conflitos',
-                      prompt:
-                        'Montar grade semestral recomendada sem choque de horários',
-                    },
-                    {
-                      label: 'Turmas com Menção Alta',
-                      prompt:
-                        'Quais turmas têm melhor média de notas e aprovação?',
-                    },
-                    {
-                      label: 'Melhores Eletivas de Exatas',
-                      prompt:
-                        'Quais as melhores matérias optativas de exatas na UnB?',
-                    },
-                    {
-                      label: 'Verificar Pré-requisitos',
-                      prompt:
-                        'Verificar cadeia de pré-requisitos para formatura',
-                    },
-                  ].map((item, idx) => {
-                    const isAtivo = termo === item.prompt;
-                    return (
-                      <Pressable
-                        key={idx}
-                        onPress={() => alterarTermo(item.prompt)}
-                        style={({ pressed }) => [
-                          styles.quickDeptChip,
-                          isAtivo && styles.quickDeptChipOrangeActive,
-                          pressed && styles.quickDeptChipPressed,
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.quickDeptChipText,
-                            isAtivo && styles.quickDeptChipTextActive,
-                          ]}
-                        >
-                          {item.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-            )}
-          </View>
-        )}
-        {/* ========================================================================= */}
-        {/* RESULTADOS COLADOS DINAMICAMENTE DENTRO DO CARD DE BUSCA (ATÉ 5 ITENS) */}
-        {/* ========================================================================= */}
-        {emBusca && (
-          <View
-            style={[
-              styles.resultsArea,
-              { backgroundColor: categoryColors.bg },
-            ]}
-          >
-            <View style={styles.resultsInnerBox}>
-            {termoCurto && departamentoId === null && (
-              <View style={styles.noticeBox}>
-                <Text style={styles.noticeText}>
-                  Digite pelo menos {MIN_CARACTERES_AUTOCOMPLETE} caracteres para ver os resultados.
-                </Text>
-              </View>
-            )}
-
-            {/* RESULTADOS DA ABA TODOS (UNIFICADA: DISCIPLINAS + DOCENTES RELACIONADOS) */}
-            {buscaTodosAtiva && carregandoTodos && !dadosTodos && (
-              <View style={styles.loadingBox}>
-                <ActivityIndicator color="#009A5E" size="small" />
-                <Text style={styles.loadingText}>Buscando disciplinas e docentes da UnB...</Text>
-              </View>
-            )}
-
-            {buscaTodosAtiva && !carregandoTodos && erroTodos && !dadosTodos && (
-              <View style={styles.errorBox}>
-                <Text style={styles.errorText}>{erroTodos}</Text>
-              </View>
-            )}
-
-            {buscaTodosAtiva && dadosTodos && (
-              <View style={styles.resultsContainer}>
-                <View style={styles.resultsHeaderRow}>
-                  <View style={styles.resultsCountRow}>
-                    <Text style={styles.resultsTotalCount}>
-                      {todosDisciplinas.length === 0 && todosDocentes.length === 0
-                        ? 'Nenhum resultado encontrado.'
-                        : `${todosDisciplinas.length} ${
-                            todosDisciplinas.length === 1 ? 'disciplina' : 'disciplinas'
-                          } • ${todosDocentes.length} ${
-                            todosDocentes.length === 1 ? 'docente' : 'docentes'
-                          }`}
-                    </Text>
-                    {carregandoTodos && <ActivityIndicator color="#009A5E" size="small" />}
-                  </View>
-                  <View style={styles.resultsMetaRight}>
-                    {Platform.OS === 'web' && !isMobile && itensAtivosCount > 0 && (
-                      <Text style={styles.kbdNavHint}>↑↓ navegar • Tab completar • ↵ abrir</Text>
+                        />
+                      ))
                     )}
                   </View>
-                </View>
+                ) : null}
 
-                {todosDisciplinas.length === 0 && todosDocentes.length === 0 ? (
-                  <View style={styles.emptyStateBox}>
-                    <Text style={styles.emptyStateTitle}>Nenhum resultado encontrado</Text>
-                    <Text style={styles.emptyStateDesc}>
-                      {`Não encontramos disciplinas nem docentes para "${termoLimpo}". Tente buscar por código (ex: MAT0025), sigla (ex: C1, APC) ou nome.`}
-                    </Text>
+                {/* TURMAS */}
+                {buscaTurmasAtiva && carregandoTurmas && !dadosTurmas ? (
+                  <View style={styles.loadingBox}>
+                    <ActivityIndicator color="#7C3AED" size="small" />
+                    <Text style={styles.loadingText}>Buscando turmas ofertadas...</Text>
                   </View>
-                ) : (
-                  <View style={styles.itemsList}>
-                    {todosDisciplinas.length > 0 && (
-                      <View style={styles.groupSubheader}>
-                        <Text style={styles.groupSubheaderText}>DISCIPLINAS</Text>
-                      </View>
-                    )}
-                    {todosDisciplinas.map((materia, idx) => (
-                      <ItemMateriaCard
-                        key={`todos-mat-${materia.codigo_materia}-${materia.nivel_de_ensino ?? idx}`}
-                        materia={materia}
-                        isLast={idx === todosDisciplinas.length - 1 && todosDocentes.length === 0}
-                        isSelected={idx === indiceSeguro}
-                        onPress={() => {
-                          salvarBuscaRecente(
-                            materia.codigo_materia,
-                            termoLimpo || materia.nome,
-                            'todos',
-                          );
-                          onSelectMateria(
-                            materia.codigo_materia,
-                            nivelDaApi(materia.nivel_de_ensino) ?? undefined,
-                          );
-                        }}
-                      />
-                    ))}
+                ) : null}
 
-                    {todosDocentes.length > 0 && (
-                      <View style={[styles.groupSubheader, styles.groupSubheaderBlue]}>
-                        <Text style={[styles.groupSubheaderText, { color: '#1349EB' }]}>
-                          DOCENTES
+                {buscaTurmasAtiva && !carregandoTurmas && erroTurmas && !dadosTurmas ? (
+                  <View style={styles.errorBox}>
+                    <Text style={styles.errorText}>{erroTurmas}</Text>
+                  </View>
+                ) : null}
+
+                {buscaTurmasAtiva && dadosTurmas ? (
+                  <View>
+                    <View style={styles.resultsHeaderRow}>
+                      <Text style={styles.resultsTotalCount}>
+                        {dadosTurmas.total_estimado === 0
+                          ? 'Nenhuma turma encontrada.'
+                          : `${dadosTurmas.total_estimado} ${
+                              dadosTurmas.total_estimado === 1
+                                ? 'turma encontrada'
+                                : 'turmas encontradas'
+                            }`}
+                      </Text>
+                      {carregandoTurmas ? (
+                        <ActivityIndicator color="#7C3AED" size="small" />
+                      ) : null}
+                    </View>
+                    {itensTurmas.length === 0 ? (
+                      <View style={styles.emptyStateBox}>
+                        <Text style={styles.emptyStateTitle}>Nenhuma turma encontrada</Text>
+                        <Text style={styles.emptyStateDesc}>
+                          Tente buscar por código da matéria, horário (ex.: 24M12) ou professor.
                         </Text>
                       </View>
+                    ) : (
+                      itensTurmas.map((turma, idx, arr) => (
+                        <ItemTurmaCard
+                          key={turma.id}
+                          turma={turma}
+                          isLast={idx === arr.length - 1}
+                          isSelected={navigatedWithArrows && idx === indiceSeguro}
+                          onPress={() => abrirTurmaItem(turma)}
+                        />
+                      ))
                     )}
-                    {todosDocentes.map((professor, idx) => {
-                      const globalIdx = todosDisciplinas.length + idx;
-                      return (
+                  </View>
+                ) : null}
+
+                {/* DOCENTES */}
+                {buscaDocentesAtiva && carregandoDocentes && !dadosDocentes ? (
+                  <View style={styles.loadingBox}>
+                    <ActivityIndicator color="#1349EB" size="small" />
+                    <Text style={styles.loadingText}>Buscando no corpo docente da UnB...</Text>
+                  </View>
+                ) : null}
+
+                {buscaDocentesAtiva && !carregandoDocentes && erroDocentes && !dadosDocentes ? (
+                  <View style={styles.errorBox}>
+                    <Text style={styles.errorText}>{erroDocentes}</Text>
+                  </View>
+                ) : null}
+
+                {buscaDocentesAtiva && dadosDocentes ? (
+                  <View>
+                    <View style={styles.resultsHeaderRow}>
+                      <Text style={styles.resultsTotalCount}>
+                        {dadosDocentes.total_estimado === 0
+                          ? 'Nenhum docente encontrado.'
+                          : `${dadosDocentes.total_estimado} ${
+                              dadosDocentes.total_estimado === 1
+                                ? 'docente encontrado'
+                                : 'docentes encontrados'
+                            }`}
+                      </Text>
+                      {carregandoDocentes ? (
+                        <ActivityIndicator color="#1349EB" size="small" />
+                      ) : null}
+                    </View>
+                    {itensDocentes.length === 0 ? (
+                      <View style={styles.emptyStateBox}>
+                        <Text style={styles.emptyStateTitle}>Nenhum docente encontrado</Text>
+                        <Text style={styles.emptyStateDesc}>
+                          Tente buscar por parte do nome ou sem acentos.
+                        </Text>
+                      </View>
+                    ) : (
+                      itensDocentes.map((professor, idx, arr) => (
                         <ItemProfessorCard
-                          key={`todos-prof-${professor.id}`}
+                          key={professor.id}
                           professor={professor}
-                          isLast={idx === todosDocentes.length - 1}
-                          isSelected={globalIdx === indiceSeguro}
+                          isLast={idx === arr.length - 1}
+                          isSelected={navigatedWithArrows && idx === indiceSeguro}
                           onPress={() => {
                             salvarBuscaRecente(
                               formatarNomeProfessor(professor.nome_completo),
                               termoLimpo || professor.nome_completo,
-                              'todos',
+                              'docentes',
                             );
                             onSelectProfessor?.(professor.slug || professor.id, 'pesquisa');
                           }}
                         />
-                      );
-                    })}
-                  </View>
-                )}
-              </View>
-            )}
-
-            {buscaAtiva && carregando && !dados && (
-              <View style={styles.loadingBox}>
-                <ActivityIndicator color="#009A5E" size="small" />
-                <Text style={styles.loadingText}>Buscando no catálogo oficial da UnB...</Text>
-              </View>
-            )}
-
-            {buscaAtiva && !carregando && erro && !dados && (
-              <View style={styles.errorBox}>
-                <Text style={styles.errorText}>{erro}</Text>
-              </View>
-            )}
-
-            {buscaAtiva && dados && (
-              <View style={styles.resultsContainer}>
-                <View style={styles.resultsHeaderRow}>
-                  <View style={styles.resultsCountRow}>
-                    <Text style={styles.resultsTotalCount}>
-                      {dados.items.length === 0
-                        ? 'Nenhuma matéria encontrada.'
-                        : dados.total_estimado > dados.items.length
-                        ? `Mostrando ${dados.items.length} de ~${dados.total_estimado} disciplinas`
-                        : `${dados.items.length} ${
-                            dados.items.length === 1
-                              ? 'disciplina encontrada'
-                              : 'disciplinas encontradas'
-                          }`}
-                    </Text>
-                    {carregando && <ActivityIndicator color="#009A5E" size="small" />}
-                  </View>
-                  <View style={styles.resultsMetaRight}>
-                    {Platform.OS === 'web' && !isMobile && dados.items.length > 0 && (
-                      <Text style={styles.kbdNavHint}>↑↓ navegar • Tab completar • ↵ abrir</Text>
+                      ))
                     )}
                   </View>
-                </View>
+                ) : null}
 
-                {dados.items.length === 0 ? (
-                  <View style={styles.emptyStateBox}>
-                    <Text style={styles.emptyStateTitle}>Nenhuma matéria encontrada</Text>
-                    <Text style={styles.emptyStateDesc}>
-                      {`Não encontramos resultados para "${termoLimpo}". Tente buscar por código (ex: MAT0025), sigla (ex: C1, APC) ou parte do nome.`}
+                {/* IA */}
+                {activeTab === 'ia' && termoLimpo.length > 0 ? (
+                  <View style={styles.iaBox}>
+                    <View style={styles.iaIconCircle}>
+                      <Zap size={18} color="#FFFFFF" strokeWidth={2.4} />
+                    </View>
+                    <View style={styles.iaTexts}>
+                      <Text style={styles.iaTitle}>Pesquisa Inteligente UnBook IA</Text>
+                      <Text style={styles.iaDesc}>
+                        {`Pronto para analisar "${termoLimpo}" com foco em grade semestral sem choque de horários.`}
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
+
+                {/* RODAPÉ PARA ABRIR A ABA GERAL (/busca) */}
+                {activeTab !== 'ia' && (termoLimpo.length > 0 || temFiltroBackend) ? (
+                  <Pressable
+                    onPress={submeterBuscaGeral}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.verTodosFooter,
+                      pressed && styles.verTodosFooterPressed,
+                    ]}
+                  >
+                    <Text style={styles.verTodosFooterText}>
+                      {`Ver panorama completo e todos os resultados${
+                        termoLimpo ? ` para "${termoLimpo}"` : ''
+                      }`}
                     </Text>
-                  </View>
-                ) : (
-                  <View style={styles.itemsList}>
-                    {itensVisiveisDisciplinas.map((materia, idx, arr) => (
-                      <ItemMateriaCard
-                        key={`${materia.codigo_materia}-${materia.nivel_de_ensino ?? idx}`}
-                        materia={materia}
-                        isLast={idx === arr.length - 1}
-                        isSelected={idx === indiceSeguro}
-                        onPress={() => {
-                          salvarBuscaRecente(
-                            materia.codigo_materia,
-                            termoLimpo || materia.nome,
-                            'disciplinas',
-                          );
-                          onSelectMateria(
-                            materia.codigo_materia,
-                            nivelDaApi(materia.nivel_de_ensino) ?? undefined,
-                          );
-                        }}
-                      />
-                    ))}
-                  </View>
-                )}
+                    <ArrowRight size={15} color={categoryColors.main} strokeWidth={2.6} />
+                  </Pressable>
+                ) : null}
               </View>
-            )}
-
-            {/* RESULTADOS DA ABA DOCENTES */}
-            {buscaDocentesAtiva && carregandoDocentes && !dadosDocentes && (
-              <View style={styles.loadingBox}>
-                <ActivityIndicator color="#1349EB" size="small" />
-                <Text style={styles.loadingText}>Buscando no corpo docente da UnB...</Text>
-              </View>
-            )}
-
-            {buscaDocentesAtiva && !carregandoDocentes && erroDocentes && !dadosDocentes && (
-              <View style={styles.errorBox}>
-                <Text style={styles.errorText}>{erroDocentes}</Text>
-              </View>
-            )}
-
-            {buscaDocentesAtiva && dadosDocentes && (
-              <View style={styles.resultsContainer}>
-                <View style={styles.resultsHeaderRow}>
-                  <View style={styles.resultsCountRow}>
-                    <Text style={styles.resultsTotalCount}>
-                      {dadosDocentes.items.length === 0
-                        ? 'Nenhum docente encontrado.'
-                        : dadosDocentes.total_estimado > dadosDocentes.items.length
-                        ? `Mostrando ${dadosDocentes.items.length} de ~${dadosDocentes.total_estimado} docentes`
-                        : `${dadosDocentes.items.length} ${
-                            dadosDocentes.items.length === 1
-                              ? 'docente encontrado'
-                              : 'docentes encontrados'
-                          }`}
-                    </Text>
-                    {carregandoDocentes && <ActivityIndicator color="#1349EB" size="small" />}
-                  </View>
-                  <View style={styles.resultsMetaRight}>
-                    {Platform.OS === 'web' && !isMobile && dadosDocentes.items.length > 0 && (
-                      <Text style={styles.kbdNavHint}>↑↓ navegar • Tab completar • ↵ abrir</Text>
-                    )}
-                  </View>
-                </View>
-
-                {dadosDocentes.items.length === 0 ? (
-                  <View style={styles.emptyStateBox}>
-                    <Text style={styles.emptyStateTitle}>Nenhum docente encontrado</Text>
-                    <Text style={styles.emptyStateDesc}>
-                      {`Não encontramos resultados para "${termoLimpo}". Tente buscar por parte do nome ou sem acentos.`}
-                    </Text>
-                  </View>
-                ) : (
-                  <View style={styles.itemsList}>
-                    {itensVisiveisDocentes.map((professor, idx, arr) => (
-                      <ItemProfessorCard
-                        key={professor.id}
-                        professor={professor}
-                        isLast={idx === arr.length - 1}
-                        isSelected={idx === indiceSeguro}
-                        onPress={() => {
-                          salvarBuscaRecente(
-                            formatarNomeProfessor(professor.nome_completo),
-                            termoLimpo || professor.nome_completo,
-                            'docentes',
-                          );
-                          onSelectProfessor?.(professor.slug || professor.id, 'pesquisa');
-                        }}
-                      />
-                    ))}
-                  </View>
-                )}
-              </View>
-            )}
-
-            {activeTab === 'ia' && termoLimpo.length > 0 && (
-              <View style={styles.categoryInfoBox}>
-                <View style={[styles.categoryInfoIconCircle, { backgroundColor: '#EA580C' }]}>
-                  <LightningIcon size={20} color="#FFFFFF" />
-                </View>
-                <View style={styles.categoryInfoTexts}>
-                  <Text style={styles.categoryInfoTitle}>Pesquisa Inteligente UnBook IA</Text>
-                  <Text style={styles.categoryInfoDesc}>
-                    {`Analisando matriz curricular e requisitos para "${termoLimpo}". Sugestão de grade semestral sem choque de horários e com histórico das melhores turmas.`}
-                  </Text>
-                </View>
-              </View>
-            )}
             </View>
-          </View>
-        )}
-      </View>
+          ) : null}
+        </View>
 
-        {/* ========================================================================= */}
-        {/* PESQUISAS RECENTES & CONTROLE DE DICAS (OCULTOS DURANTE A PESQUISA) */}
-        {/* ========================================================================= */}
-        {!emBusca && (
-          <View style={[styles.recentSearchesRow, isMobile && styles.recentSearchesRowMobile]}>
-            <View style={styles.recentSearchesLeft}>
+        {/* PESQUISAS RECENTES + 4 CARDS DE CATEGORIA (REFERÊNCIA) */}
+        {!emBusca ? (
+          <>
+            <View style={[styles.recentSearchesRow, isMobile && styles.recentSearchesRowMobile]}>
               <Text style={styles.recentSearchesLabel}>PESQUISAS RECENTES:</Text>
               <View style={styles.recentPillsWrapper}>
-                {RECENT_SEARCHES.map((item, idx) => (
+                {recentSearches.map((item, idx) => (
                   <Pressable
-                    key={idx}
+                    key={`${item.label}-${idx}`}
                     accessibilityRole="button"
                     onPress={() => handleRecentSearch(item.query, item.tab)}
                     style={({ pressed }) => [
@@ -1401,63 +1265,22 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
               </View>
             </View>
 
-            {/* Botão para habilitar ou desabilitar as dicas */}
-            <Pressable
-              accessibilityRole="switch"
-              accessibilityState={{ checked: exibirDicas }}
-              accessibilityLabel={exibirDicas ? "Ocultar dicas de pesquisa" : "Exibir dicas de pesquisa"}
-              onPress={() => setExibirDicas((prev) => !prev)}
-              style={({ pressed }) => [
-                styles.toggleDicasBtn,
-                exibirDicas ? styles.toggleDicasBtnAtivo : styles.toggleDicasBtnInativo,
-                pressed && styles.toggleDicasBtnPressed,
-              ]}
-            >
-              <TipBulbIcon size={12} color={exibirDicas ? "#009A5E" : "#6B7280"} />
-              <Text
-                style={[
-                  styles.toggleDicasTexto,
-                  exibirDicas ? styles.toggleDicasTextoAtivo : styles.toggleDicasTextoInativo,
-                ]}
-              >
-                {exibirDicas ? "DICAS: ATIVAS" : "DICAS: OCULTAS"}
-              </Text>
-              <View
-                style={[
-                  styles.toggleDicasSwitch,
-                  exibirDicas && styles.toggleDicasSwitchAtivo,
-                ]}
-              >
-                <View
-                  style={[
-                    styles.toggleDicasThumb,
-                    exibirDicas && styles.toggleDicasThumbAtivo,
-                  ]}
+            <View style={[styles.catGrid, isCompactCards && styles.catGridCompact]}>
+              {CATEGORIA_CARDS.map((card) => (
+                <CategoryCardItem
+                  key={card.tab}
+                  card={card}
+                  ativo={activeTab === card.tab}
+                  isCompact={isCompactCards}
+                  reducedMotion={reducedMotion}
+                  onPress={() => selecionarCardCategoria(card.tab)}
                 />
-              </View>
-            </Pressable>
-          </View>
-        )}
+              ))}
+            </View>
+          </>
+        ) : null}
 
-        {/* ========================================================================= */}
-        {/* DICAS DE PESQUISA (QUANDO NÃO ESTÁ EM BUSCA) */}
-        {/* ========================================================================= */}
-        {!emBusca && exibirDicas && (
-          <SearchTipsBox
-            activeTab={activeTab}
-            isMobile={isMobile}
-            onOpenFilters={() => setShowFilterTray(true)}
-            onSelectQuery={(q, tab) => {
-              if (tab) setActiveTab(tab);
-              alterarTermo(q);
-              if (inputRef.current) inputRef.current.focus();
-            }}
-          />
-        )}
-
-        {/* ========================================================================= */}
-        {/* LINK RODAPÉ INFORMATIVO 'FERRAMENTA DE CAPTURA UNBOOK, COMO FUNCIONA?' */}
-        {/* ========================================================================= */}
+        {/* LINK RODAPÉ */}
         <Pressable
           accessibilityRole="link"
           onPress={handleOpenCaptureDocs}
@@ -1473,487 +1296,6 @@ export function SearchSection({ onSelectMateria, onSelectProfessor }: SearchSect
   );
 }
 
-// =========================================================================
-// SUBCOMPONENTES
-// =========================================================================
-
-interface TipSlideData {
-  id: string;
-  dicaNumero: string;
-  tagColor: string;
-  bgLight: string;
-  title: string;
-  description: string;
-  chips?: { label: string; query: string; tab?: SearchTab }[];
-  actionBtn?: { label: string; action: 'filters' };
-}
-
-const DICAS_CATALOGO: TipSlideData[] = [
-  {
-    id: 'dica-1',
-    dicaNumero: 'DICA 01',
-    tagColor: '#009A5E',
-    bgLight: '#F0FDF4',
-    title: 'Código Oficial da Matéria',
-    description:
-      'Digite a sigla e o código da matéria (ex: IFD0071, MAT0025, CIC0004) para abrir ementa, créditos e turmas abertas.',
-    chips: [
-      { label: 'IFD0071', query: 'IFD0071', tab: 'disciplinas' },
-      { label: 'MAT0025', query: 'MAT0025', tab: 'disciplinas' },
-      { label: 'CIC0004', query: 'CIC0004', tab: 'disciplinas' },
-      { label: 'Cálculo 1', query: 'Cálculo 1', tab: 'disciplinas' },
-    ],
-  },
-  {
-    id: 'dica-2',
-    dicaNumero: 'DICA 02',
-    tagColor: '#1349EB',
-    bgLight: '#EFF6FF',
-    title: 'Docentes & Turmas Lecionadas',
-    description:
-      'Alterne para a aba Docentes ou busque o nome do professor para consultar e-mail institucional, SIAPE, Lattes e turmas que leciona.',
-    chips: [
-      { label: 'Charles Xavier', query: 'Charles Xavier', tab: 'docentes' },
-      { label: 'Filtrar Docentes', query: '', tab: 'docentes' },
-    ],
-  },
-  {
-    id: 'dica-3',
-    dicaNumero: 'DICA 03',
-    tagColor: '#854D0E',
-    bgLight: '#FEFCE8',
-    title: 'Horários, Salas & Filtros',
-    description:
-      'Identifique locais no Darcy Ribeiro (ICC, PAT, BSA) ou FGA/FCE/FUP, ou abra Filtros para restringir por departamento.',
-    actionBtn: { label: 'ABRIR FILTROS →', action: 'filters' },
-  },
-  {
-    id: 'dica-4',
-    dicaNumero: 'DICA 04',
-    tagColor: '#7C3AED',
-    bgLight: '#FAF5FF',
-    title: 'Pesquisa Inteligente & Grade',
-    description:
-      'Consulte a IA ou o simulador semanal para identificar choques de horários e organizar sua grade semestral da UnB.',
-    chips: [
-      { label: 'Pesquisa Inteligente', query: '', tab: 'ia' },
-      { label: 'Física 1', query: 'Física 1', tab: 'disciplinas' },
-    ],
-  },
-];
-
-interface SearchTipsBoxProps {
-  activeTab: SearchTab;
-  isMobile: boolean;
-  onOpenFilters: () => void;
-  onSelectQuery: (query: string, tab?: SearchTab) => void;
-}
-
-function SearchTipsBox({
-  isMobile,
-  onOpenFilters,
-  onSelectQuery,
-}: SearchTipsBoxProps) {
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [containerWidth, setContainerWidth] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
-  const [slideAnim] = useState(() => new Animated.Value(0));
-
-  // Auto-play que desliza o card a cada 5 segundos
-  useEffect(() => {
-    if (isPaused) return;
-    const timer = setInterval(() => {
-      setCurrentIndex((prev) => (prev + 1) % DICAS_CATALOGO.length);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [isPaused]);
-
-  // Animação horizontal para deslizar o card para o lado
-  useEffect(() => {
-    if (containerWidth > 0) {
-      Animated.timing(slideAnim, {
-        toValue: -currentIndex * containerWidth,
-        duration: 380,
-        useNativeDriver: false,
-      }).start();
-    }
-  }, [currentIndex, containerWidth, slideAnim]);
-
-  const slideAnterior = () => {
-    setCurrentIndex((prev) => (prev - 1 + DICAS_CATALOGO.length) % DICAS_CATALOGO.length);
-  };
-
-  const proximoSlide = () => {
-    setCurrentIndex((prev) => (prev + 1) % DICAS_CATALOGO.length);
-  };
-
-  const irParaSlide = (index: number) => {
-    setCurrentIndex(index);
-  };
-
-  return (
-    <View
-      style={styles.tipsSingleCardContainer}
-      onLayout={(e) => {
-        const w = e.nativeEvent.layout.width;
-        if (w > 0 && w !== containerWidth) {
-          setContainerWidth(w);
-          slideAnim.setValue(-currentIndex * w);
-        }
-      }}
-      {...(Platform.OS === 'web'
-        ? ({
-            onMouseEnter: () => setIsPaused(true),
-            onMouseLeave: () => setIsPaused(false),
-          } as any)
-        : {})}
-    >
-      <Animated.View
-        style={[
-          styles.tipsTrack,
-          {
-            transform: [{ translateX: slideAnim }],
-            width: containerWidth > 0 ? containerWidth * DICAS_CATALOGO.length : `${DICAS_CATALOGO.length * 100}%`,
-          },
-        ]}
-      >
-        {DICAS_CATALOGO.map((tip) => {
-          return (
-            <View
-              key={tip.id}
-              style={[
-                styles.tipSlideItem,
-                {
-                  width: containerWidth > 0 ? containerWidth : '100%',
-                  backgroundColor: tip.bgLight,
-                },
-              ]}
-            >
-              {/* Linha Superior: Tag DICA, Título e Controles de Deslizar */}
-              <View style={styles.tipSlideHeader}>
-                <View style={styles.tipSlideHeaderLeft}>
-                  <View style={[styles.tipSlideBadge, { backgroundColor: tip.tagColor }]}>
-                    <TipBulbIcon size={12} color="#FFFFFF" />
-                    <Text style={styles.tipSlideBadgeText}>{tip.dicaNumero}</Text>
-                  </View>
-                  <Text style={styles.tipSlideTitle} numberOfLines={1}>
-                    {tip.title}
-                  </Text>
-                </View>
-
-                {/* Controles de navegação (dots, contador e setas) */}
-                <View style={styles.tipSlideHeaderRight}>
-                  {/* Dots de navegação */}
-                  <View style={styles.tipDotsRow}>
-                    {DICAS_CATALOGO.map((_, dotIdx) => (
-                      <Pressable
-                        key={dotIdx}
-                        onPress={() => irParaSlide(dotIdx)}
-                        style={[
-                          styles.tipDot,
-                          dotIdx === currentIndex && [
-                            styles.tipDotActive,
-                            { backgroundColor: tip.tagColor },
-                          ],
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Ir para dica ${dotIdx + 1}`}
-                      />
-                    ))}
-                  </View>
-
-                  {/* Contador 1/4 */}
-                  <Text style={styles.tipCounterText}>
-                    {currentIndex + 1}/{DICAS_CATALOGO.length}
-                  </Text>
-
-                  {/* Botões de avançar/voltar */}
-                  <View style={styles.tipNavButtonsRow}>
-                    <Pressable
-                      onPress={slideAnterior}
-                      style={({ pressed }) => [
-                        styles.tipNavBtn,
-                        pressed && styles.tipNavBtnPressed,
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel="Dica anterior"
-                    >
-                      <ChevronLeftIcon size={12} color="#1F1F1F" />
-                    </Pressable>
-                    <Pressable
-                      onPress={proximoSlide}
-                      style={({ pressed }) => [
-                        styles.tipNavBtn,
-                        pressed && styles.tipNavBtnPressed,
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel="Próxima dica"
-                    >
-                      <ChevronRightIcon size={12} color="#1F1F1F" />
-                    </Pressable>
-                  </View>
-                </View>
-              </View>
-
-              {/* Descrição da Dica */}
-              <Text style={styles.tipSlideDesc}>{tip.description}</Text>
-
-              {/* Chips e Ações */}
-              <View style={styles.tipSlideFooter}>
-                {tip.chips && (
-                  <View style={styles.tipChipsRow}>
-                    {tip.chips.map((chip, cIdx) => (
-                      <Pressable
-                        key={cIdx}
-                        onPress={() => onSelectQuery(chip.query, chip.tab)}
-                        style={({ pressed }) => [
-                          styles.tipChip,
-                          pressed && styles.tipChipPressed,
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Buscar ${chip.label}`}
-                      >
-                        <Text style={styles.tipChipText}>{chip.label}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                )}
-
-                {tip.actionBtn && (
-                  <Pressable
-                    onPress={onOpenFilters}
-                    style={({ pressed }) => [
-                      styles.tipChipHighlight,
-                      pressed && styles.tipChipPressed,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Abrir filtros de departamento"
-                  >
-                    <Text style={styles.tipChipHighlightText}>{tip.actionBtn.label}</Text>
-                  </Pressable>
-                )}
-              </View>
-            </View>
-          );
-        })}
-      </Animated.View>
-    </View>
-  );
-}
-
-function ItemMateriaCard({
-  materia,
-  isLast = false,
-  isSelected = false,
-  onPress,
-}: {
-  materia: AutocompleteMateriaItem;
-  isLast?: boolean;
-  isSelected?: boolean;
-  onPress: () => void;
-}) {
-  const [hovered, setHovered] = useState(false);
-  const nomeFormatado = formatarNomeProfessor(materia.nome);
-  const deptoFormatado = materia.departamento
-    ? formatarNomeDepartamentoLimpo(materia.departamento.nome)
-    : null;
-  const nivelVisual = estiloNivelEnsino(materia.nivel_de_ensino, materia.nome);
-
-  return (
-    <Pressable
-      onPress={onPress}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      style={({ pressed }) => [
-        styles.materiaCard,
-        !isLast && styles.materiaCardDivider,
-        isSelected && styles.materiaCardSelected,
-        hovered && styles.materiaCardHovered,
-        pressed && styles.materiaCardPressed,
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={`Ver detalhes de ${materia.codigo_materia} - ${nomeFormatado}`}
-    >
-      <View
-        style={[
-          styles.materiaCodeBadge,
-          { backgroundColor: nivelVisual.corSolida },
-        ]}
-      >
-        <Text style={styles.materiaCodeText}>{materia.codigo_materia}</Text>
-      </View>
-
-      <View style={styles.materiaDetailsCol}>
-        <Text style={styles.materiaNomeText} numberOfLines={1}>
-          {nomeFormatado}
-        </Text>
-        <View style={styles.materiaMetaRow}>
-          <View
-            style={[
-              styles.miniMetaPill,
-              {
-                backgroundColor: nivelVisual.bg,
-                borderColor: nivelVisual.borda,
-              },
-            ]}
-          >
-            <Text style={[styles.miniMetaPillText, { color: nivelVisual.corTexto }]}>
-              {nivelVisual.rotulo}
-            </Text>
-          </View>
-          {deptoFormatado && (
-            <Text style={styles.materiaDeptText} numberOfLines={1}>
-              {deptoFormatado} ({materia.departamento!.codigo})
-            </Text>
-          )}
-          {typeof materia.creditos === 'number' && materia.creditos > 0 && (
-            <View style={styles.miniMetaPill}>
-              <Text style={styles.miniMetaPillText}>{`${materia.creditos}cr`}</Text>
-            </View>
-          )}
-          {typeof materia.total_turmas === 'number' && materia.total_turmas > 0 && (
-            <View style={[styles.miniMetaPill, styles.miniMetaPillTurmas]}>
-              <Text style={styles.miniMetaPillTurmasText}>
-                {`${materia.total_turmas} ${materia.total_turmas === 1 ? 'turma' : 'turmas'}`}
-              </Text>
-            </View>
-          )}
-        </View>
-      </View>
-
-      <View style={styles.materiaActionCol}>
-        <Text style={styles.materiaVerText}>{isSelected ? 'ABRIR ↵' : 'VER EMENTA →'}</Text>
-      </View>
-    </Pressable>
-  );
-}
-
-function ItemProfessorCard({
-  professor,
-  isLast = false,
-  isSelected = false,
-  onPress,
-}: {
-  professor: AutocompleteProfessorItem;
-  isLast?: boolean;
-  isSelected?: boolean;
-  onPress: () => void;
-}) {
-  const [hovered, setHovered] = useState(false);
-  const [imgError, setImgError] = useState(false);
-
-  const temFoto = Boolean(professor.url_foto) && !imgError;
-  const nomeFormatado = formatarNomeProfessor(professor.nome_completo);
-  const iniciais = obterIniciaisDocente(professor.nome_completo);
-  const deptoFormatado = formatarDepartamentoCurto(professor.departamento);
-
-  return (
-    <Pressable
-      onPress={onPress}
-      onHoverIn={() => setHovered(true)}
-      onHoverOut={() => setHovered(false)}
-      style={({ pressed }) => [
-        styles.materiaCard,
-        !isLast && styles.materiaCardDivider,
-        isSelected && styles.materiaCardSelectedBlue,
-        hovered && styles.materiaCardHovered,
-        pressed && styles.materiaCardPressed,
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={`Ver perfil do docente ${nomeFormatado}`}
-    >
-      <View style={styles.profCardAvatar}>
-        {temFoto ? (
-          <Image
-            source={{ uri: professor.url_foto! }}
-            style={styles.profCardAvatarImg}
-            resizeMode="cover"
-            onError={() => setImgError(true)}
-          />
-        ) : (
-          <View style={styles.profCardAvatarFallback}>
-            <Text style={styles.profCardAvatarInitials}>{iniciais}</Text>
-          </View>
-        )}
-      </View>
-
-      <View style={styles.materiaDetailsCol}>
-        <Text style={styles.materiaNomeText} numberOfLines={1}>
-          {nomeFormatado}
-        </Text>
-
-        {professor.departamento && (
-          <Text style={styles.materiaDeptText} numberOfLines={1}>
-            {deptoFormatado}
-          </Text>
-        )}
-
-        <View style={styles.profCardMetaRow}>
-          {professor.total_turmas > 0 && (
-            <View style={styles.profTurmasBadge}>
-              <Text style={styles.profTurmasBadgeText}>
-                {professor.total_turmas} {professor.total_turmas === 1 ? 'TURMA' : 'TURMAS'}
-              </Text>
-            </View>
-          )}
-          {professor.email_institucional && (
-            <View style={styles.profEmailWrapper}>
-              <MailIcon size={12} color="#6B7280" />
-              <Text style={styles.profEmailText} numberOfLines={1}>
-                {professor.email_institucional}
-              </Text>
-            </View>
-          )}
-        </View>
-      </View>
-
-      <View style={styles.materiaActionCol}>
-        <View style={styles.profVerBtn}>
-          <Text style={styles.profVerText}>VER PERFIL →</Text>
-        </View>
-      </View>
-    </Pressable>
-  );
-}
-
-interface PaginacaoProps {
-  pagina: number;
-  totalPaginas: number;
-  onMudar: (pagina: number) => void;
-}
-
-function Paginacao({ pagina, totalPaginas, onMudar }: PaginacaoProps) {
-  return (
-    <View style={styles.paginacao}>
-      <Pressable
-        onPress={() => onMudar(pagina - 1)}
-        disabled={pagina <= 1}
-        style={[styles.botaoPagina, pagina <= 1 && styles.botaoPaginaDesabilitado]}
-        accessibilityRole="button"
-      >
-        <Text style={styles.textoBotaoPagina}>← ANTERIOR</Text>
-      </Pressable>
-
-      <Text style={styles.textoPagina}>
-        PÁGINA {pagina} DE {totalPaginas}
-      </Text>
-
-      <Pressable
-        onPress={() => onMudar(pagina + 1)}
-        disabled={pagina >= totalPaginas}
-        style={[styles.botaoPagina, pagina >= totalPaginas && styles.botaoPaginaDesabilitado]}
-        accessibilityRole="button"
-      >
-        <Text style={styles.textoBotaoPagina}>PRÓXIMA →</Text>
-      </Pressable>
-    </View>
-  );
-}
-
-// =========================================================================
-// ESTILOS NEO-BRUTALISTAS
-// =========================================================================
-
 const styles = StyleSheet.create({
   sectionWrapper: {
     width: '100%',
@@ -1964,31 +1306,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#FAF9F5',
-    ...(Platform.OS === 'web'
-      ? ({
-          scrollMarginTop: '30px',
-        } as any)
-      : {}),
+    ...(Platform.OS === 'web' ? ({ scrollMarginTop: '30px' } as object) : {}),
   },
   sectionWrapperMobile: {
     paddingVertical: 56,
     paddingHorizontal: 16,
-  },
-  graphPaperClip: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    overflow: 'hidden',
-  },
-  graphPaperTrack: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: -GRID_TILE_SIZE,
-    ...(Platform.OS === 'web' ? ({ willChange: 'transform' } as object) : {}),
   },
   centerContainer: {
     width: '100%',
@@ -1997,42 +1319,34 @@ const styles = StyleSheet.create({
     position: 'relative',
     zIndex: 2,
   },
-
-  // Tag Superior 'BUSCAR'
   topBadgeWrapper: {
     marginBottom: 16,
   },
   topBadge: {
-    backgroundColor: '#009A5E',
+    backgroundColor: theme.colors.secondary,
     borderWidth: 1.5,
-    borderColor: '#1F1F1F',
+    borderColor: theme.colors.dark,
     borderRadius: 3,
     paddingHorizontal: 16,
     paddingVertical: 4.5,
-    shadowColor: '#1F1F1F',
+    shadowColor: theme.colors.dark,
     shadowOffset: { width: 2, height: 2 },
     shadowOpacity: 1,
     shadowRadius: 0,
     elevation: 2,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '2px 2px 0px #1F1F1F',
-        } as any)
-      : {}),
+    ...(Platform.OS === 'web' ? ({ boxShadow: '2px 2px 0px #1F1F1F' } as object) : {}),
   },
   topBadgeText: {
-    color: '#FFFFFF',
+    color: theme.colors.white,
     fontWeight: '900',
     fontSize: 11,
     letterSpacing: 1.2,
   },
-
-  // Título e Subtítulo
   mainTitle: {
     fontSize: 34,
     lineHeight: 42,
     fontWeight: '900',
-    color: '#1F1F1F',
+    color: theme.colors.dark,
     textAlign: 'center',
     letterSpacing: -0.5,
     marginBottom: 10,
@@ -2043,59 +1357,47 @@ const styles = StyleSheet.create({
     lineHeight: 32,
   },
   mainTitleGreen: {
-    color: '#009A5E',
+    color: theme.colors.secondary,
   },
   mainSubtitle: {
     fontSize: 14.5,
     color: '#6B7280',
     textAlign: 'center',
-    marginBottom: 32,
+    marginBottom: 30,
     maxWidth: 540,
     lineHeight: 22,
     fontWeight: '500',
   },
   mainSubtitleMobile: {
     fontSize: 13,
-    marginBottom: 24,
+    marginBottom: 22,
   },
-
-  // Card da Caixa de Pesquisa
   searchBoxCard: {
     width: '100%',
     maxWidth: 820,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.colors.white,
     borderWidth: 2,
-    borderColor: '#1F1F1F',
+    borderColor: theme.colors.dark,
     borderRadius: 3,
-    shadowColor: '#1F1F1F',
+    shadowColor: theme.colors.dark,
     shadowOffset: { width: 4.5, height: 4.5 },
     shadowOpacity: 1,
     shadowRadius: 0,
     elevation: 4,
-    marginBottom: 16,
+    marginBottom: 18,
     overflow: 'hidden',
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '4.5px 4.5px 0px #1F1F1F',
-        } as any)
-      : {}),
+    ...(Platform.OS === 'web' ? ({ boxShadow: '4.5px 4.5px 0px #1F1F1F' } as object) : {}),
   },
   searchBoxCardMobile: {
     shadowOffset: { width: 3, height: 3 },
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '3px 3px 0px #1F1F1F',
-        } as any)
-      : {}),
+    ...(Platform.OS === 'web' ? ({ boxShadow: '3px 3px 0px #1F1F1F' } as object) : {}),
   },
-
-  // Área de Input
   inputArea: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 14,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.colors.white,
     gap: 12,
   },
   searchIconWrapper: {
@@ -2122,39 +1424,11 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     fontWeight: '700',
-    color: '#1F1F1F',
+    color: theme.colors.dark,
     padding: 0,
     margin: 0,
     backgroundColor: 'transparent',
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}),
-  },
-  tabHintPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#FCFAEC',
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    borderRadius: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    maxWidth: 230,
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
-  },
-  tabHintPillPressed: {
-    backgroundColor: '#F1C321',
-  },
-  tabHintKey: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#1F1F1F',
-    letterSpacing: 0.4,
-  },
-  tabHintValue: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#009A5E',
-    flexShrink: 1,
   },
   slashHintPill: {
     width: 24,
@@ -2173,21 +1447,14 @@ const styles = StyleSheet.create({
   },
   clearInputBtn: {
     padding: 4,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
-  clearInputText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#9CA3AF',
-  },
-
-  // Toolbar Inferior
   toolbarRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#F3EBE4', // Fundo bege suave exato da imagem
     borderTopWidth: 1.5,
-    borderTopColor: '#1F1F1F',
+    borderTopColor: theme.colors.dark,
     paddingHorizontal: 12,
     paddingVertical: 9,
     gap: 10,
@@ -2197,73 +1464,60 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     alignItems: 'stretch',
     gap: 10,
-    paddingVertical: 10,
   },
-
-  // Linha das Abas de Filtro
-  filterTabsRow: {
+  toolbarLeftMeta: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 8,
     flexWrap: 'wrap',
   },
-  filterTabsRowMobile: {
-    width: '100%',
-    gap: 6,
-    justifyContent: 'flex-start',
-    flexWrap: 'wrap',
-  },
-  filterTab: {
+  semestreBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    backgroundColor: theme.colors.white,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 2,
     paddingHorizontal: 10,
     paddingVertical: 5.5,
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    borderRadius: 2,
-    ...(Platform.OS === 'web'
-      ? ({
-          cursor: 'pointer',
-          transition: 'all 0.14s ease-in-out',
-        } as any)
-      : {}),
   },
-  filterTabDisciplinasActive: {
-    backgroundColor: '#009A5E',
-  },
-  filterTabDocentesActive: {
-    backgroundColor: '#1349EB',
-  },
-  filterTabArtigosActive: {
-    backgroundColor: '#8B5CF6',
-  },
-  filterTabIaActive: {
-    backgroundColor: '#EA580C',
-  },
-  filterTabInactive: {
-    backgroundColor: '#FFFFFF',
-  },
-  filterTabPressed: {
-    ...(Platform.OS === 'web'
-      ? ({
-          transform: 'translate(1px, 1px)',
-        } as any)
-      : {}),
-  },
-  filterTabText: {
+  semestreBadgeText: {
     fontSize: 11,
     fontWeight: '900',
+    color: theme.colors.dark,
     letterSpacing: 0.6,
   },
-  filterTabTextActive: {
-    color: '#FFFFFF',
+  escopoNeutroPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(31,31,31,0.22)',
   },
-  filterTabTextInactive: {
-    color: '#1F1F1F',
+  escopoNeutroText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#4B5563',
   },
-
-  // Ações da Direita na Toolbar
+  escopoAtivoPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 5.5,
+    borderRadius: 2,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  escopoAtivoText: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: theme.colors.white,
+    letterSpacing: 0.6,
+  },
   toolbarRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2278,13 +1532,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.colors.white,
     borderWidth: 1.8,
-    borderColor: '#1F1F1F',
+    borderColor: theme.colors.dark,
     borderRadius: 2,
     paddingHorizontal: 12,
     paddingVertical: 7,
-    shadowColor: '#1F1F1F',
+    shadowColor: theme.colors.dark,
     shadowOffset: { width: 2, height: 2 },
     shadowOpacity: 1,
     shadowRadius: 0,
@@ -2293,75 +1547,49 @@ const styles = StyleSheet.create({
       ? ({
           boxShadow: '2px 2px 0px #1F1F1F',
           cursor: 'pointer',
-          transition: 'all 0.14s cubic-bezier(0.34, 1.56, 0.64, 1)',
-        } as any)
+          transitionProperty: 'transform, box-shadow',
+          transitionDuration: '150ms',
+        } as object)
       : {}),
   },
   filtrosButtonActive: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#1F1F1F',
-    shadowOffset: { width: 1, height: 1 },
-    elevation: 1,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '1px 1px 0px #1F1F1F',
-          transform: 'translate(1px, 1px)',
-        } as any)
-      : {}),
+    transform: [{ translateY: 1 }],
   },
   filtrosButtonPressed: {
-    shadowOffset: { width: 0.5, height: 0.5 },
-    elevation: 1,
-    ...(Platform.OS === 'web'
-      ? ({
-          transform: 'translate(2px, 2px)',
-          boxShadow: '0.5px 0.5px 0px #1F1F1F',
-        } as any)
-      : {}),
+    opacity: 0.85,
   },
   filtrosButtonText: {
     fontSize: 11,
     fontWeight: '900',
-    color: '#1F1F1F',
+    color: theme.colors.dark,
     letterSpacing: 0.8,
+  },
+  filtrosCountBadge: {
+    minWidth: 17,
+    height: 17,
+    borderRadius: 2,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filtrosCountText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: theme.colors.white,
   },
   filtrosArrow: {
     fontSize: 8.5,
     fontWeight: '900',
-    color: '#1F1F1F',
-  },
-  filtrosActiveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#009A5E',
-  },
-  limparButton: {
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-    ...(Platform.OS === 'web'
-      ? ({
-          cursor: 'pointer',
-        } as any)
-      : {}),
-  },
-  limparButtonPressed: {
-    opacity: 0.7,
-  },
-  limparButtonText: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#6B7280',
-    letterSpacing: 0.8,
+    color: theme.colors.dark,
   },
   pesquisarButton: {
-    backgroundColor: '#F1C321', // Amarelo vibrante oficial da imagem
+    backgroundColor: theme.colors.warning,
     borderWidth: 1.8,
-    borderColor: '#1F1F1F',
+    borderColor: theme.colors.dark,
     borderRadius: 2,
     paddingHorizontal: 18,
     paddingVertical: 7,
-    shadowColor: '#1F1F1F',
+    shadowColor: theme.colors.dark,
     shadowOffset: { width: 2.5, height: 2.5 },
     shadowOpacity: 1,
     shadowRadius: 0,
@@ -2370,59 +1598,202 @@ const styles = StyleSheet.create({
       ? ({
           boxShadow: '2.5px 2.5px 0px #1F1F1F',
           cursor: 'pointer',
-          transition: 'all 0.14s cubic-bezier(0.34, 1.56, 0.64, 1)',
-        } as any)
+          transitionProperty: 'transform, box-shadow, background-color',
+          transitionDuration: '150ms',
+        } as object)
       : {}),
   },
   pesquisarButtonHovered: {
     backgroundColor: '#F6CD35',
-    ...(Platform.OS === 'web'
-      ? ({
-          transform: 'translateY(-1.5px)',
-          boxShadow: '3.5px 3.5px 0px #1F1F1F',
-        } as any)
-      : {}),
+    transform: [{ translateY: -1.5 }],
   },
   pesquisarButtonPressed: {
-    shadowOffset: { width: 0.5, height: 0.5 },
-    elevation: 1,
-    ...(Platform.OS === 'web'
-      ? ({
-          transform: 'translate(2px, 2px)',
-          boxShadow: '0.5px 0.5px 0px #1F1F1F',
-        } as any)
-      : {}),
+    transform: [{ translateY: 1 }],
   },
   pesquisarButtonText: {
-    color: '#1F1F1F',
+    color: theme.colors.dark,
     fontSize: 11.5,
     fontWeight: '900',
     letterSpacing: 0.8,
   },
-
-  // Linha 'PESQUISAS RECENTES' & Toggle de Dicas
-  recentSearchesRow: {
+  contextToolTray: {
+    borderTopWidth: 1.5,
+    borderTopColor: theme.colors.dark,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+  resultsArea: {
+    borderTopWidth: 1.5,
+    borderTopColor: theme.colors.dark,
+    padding: 12,
+  },
+  resultsInnerBox: {
+    backgroundColor: theme.colors.white,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  resultsHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    width: '100%',
-    maxWidth: 820,
-    marginBottom: 24,
-    flexWrap: 'wrap',
-    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: '#F9FAFB',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+    gap: 8,
   },
-  recentSearchesRowMobile: {
-    flexDirection: 'column',
-    alignItems: 'flex-start',
-    gap: 10,
-    marginBottom: 20,
-  },
-  recentSearchesLeft: {
+  resultsCountRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
+  },
+  resultsTotalCount: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#374151',
+  },
+  kbdNavHint: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#6B7280',
+  },
+  groupSubheader: {
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    backgroundColor: '#EAF7F0',
+    borderBottomWidth: 1,
+    borderBottomColor: '#D1FAE5',
+  },
+  groupSubheaderPurple: {
+    backgroundColor: '#F5F0FF',
+    borderBottomColor: '#DDD6FE',
+  },
+  groupSubheaderBlue: {
+    backgroundColor: '#EEF4FF',
+    borderBottomColor: '#BFDBFE',
+  },
+  groupSubheaderText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#065F46',
+    letterSpacing: 0.7,
+  },
+  noticeBox: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: '#FEFCE8',
+    borderBottomWidth: 1,
+    borderBottomColor: '#FEF08A',
+  },
+  noticeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#854D0E',
+  },
+  loadingBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     gap: 10,
+    padding: 20,
+  },
+  loadingText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#4B5563',
+  },
+  errorBox: {
+    padding: 16,
+    backgroundColor: '#FEF2F2',
+  },
+  errorText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#DC2626',
+  },
+  emptyStateBox: {
+    padding: 22,
+    alignItems: 'center',
+    gap: 4,
+  },
+  emptyStateTitle: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: theme.colors.dark,
+  },
+  emptyStateDesc: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#6B7280',
+    textAlign: 'center',
+  },
+  iaBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 16,
+    backgroundColor: '#FFF4EB',
+  },
+  iaIconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 2,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    backgroundColor: '#EA580C',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iaTexts: {
+    flex: 1,
+    gap: 2,
+  },
+  iaTitle: {
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+  },
+  iaDesc: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#4B5563',
+  },
+  verTodosFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    backgroundColor: '#FAF9F5',
+    borderTopWidth: 1.5,
+    borderTopColor: theme.colors.dark,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  verTodosFooterPressed: {
+    backgroundColor: '#F3EBE4',
+  },
+  verTodosFooterText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: theme.colors.dark,
+  },
+  recentSearchesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    maxWidth: 820,
+    marginBottom: 22,
     flexWrap: 'wrap',
-    flexShrink: 1,
+    gap: 10,
+  },
+  recentSearchesRowMobile: {
+    justifyContent: 'flex-start',
+    marginBottom: 18,
   },
   recentSearchesLabel: {
     fontSize: 11,
@@ -2437,918 +1808,143 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   recentPill: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: theme.colors.white,
     borderWidth: 1.5,
-    borderColor: '#1F1F1F',
+    borderColor: theme.colors.dark,
     borderRadius: 2,
     paddingHorizontal: 10,
     paddingVertical: 3.5,
     ...(Platform.OS === 'web'
       ? ({
           cursor: 'pointer',
-          transition: 'transform 0.12s ease',
-        } as any)
+          transitionProperty: 'transform, background-color',
+          transitionDuration: '140ms',
+        } as object)
       : {}),
   },
   recentPillPressed: {
     backgroundColor: '#FAF9F5',
-    ...(Platform.OS === 'web'
-      ? ({
-          transform: 'scale(0.97)',
-        } as any)
-      : {}),
+    transform: [{ scale: 0.97 }],
   },
   recentPillText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#1F1F1F',
+    color: theme.colors.dark,
   },
-
-  // Botão Toggle Habilitar/Desabilitar Dicas
-  toggleDicasBtn: {
+  catGrid: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 9,
-    paddingVertical: 4.5,
-    borderWidth: 1.5,
-    borderRadius: 2,
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 1.5, height: 1.5 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 1,
-    ...(Platform.OS === 'web'
-      ? ({
-          cursor: 'pointer',
-          boxShadow: '1.5px 1.5px 0px #1F1F1F',
-          transition: 'all 0.15s ease',
-        } as any)
-      : {}),
-  },
-  toggleDicasBtnAtivo: {
-    backgroundColor: '#FFFFFF',
-    borderColor: '#1F1F1F',
-  },
-  toggleDicasBtnInativo: {
-    backgroundColor: '#F3F4F6',
-    borderColor: '#9CA3AF',
-    shadowOpacity: 0.4,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '1px 1px 0px rgba(31,31,31,0.3)',
-        } as any)
-      : {}),
-  },
-  toggleDicasBtnPressed: {
-    transform: [{ translateY: 1 }],
-  },
-  toggleDicasTexto: {
-    fontSize: 10.5,
-    fontWeight: '900',
-    letterSpacing: 0.5,
-  },
-  toggleDicasTextoAtivo: {
-    color: '#1F1F1F',
-  },
-  toggleDicasTextoInativo: {
-    color: '#6B7280',
-  },
-  toggleDicasSwitch: {
-    width: 22,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: '#E5E7EB',
-    borderWidth: 1,
-    borderColor: '#9CA3AF',
-    justifyContent: 'center',
-    paddingHorizontal: 1.5,
-  },
-  toggleDicasSwitchAtivo: {
-    backgroundColor: '#86EFAC',
-    borderColor: '#009A5E',
-  },
-  toggleDicasThumb: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#6B7280',
-    transform: [{ translateX: 0 }],
-  },
-  toggleDicasThumbAtivo: {
-    backgroundColor: '#009A5E',
-    transform: [{ translateX: 9 }],
-  },
-
-  // Card Único de Dica Deslizante (Slider / Carousel)
-  tipsSingleCardContainer: {
+    alignItems: 'stretch',
+    justifyContent: 'space-between',
     width: '100%',
     maxWidth: 820,
+    gap: 14,
+    marginBottom: 26,
+  },
+  catGridCompact: {
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  catCard: {
+    flex: 1,
+    minWidth: 170,
+    backgroundColor: theme.colors.white,
     borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 3,
-    marginBottom: 28,
-    overflow: 'hidden',
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 3.5, height: 3.5 },
+    borderColor: theme.colors.dark,
+    borderRadius: 0,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    justifyContent: 'space-between',
+    minHeight: 152,
+    shadowColor: theme.colors.dark,
+    shadowOffset: { width: 4, height: 4 },
     shadowOpacity: 1,
     shadowRadius: 0,
     elevation: 3,
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '3.5px 3.5px 0px #1F1F1F',
-        } as any)
+          boxShadow: '4px 4px 0px #1F1F1F',
+          cursor: 'pointer',
+          transitionProperty: 'transform, box-shadow, background-color, border-color',
+          transitionDuration: '160ms',
+        } as object)
       : {}),
   },
-  tipsTrack: {
-    flexDirection: 'row',
+  catCardCompact: {
+    flexBasis: '47%',
+    minWidth: 145,
+    minHeight: 138,
+    paddingHorizontal: 13,
+    paddingVertical: 13,
   },
-  tipSlideItem: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+  catCardHover: {
+    transform: [{ translateY: -2 }],
+    ...(Platform.OS === 'web' ? ({ boxShadow: '5.5px 5.5px 0px #1F1F1F' } as object) : {}),
+  },
+  catCardPress: {
+    transform: [{ translateY: 1 }, { scale: 0.98 }],
+    ...(Platform.OS === 'web' ? ({ boxShadow: '1.5px 1.5px 0px #1F1F1F' } as object) : {}),
+  },
+  catCardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 125,
+    marginBottom: 14,
   },
-  tipSlideHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  tipSlideHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexShrink: 1,
-  },
-  tipSlideBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: 2,
-  },
-  tipSlideBadgeText: {
-    color: '#FFFFFF',
-    fontWeight: '900',
-    fontSize: 10,
-    letterSpacing: 0.5,
-  },
-  tipSlideTitle: {
-    fontSize: 13.5,
-    fontWeight: '900',
-    color: '#1F1F1F',
-  },
-  tipSlideHeaderRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  tipDotsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  tipDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#D1D5DB',
-  },
-  tipDotActive: {
-    width: 16,
-    borderRadius: 3,
-  },
-  tipCounterText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#6B7280',
-    letterSpacing: 0.5,
-  },
-  tipNavButtonsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  tipNavBtn: {
-    width: 24,
-    height: 24,
-    backgroundColor: '#FFFFFF',
+  catCardIconBox: {
+    width: 34,
+    height: 34,
     borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    borderRadius: 2,
+    borderColor: theme.colors.dark,
+    borderRadius: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    ...(Platform.OS === 'web'
-      ? ({
-          cursor: 'pointer',
-        } as any)
-      : {}),
   },
-  tipNavBtnPressed: {
-    transform: [{ translateY: 1 }],
-  },
-  tipSlideDesc: {
-    fontSize: 12,
-    color: '#4B5563',
-    lineHeight: 17,
-    fontWeight: '500',
-    marginBottom: 10,
-  },
-  tipSlideFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  tipChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  tipChip: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.2,
-    borderColor: '#1F1F1F',
+  catAtivoBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: theme.colors.dark,
     borderRadius: 2,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 1.5, height: 1.5 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 1,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '1.5px 1.5px 0px #1F1F1F',
-          cursor: 'pointer',
-        } as any)
-      : {}),
   },
-  tipChipPressed: {
-    transform: [{ translateY: 1 }],
-  },
-  tipChipText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#1F1F1F',
-  },
-  tipChipHighlight: {
-    backgroundColor: '#F1C321',
-    borderWidth: 1.2,
-    borderColor: '#1F1F1F',
-    borderRadius: 2,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 1.5, height: 1.5 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 1,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '1.5px 1.5px 0px #1F1F1F',
-          cursor: 'pointer',
-        } as any)
-      : {}),
-  },
-  tipChipHighlightText: {
-    fontSize: 10.5,
+  catAtivoBadgeText: {
+    fontSize: 9,
     fontWeight: '900',
-    color: '#1F1F1F',
+    color: theme.colors.white,
     letterSpacing: 0.5,
   },
-
-  // Link Inferior 'COMO FUNCIONA?'
+  catCardBody: {
+    gap: 5,
+    flex: 1,
+  },
+  catCardTitle: {
+    fontSize: 15.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+  },
+  catCardDesc: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: '#6B7280',
+    lineHeight: 17.5,
+  },
+  catCardFooter: {
+    alignItems: 'flex-end',
+    marginTop: 10,
+  },
   captureInfoRow: {
-    marginTop: 6,
-    marginBottom: 20,
-    ...(Platform.OS === 'web'
-      ? ({
-          cursor: 'pointer',
-        } as any)
-      : {}),
+    paddingVertical: 6,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
   captureInfoText: {
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: '800',
     color: '#6B7280',
-    letterSpacing: 0.8,
+    letterSpacing: 1,
+    textAlign: 'center',
   },
   captureInfoLink: {
-    color: '#1F1F1F',
     textDecorationLine: 'underline',
-  },
-
-  // Bandeja Dinâmica de Ferramentas (Dentro do Input Card)
-  contextToolTray: {
-    borderTopWidth: 1.5,
-    borderTopColor: '#1F1F1F',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  toolTrayContent: {
-    gap: 8,
-  },
-  toolTrayHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  toolTagBadge: {
-    borderRadius: 2,
-    borderWidth: 1.2,
-    borderColor: '#1F1F1F',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  toolTagBadgeText: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: 0.6,
-  },
-  toolTraySubtitle: {
-    fontSize: 11,
     color: '#4B5563',
-    fontWeight: '600',
-  },
-  toolControlsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  toolControlsRowMobile: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
-    gap: 8,
-  },
-  deptSelectorBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    borderRadius: 2,
-    paddingHorizontal: 10,
-    paddingVertical: 5.5,
-    maxWidth: 320,
-    ...(Platform.OS === 'web'
-      ? ({
-          cursor: 'pointer',
-        } as any)
-      : {}),
-  },
-  deptSelectorBtnActive: {
-    backgroundColor: '#009A5E',
-    borderColor: '#1F1F1F',
-  },
-  deptSelectorBtnPressed: {
-    backgroundColor: '#FAF9F5',
-  },
-  deptSelectorBtnText: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: '#1F1F1F',
-    flexShrink: 1,
-  },
-  deptSelectorBtnTextActive: {
-    color: '#FFFFFF',
-  },
-  deptSelectorBtnArrow: {
-    fontSize: 9,
     fontWeight: '900',
-    color: '#1F1F1F',
-  },
-  deptClearActionBtn: {
-    backgroundColor: '#FAF9F5',
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    borderRadius: 2,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    ...(Platform.OS === 'web'
-      ? ({
-          cursor: 'pointer',
-        } as any)
-      : {}),
-  },
-  deptClearActionText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#DC2626',
-  },
-  quickDeptsGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexWrap: 'wrap',
-  },
-  quickDeptChip: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    borderRadius: 2,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    ...(Platform.OS === 'web'
-      ? ({
-          cursor: 'pointer',
-          transition: 'all 0.12s ease',
-        } as any)
-      : {}),
-  },
-  quickDeptChipPressed: {
-    transform: [{ scale: 0.96 }],
-  },
-  quickDeptChipText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#1F1F1F',
-  },
-  quickDeptChipGreenActive: {
-    backgroundColor: '#009A5E',
-    borderColor: '#1F1F1F',
-  },
-  quickDeptChipBlueActive: {
-    backgroundColor: '#1349EB',
-    borderColor: '#1F1F1F',
-  },
-  quickDeptChipPurpleActive: {
-    backgroundColor: '#8B5CF6',
-    borderColor: '#1F1F1F',
-  },
-  quickDeptChipOrangeActive: {
-    backgroundColor: '#EA580C',
-    borderColor: '#1F1F1F',
-  },
-  quickDeptChipTextActive: {
-    color: '#FFFFFF',
-  },
-  deptFullDropdownWrapper: {
-    width: '100%',
-    marginTop: 6,
-  },
-  cardActivePill: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: 2,
-    borderWidth: 1.2,
-    borderColor: '#1F1F1F',
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 1, height: 1 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 1,
-    zIndex: 2,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '1px 1px 0px #1F1F1F',
-        } as any)
-      : {}),
-  },
-  cardActivePillText: {
-    fontSize: 9,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: 0.6,
-  },
-
-  // Área de Resultados como bandeja colorida (extensão do SearchBoxCard, igual aos Filtros)
-  resultsArea: {
-    width: '100%',
-    borderTopWidth: 1.5,
-    borderTopColor: '#1F1F1F',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  resultsInnerBox: {
-    width: '100%',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    borderRadius: 4,
-    overflow: 'hidden',
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 2,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '2px 2px 0px #1F1F1F',
-        } as any)
-      : {}),
-  },
-  noticeBox: {
-    paddingVertical: 14,
-    paddingHorizontal: 18,
-    backgroundColor: '#FAF9F5',
-  },
-  noticeText: {
-    fontSize: 12.5,
-    color: '#6B7280',
-    textAlign: 'center',
-    fontWeight: '600',
-  },
-  loadingBox: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    paddingVertical: 20,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: '#FAF9F5',
-  },
-  loadingText: {
-    fontSize: 13,
-    color: '#4B5563',
-    fontWeight: '700',
-  },
-  errorBox: {
-    backgroundColor: '#FEE2E2',
-    padding: 14,
-  },
-  errorText: {
-    color: '#DC2626',
-    fontWeight: '800',
-    fontSize: 13,
-    textAlign: 'center',
-  },
-  resultsContainer: {
-    width: '100%',
-  },
-  resultsHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 9,
-    backgroundColor: '#FAF9F5',
-    borderBottomWidth: 1.5,
-    borderBottomColor: '#E5E3D8',
-  },
-  resultsTotalCount: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: '#52524E',
-    letterSpacing: 0.3,
-    textTransform: 'uppercase',
-  },
-  resultsCountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  groupSubheader: {
-    paddingHorizontal: 18,
-    paddingVertical: 5,
-    backgroundColor: '#F3FAF6',
-    borderBottomWidth: 1,
-    borderBottomColor: '#DCEEE4',
-  },
-  groupSubheaderBlue: {
-    backgroundColor: '#F1F5FF',
-    borderTopWidth: 1,
-    borderTopColor: '#DCE4F8',
-    borderBottomColor: '#DCE4F8',
-  },
-  groupSubheaderText: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#007A4B',
-    letterSpacing: 1,
-  },
-  resultsMetaRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  kbdNavHint: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#9CA3AF',
-  },
-  meiliSpeedBadge: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#009A5E',
-    letterSpacing: 0.3,
-  },
-  materiaCardSelected: {
-    backgroundColor: '#FCFAEC',
-    borderLeftWidth: 4,
-    borderLeftColor: '#009A5E',
-    paddingLeft: 14,
-  },
-  materiaCardSelectedBlue: {
-    backgroundColor: '#EEF4FF',
-    borderLeftWidth: 4,
-    borderLeftColor: '#1349EB',
-    paddingLeft: 14,
-  },
-  materiaMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 2,
-  },
-  miniMetaPill: {
-    backgroundColor: '#EFEDE1',
-    borderRadius: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderWidth: 1,
-    borderColor: '#D9D9D9',
-  },
-  miniMetaPillText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#4B5563',
-  },
-  miniMetaPillTurmas: {
-    backgroundColor: '#EAF7F0',
-    borderColor: '#A7DFC5',
-  },
-  miniMetaPillTurmasText: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#007A4B',
-  },
-  resultsQueryBadge: {
-    fontSize: 12,
-    color: '#009A5E',
-    fontWeight: '800',
-  },
-  itemsList: {
-    width: '100%',
-  },
-  resultsFooterPagination: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: '#FAF9F5',
-    borderTopWidth: 1.5,
-    borderTopColor: '#E5E3D8',
-  },
-  emptyStateBox: {
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 24,
-    paddingHorizontal: 20,
-    alignItems: 'center',
-    gap: 6,
-  },
-  emptyStateTitle: {
-    fontSize: 14.5,
-    fontWeight: '800',
-    color: '#1F1F1F',
-  },
-  emptyStateDesc: {
-    fontSize: 12.5,
-    color: '#6B7280',
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-
-  // Linha de Resultado colada e unificada (estilo UnBook)
-  materiaCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 13,
-    paddingHorizontal: 18,
-    gap: 14,
-    ...(Platform.OS === 'web'
-      ? ({
-          cursor: 'pointer',
-          transition: 'background-color 0.14s ease',
-        } as any)
-      : {}),
-  },
-  materiaCardDivider: {
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E3D8',
-  },
-  materiaCardHovered: {
-    backgroundColor: '#FCFAEC',
-  },
-  materiaCardPressed: {
-    backgroundColor: '#F3EBE4',
-  },
-  materiaCodeBadge: {
-    backgroundColor: '#009A5E',
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    borderRadius: 2,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  materiaCodeText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 0.5,
-  },
-  materiaDetailsCol: {
-    flex: 1,
-  },
-  materiaNomeText: {
-    fontSize: 14.5,
-    fontWeight: '800',
-    color: '#1F1F1F',
-    marginBottom: 2,
-  },
-  materiaDeptText: {
-    fontSize: 11.5,
-    color: '#6B7280',
-    fontWeight: '600',
-  },
-  materiaActionCol: {
-    justifyContent: 'center',
-  },
-  materiaVerText: {
-    fontSize: 11.5,
-    fontWeight: '900',
-    color: '#1349EB',
-    letterSpacing: 0.5,
-  },
-
-  // Estilos do Card de Professor (Docente)
-  profCardAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 2,
-    borderWidth: 1.8,
-    borderColor: '#1F1F1F',
-    overflow: 'hidden',
-    backgroundColor: '#EEF4FF',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  profCardAvatarImg: {
-    width: '100%',
-    height: '100%',
-  },
-  profCardAvatarFallback: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#1349EB',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  profCardAvatarInitials: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '900',
-    letterSpacing: 0.5,
-  },
-  profCardMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 3,
-  },
-  profTurmasBadge: {
-    backgroundColor: '#EFECE6',
-    borderWidth: 1.2,
-    borderColor: '#1F1F1F',
-    borderRadius: 2,
-    paddingHorizontal: 5,
-    paddingVertical: 1.5,
-  },
-  profTurmasBadgeText: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    color: '#1F1F1F',
-    letterSpacing: 0.3,
-  },
-  profEmailWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  profEmailText: {
-    fontSize: 11,
-    color: '#6B7280',
-    fontWeight: '500',
-  },
-  profVerBtn: {
-    backgroundColor: '#1349EB',
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    borderRadius: 2,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-  },
-  profVerText: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: 0.5,
-  },
-
-  // Paginação
-  paginacao: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 12,
-    paddingHorizontal: 4,
-  },
-  textoPagina: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: '#6B7280',
-    letterSpacing: 0.5,
-  },
-  botaoPagina: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.8,
-    borderColor: '#1F1F1F',
-    borderRadius: 2,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 2,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '2px 2px 0px #1F1F1F',
-          cursor: 'pointer',
-        } as any)
-      : {}),
-  },
-  botaoPaginaDesabilitado: {
-    opacity: 0.35,
-    ...(Platform.OS === 'web'
-      ? ({
-          cursor: 'default',
-        } as any)
-      : {}),
-  },
-  textoBotaoPagina: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#1F1F1F',
-    letterSpacing: 0.5,
-  },
-
-  // Feedback para Outras Abas (Docentes, Artigos, IA)
-  categoryInfoBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 3,
-    padding: 16,
-    gap: 14,
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 3,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '3px 3px 0px #1F1F1F',
-        } as any)
-      : {}),
-  },
-  categoryInfoIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  categoryInfoTexts: {
-    flex: 1,
-  },
-  categoryInfoTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#1F1F1F',
-    marginBottom: 4,
-  },
-  categoryInfoDesc: {
-    fontSize: 12,
-    color: '#6B7280',
-    lineHeight: 18,
-    fontWeight: '500',
   },
 });

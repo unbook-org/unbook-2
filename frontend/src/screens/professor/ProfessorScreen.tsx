@@ -1149,10 +1149,11 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   avatarGrandeBorda: {
-    borderRadius: 90,
+    borderRadius: 9999,
     borderWidth: 3,
     borderColor: theme.colors.dark,
     backgroundColor: theme.colors.dark,
+    overflow: 'hidden',
   },
   colunaTitulo: {
     flex: 1,

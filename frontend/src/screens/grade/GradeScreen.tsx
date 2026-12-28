@@ -14,7 +14,9 @@ import { theme } from '../../constants/theme';
 import { Navbar } from '../../components/Navbar';
 import { NewsBanner } from '../../components/NewsBanner';
 import { Footer } from '../../components/Footer';
-import { FitaPolicia, ModalEmDesenvolvimento } from '../../components/EmDesenvolvimento';
+import { CubeTransition } from '../../components/CubeTransition';
+import { ScrollRevealView } from '../../components/ScrollRevealView';
+import { ModalEmDesenvolvimento } from '../../components/EmDesenvolvimento';
 import {
   GradeHeroSection,
   InstitutosStripSection,
@@ -27,7 +29,6 @@ import {
 
 export interface GradeScreenProps {
   onNavigateHome: () => void;
-  onNavigateSobre: () => void;
   onNavigateComoFunciona: () => void;
   onNavigateComoAjudar: () => void;
   onNavigateExplore?: () => void;
@@ -43,7 +44,6 @@ const SUGESTOES_INICIAIS = [
 
 export function GradeScreen({
   onNavigateHome,
-  onNavigateSobre,
   onNavigateComoFunciona,
   onNavigateComoAjudar,
   onNavigateExplore,
@@ -74,59 +74,76 @@ export function GradeScreen({
           onPressLogo={onNavigateHome}
           onPressExplore={onNavigateExplore || onNavigateHome}
           onPressSchedule={() => {}}
-          onPressAbout={onNavigateSobre}
           onPressHowItWorks={onNavigateComoFunciona}
           onPressDonate={onNavigateComoAjudar}
         />
 
-        {/* Faixa de isolamento (em desenvolvimento) */}
-        <FitaPolicia
-          texto="FAIXA ISOLADA • PLANEJADOR DE GRADE EM DESENVOLVIMENTO • CLIQUE PARA SABER MAIS"
-          onPress={() => setDevModalOpen(true)}
-          patternId="fita-grade-topo"
+        {/* 1. HERO: CALENDÁRIO QUADRICULADO GRANDE + 4 CARDS DE SEMESTRES ANTERIORES EM LEQUE */}
+        <GradeHeroSection
+          onPressStartBuilding={() => setDevModalOpen(true)}
+          onPressExploreCatalog={handleOpenExplore}
         />
 
-        {/* 1. HERO: FUNDO QUADRICULADO + BLUR AZUL + WORKSPACE EM 3 COLUNAS COM CRONOGRAMA */}
-        <View style={styles.heroIsoladoWrapper}>
-          <GradeHeroSection
-            onPressStartBuilding={() => setDevModalOpen(true)}
-            onPressExploreCatalog={handleOpenExplore}
-          />
-          <View style={styles.faixasCruzadasOverlay} pointerEvents="box-none">
-            <View style={styles.faixaDiagonalUm}>
-              <FitaPolicia
-                texto="EM DESENVOLVIMENTO • GRADE E CARRINHO EM BREVE"
-                inclinacao="-3deg"
-                onPress={() => setDevModalOpen(true)}
-                patternId="fita-grade-diag-1"
-              />
-            </View>
-            <View style={styles.faixaDiagonalDois}>
-              <FitaPolicia
-                texto="ÁREA EM TESTES • CLIQUE PARA DETALHES"
-                inclinacao="2.5deg"
-                compacta
-                onPress={() => setDevModalOpen(true)}
-                patternId="fita-grade-diag-2"
-              />
-            </View>
-          </View>
-        </View>
+        <CubeTransition
+          color={theme.colors.secondary}
+          targetBgColor="#FAF9F5"
+          direction="up"
+        />
 
         {/* 2. FAIXA DE INSTITUTOS E CAMPI UNB */}
         <InstitutosStripSection />
 
+        <CubeTransition
+          color={theme.colors.secondary}
+          targetBgColor="#FFFFFF"
+          direction="down"
+        />
+
         {/* 3. BENTO GRID DE FERRAMENTAS DO PLANEJADOR */}
-        <BentoFerramentasSection />
+        <ScrollRevealView index={0}>
+          <BentoFerramentasSection />
+        </ScrollRevealView>
+
+        <CubeTransition
+          color="#FFFFFF"
+          targetBgColor="#F5F6F8"
+          direction="down"
+          flipX
+        />
 
         {/* 4. COMO LER OS CÓDIGOS DA UNB (ESQUERDA) + CONTEÚDO DO DIA (DIREITA) */}
-        <ComoLerCodigosSection />
+        <ScrollRevealView index={1}>
+          <ComoLerCodigosSection />
+        </ScrollRevealView>
+
+        <CubeTransition
+          color="#F5F6F8"
+          targetBgColor="#FFFFFF"
+          direction="down"
+        />
 
         {/* 5. PRÉVIA ANIMADA DE CONFLITO (TREMOR + BORDA VERMELHA) + MAIS FERRAMENTAS */}
-        <PreviaConflitoAnimadaSection />
+        <ScrollRevealView index={2}>
+          <PreviaConflitoAnimadaSection />
+        </ScrollRevealView>
+
+        <CubeTransition
+          color="#FFFFFF"
+          targetBgColor="#FAF9F5"
+          direction="down"
+          flipX
+        />
 
         {/* 6. ACESSO LIVRE PARA TODA A COMUNIDADE UNB */}
-        <AcessoLivreGradeSection />
+        <ScrollRevealView index={3}>
+          <AcessoLivreGradeSection />
+        </ScrollRevealView>
+
+        <CubeTransition
+          color={theme.colors.warning}
+          targetBgColor="#FAF9F5"
+          direction="up"
+        />
 
         {/* 7. BANNER FINAL HORIZONTAL */}
         <CtaGradeSection
@@ -136,7 +153,6 @@ export function GradeScreen({
 
         <Footer
           onPressSchedule={() => {}}
-          onPressAbout={onNavigateSobre}
           onPressHowItWorks={onNavigateComoFunciona}
           onPressDonate={onNavigateComoAjudar}
         />

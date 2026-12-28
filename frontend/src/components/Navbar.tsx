@@ -1,5 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { theme } from '../constants';
+import { curva, curvaCss } from '../constants/motion';
 import {
+  Animated,
   View,
   Text,
   StyleSheet,
@@ -7,22 +10,23 @@ import {
   Platform,
   useWindowDimensions,
   Modal,
-  ScrollView,
 } from 'react-native';
-import Svg, { Path, Circle, Line } from 'react-native-svg';
+import {
+  BadgeCheck,
+  CalendarDays,
+  ChevronDown,
+  Coins,
+  HelpCircle,
+  LogOut,
+  MessageSquareText,
+  Plus,
+  Zap,
+} from 'lucide-react-native';
+import Svg, { Line } from 'react-native-svg';
 import { UnbookLogo } from './UnbookLogo';
 import { useAuth } from '../contexts/AuthContext';
-import { obterEmojiAvatar } from '../screens/perfil';
-
-// Ícone vetorial de Sol/Lua para alternar tema (estilo neo-brutalista)
-function SunMoonIcon({ size = 18, color = '#1F1F1F' }: { size?: number; color?: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx="12" cy="12" r="5" stroke={color} strokeWidth="2" />
-      <Path d="M12 2V4M12 20V22M4 12H2M22 12H20M5.636 5.636L7.05 7.05M16.95 16.95L18.364 18.364M5.636 18.364L7.05 16.95M16.95 7.05L18.364 5.636" stroke={color} strokeWidth="2" strokeLinecap="round" />
-    </Svg>
-  );
-}
+import { useReducedMotion } from '../hooks/useReducedMotion';
+import { obterCorAvatar, obterEmojiAvatar } from '../screens/perfil';
 
 // Ícone de Menu Hambúrguer (Mobile)
 function MenuIcon({ size = 20, color = '#1F1F1F' }: { size?: number; color?: string }) {
@@ -47,6 +51,7 @@ function CloseIcon({ size = 18, color = '#1F1F1F' }: { size?: number; color?: st
 
 export interface NavbarProps {
   onPressExplore?: () => void;
+  onPressCatalog?: () => void;
   onPressSchedule?: () => void;
   onPressAbout?: () => void;
   onPressHowItWorks?: () => void;
@@ -59,6 +64,7 @@ export interface NavbarProps {
 
 export function Navbar({
   onPressExplore,
+  onPressCatalog,
   onPressSchedule,
   onPressAbout,
   onPressHowItWorks,
@@ -70,20 +76,54 @@ export function Navbar({
 }: NavbarProps) {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
-  const { usuario } = useAuth();
+  const reducedMotion = useReducedMotion();
+  const { usuario, sair } = useAuth();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [hoveredDropdownItem, setHoveredDropdownItem] = useState<string | null>(null);
   const [authModal, setAuthModal] = useState<'login' | 'register' | 'theme' | null>(null);
+  const [dropdownAnim] = useState(() => new Animated.Value(0));
 
   const [explorarHovered, setExplorarHovered] = useState(false);
+  const [catalogoHovered, setCatalogoHovered] = useState(false);
   const [gradeHovered, setGradeHovered] = useState(false);
   const [comoFuncionaHovered, setComoFuncionaHovered] = useState(false);
-  const [sobreHovered, setSobreHovered] = useState(false);
   const [apoiarHovered, setApoiarHovered] = useState(false);
 
-  const [themeBtnHovered, setThemeBtnHovered] = useState(false);
   const [loginBtnHovered, setLoginBtnHovered] = useState(false);
   const [registerBtnHovered, setRegisterBtnHovered] = useState(false);
+
+  useEffect(() => {
+    if (!profileMenuOpen) {
+      dropdownAnim.setValue(0);
+      return;
+    }
+    if (reducedMotion) {
+      dropdownAnim.setValue(1);
+      return;
+    }
+    dropdownAnim.setValue(0);
+    Animated.timing(dropdownAnim, {
+      toValue: 1,
+      duration: 180,
+      easing: curva.saida,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [profileMenuOpen, dropdownAnim, reducedMotion]);
+
+  useEffect(() => {
+    if (!profileMenuOpen || Platform.OS !== 'web' || typeof window === 'undefined') {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setProfileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [profileMenuOpen]);
 
   const handleOpenLogin = () => {
     if (onPressLogin) {
@@ -116,6 +156,15 @@ export function Navbar({
     }
   };
 
+  const handleOpenCatalog = () => {
+    if (onPressCatalog) {
+      onPressCatalog();
+    } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/catalogo');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
+
   const handleOpenGrade = () => {
     if (onPressSchedule) {
       onPressSchedule();
@@ -123,6 +172,21 @@ export function Navbar({
       window.history.pushState({}, '', '/grade');
       window.dispatchEvent(new PopStateEvent('popstate'));
     }
+  };
+
+  const handleOpenDonate = () => {
+    if (onPressDonate) {
+      onPressDonate();
+    } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/como-ajudar');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
+
+  const handleSignOut = () => {
+    setProfileMenuOpen(false);
+    setMobileMenuOpen(false);
+    void sair();
   };
 
   return (
@@ -170,6 +234,22 @@ export function Navbar({
               </Pressable>
 
               <Pressable
+                onPress={handleOpenCatalog}
+                onHoverIn={() => setCatalogoHovered(true)}
+                onHoverOut={() => setCatalogoHovered(false)}
+                style={styles.linkItem}
+              >
+                <Text
+                  style={[
+                    styles.linkText,
+                    catalogoHovered && styles.linkTextHovered,
+                  ]}
+                >
+                  Catálogo
+                </Text>
+              </Pressable>
+
+              <Pressable
                 onPress={handleOpenGrade}
                 onHoverIn={() => setGradeHovered(true)}
                 onHoverOut={() => setGradeHovered(false)}
@@ -202,22 +282,6 @@ export function Navbar({
               </Pressable>
 
               <Pressable
-                onPress={onPressAbout}
-                onHoverIn={() => setSobreHovered(true)}
-                onHoverOut={() => setSobreHovered(false)}
-                style={styles.linkItem}
-              >
-                <Text
-                  style={[
-                    styles.linkText,
-                    sobreHovered && styles.linkTextHovered,
-                  ]}
-                >
-                  Sobre
-                </Text>
-              </Pressable>
-
-              <Pressable
                 onPress={onPressDonate}
                 onHoverIn={() => setApoiarHovered(true)}
                 onHoverOut={() => setApoiarHovered(false)}
@@ -237,46 +301,233 @@ export function Navbar({
 
           {/* LADO DIREITO: BOTÕES DE AÇÃO */}
           <View style={styles.rightActions}>
-            {/* Botão de Tema (Sol / Lua) */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Modo visual caderno UnBook"
-              onPress={() => setAuthModal('theme')}
-              onHoverIn={() => setThemeBtnHovered(true)}
-              onHoverOut={() => setThemeBtnHovered(false)}
-              style={({ pressed }) => [
-                styles.themeButton,
-                themeBtnHovered && styles.buttonHovered,
-                pressed && styles.buttonPressed,
-              ]}
-            >
-              <SunMoonIcon size={17} color="#1F1F1F" />
-            </Pressable>
-
             {!isMobile && (
               usuario ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Abrir perfil de ${usuario.apelido_anonimo}`}
-                  onPress={handleOpenProfile}
-                  onHoverIn={() => setLoginBtnHovered(true)}
-                  onHoverOut={() => setLoginBtnHovered(false)}
-                  style={({ pressed }) => [
-                    styles.profilePillBtn,
-                    loginBtnHovered && styles.buttonHovered,
-                    pressed && styles.buttonPressed,
-                  ]}
-                >
-                  <Text style={styles.profilePillEmoji}>
-                    {obterEmojiAvatar(usuario.sticker_avatar)}
-                  </Text>
-                  <Text style={styles.profilePillName} numberOfLines={1}>
-                    {usuario.apelido_anonimo}
-                  </Text>
-                  <View style={styles.profileCoinBadge}>
-                    <Text style={styles.profileCoinTxt}>U$ {usuario.unbookins}</Text>
-                  </View>
-                </Pressable>
+                <View style={styles.profileDropdownWrap}>
+                  {profileMenuOpen ? (
+                    <Pressable
+                      accessibilityLabel="Fechar menu do perfil"
+                      onPress={() => setProfileMenuOpen(false)}
+                      style={styles.dropdownBackdrop}
+                    />
+                  ) : null}
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Abrir menu de ${usuario.apelido_anonimo}`}
+                    accessibilityState={{ expanded: profileMenuOpen }}
+                    onPress={() => setProfileMenuOpen((prev) => !prev)}
+                    onHoverIn={() => setLoginBtnHovered(true)}
+                    onHoverOut={() => setLoginBtnHovered(false)}
+                    style={styles.profileTriggerBtn}
+                  >
+                    <View
+                      style={[
+                        styles.profileTriggerAvatar,
+                        { backgroundColor: obterCorAvatar(usuario.sticker_avatar) },
+                      ]}
+                    >
+                      <Text style={styles.profileTriggerEmoji}>
+                        {obterEmojiAvatar(usuario.sticker_avatar)}
+                      </Text>
+                    </View>
+                    <Text style={styles.profilePillName} numberOfLines={1}>
+                      {usuario.apelido_anonimo}
+                    </Text>
+                    <View style={styles.profileCoinBadge}>
+                      <Text style={styles.profileCoinTxt}>U$ {usuario.unbookins}</Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.chevronWrap,
+                        profileMenuOpen && styles.chevronWrapOpen,
+                      ]}
+                    >
+                      <ChevronDown size={15} color={theme.colors.dark} strokeWidth={2.5} />
+                    </View>
+                  </Pressable>
+
+                  {profileMenuOpen ? (
+                    <Animated.View
+                      style={[
+                        styles.profileDropdownCard,
+                        {
+                          opacity: dropdownAnim,
+                          transform: [
+                            {
+                              translateY: dropdownAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [reducedMotion ? 0 : -6, 0],
+                              }),
+                            },
+                            {
+                              scale: dropdownAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [reducedMotion ? 1 : 0.96, 1],
+                              }),
+                            },
+                          ],
+                        },
+                      ]}
+                    >
+                      {/* Cabeçalho do usuário (referência imagem 1) */}
+                      <View style={styles.dropdownHeader}>
+                        <View style={styles.dropdownHeaderInfo}>
+                          <Text style={styles.dropdownUserName} numberOfLines={1}>
+                            {usuario.apelido_anonimo}
+                          </Text>
+                          <Text style={styles.dropdownUserEmail} numberOfLines={1}>
+                            {usuario.email}
+                          </Text>
+                        </View>
+                        <View style={styles.dropdownAvatarRing}>
+                          <View
+                            style={[
+                              styles.dropdownAvatarInner,
+                              { backgroundColor: obterCorAvatar(usuario.sticker_avatar) },
+                            ]}
+                          >
+                            <Text style={styles.dropdownAvatarEmoji}>
+                              {obterEmojiAvatar(usuario.sticker_avatar)}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+
+                      {/* Grupo principal (1A) */}
+                      <View style={styles.dropdownSection}>
+                        <Pressable
+                          accessibilityRole="menuitem"
+                          onPress={() => {
+                            setProfileMenuOpen(false);
+                            handleOpenProfile();
+                          }}
+                          onHoverIn={() => setHoveredDropdownItem('perfil')}
+                          onHoverOut={() => setHoveredDropdownItem(null)}
+                          style={({ pressed }) => [
+                            styles.dropdownItem,
+                            styles.dropdownItemHighlight,
+                            hoveredDropdownItem === 'perfil' && styles.dropdownItemHover,
+                            pressed && styles.dropdownItemPress,
+                          ]}
+                        >
+                          <BadgeCheck size={17} color={theme.colors.dark} strokeWidth={2.4} />
+                          <Text style={styles.dropdownItemLabel}>Meu Perfil</Text>
+                        </Pressable>
+
+                        <Pressable
+                          accessibilityRole="menuitem"
+                          onPress={() => {
+                            setProfileMenuOpen(false);
+                            handleOpenProfile();
+                          }}
+                          onHoverIn={() => setHoveredDropdownItem('avaliacoes')}
+                          onHoverOut={() => setHoveredDropdownItem(null)}
+                          style={({ pressed }) => [
+                            styles.dropdownItem,
+                            hoveredDropdownItem === 'avaliacoes' && styles.dropdownItemHover,
+                            pressed && styles.dropdownItemPress,
+                          ]}
+                        >
+                          <MessageSquareText size={17} color={theme.colors.dark} strokeWidth={2.2} />
+                          <Text style={styles.dropdownItemLabel}>Minhas Avaliações</Text>
+                          {usuario.avaliacoes_count > 0 ? (
+                            <View style={styles.dropdownCountBadge}>
+                              <Text style={styles.dropdownCountTxt}>
+                                {usuario.avaliacoes_count}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </Pressable>
+
+                        <Pressable
+                          accessibilityRole="menuitem"
+                          onPress={() => {
+                            setProfileMenuOpen(false);
+                            handleOpenProfile();
+                          }}
+                          onHoverIn={() => setHoveredDropdownItem('unbookins')}
+                          onHoverOut={() => setHoveredDropdownItem(null)}
+                          style={({ pressed }) => [
+                            styles.dropdownItem,
+                            hoveredDropdownItem === 'unbookins' && styles.dropdownItemHover,
+                            pressed && styles.dropdownItemPress,
+                          ]}
+                        >
+                          <Coins size={17} color={theme.colors.dark} strokeWidth={2.2} />
+                          <Text style={styles.dropdownItemLabel}>UnBookins</Text>
+                          <View style={styles.dropdownCoinPill}>
+                            <Zap size={11} color="#065F46" strokeWidth={2.8} />
+                            <Text style={styles.dropdownCoinPillTxt}>
+                              U$ {usuario.unbookins}
+                            </Text>
+                          </View>
+                        </Pressable>
+
+                        <Pressable
+                          accessibilityRole="menuitem"
+                          onPress={() => {
+                            setProfileMenuOpen(false);
+                            handleOpenGrade();
+                          }}
+                          onHoverIn={() => setHoveredDropdownItem('grade')}
+                          onHoverOut={() => setHoveredDropdownItem(null)}
+                          style={({ pressed }) => [
+                            styles.dropdownItem,
+                            hoveredDropdownItem === 'grade' && styles.dropdownItemHover,
+                            pressed && styles.dropdownItemPress,
+                          ]}
+                        >
+                          <CalendarDays size={17} color={theme.colors.dark} strokeWidth={2.2} />
+                          <Text style={styles.dropdownItemLabel}>Planejador de Grade</Text>
+                          <View style={styles.dropdownPlusChip}>
+                            <Plus size={12} color={theme.colors.dark} strokeWidth={2.6} />
+                          </View>
+                        </Pressable>
+                      </View>
+
+                      <View style={styles.dropdownDivider} />
+
+                      {/* Grupo inferior */}
+                      <View style={styles.dropdownSection}>
+                        <Pressable
+                          accessibilityRole="menuitem"
+                          onPress={() => {
+                            setProfileMenuOpen(false);
+                            handleOpenDonate();
+                          }}
+                          onHoverIn={() => setHoveredDropdownItem('ajuda')}
+                          onHoverOut={() => setHoveredDropdownItem(null)}
+                          style={({ pressed }) => [
+                            styles.dropdownItem,
+                            hoveredDropdownItem === 'ajuda' && styles.dropdownItemHover,
+                            pressed && styles.dropdownItemPress,
+                          ]}
+                        >
+                          <HelpCircle size={17} color={theme.colors.dark} strokeWidth={2.2} />
+                          <Text style={styles.dropdownItemLabel}>Como Ajudar</Text>
+                        </Pressable>
+
+                        <Pressable
+                          accessibilityRole="menuitem"
+                          onPress={handleSignOut}
+                          onHoverIn={() => setHoveredDropdownItem('sair')}
+                          onHoverOut={() => setHoveredDropdownItem(null)}
+                          style={({ pressed }) => [
+                            styles.dropdownItem,
+                            hoveredDropdownItem === 'sair' && styles.dropdownItemDangerHover,
+                            pressed && styles.dropdownItemPress,
+                          ]}
+                        >
+                          <LogOut size={17} color="#DC2626" strokeWidth={2.3} />
+                          <Text style={[styles.dropdownItemLabel, styles.dropdownItemDangerTxt]}>
+                            Sair da conta
+                          </Text>
+                        </Pressable>
+                      </View>
+                    </Animated.View>
+                  ) : null}
+                </View>
               ) : (
                 <>
                   {/* Botão Login */}
@@ -367,6 +618,16 @@ export function Navbar({
                 style={styles.mobileLinkItem}
                 onPress={() => {
                   setMobileMenuOpen(false);
+                  handleOpenCatalog();
+                }}
+              >
+                <Text style={styles.mobileLinkText}>Catálogo de Disciplinas</Text>
+              </Pressable>
+
+              <Pressable
+                style={styles.mobileLinkItem}
+                onPress={() => {
+                  setMobileMenuOpen(false);
                   handleOpenGrade();
                 }}
               >
@@ -387,16 +648,6 @@ export function Navbar({
                 style={styles.mobileLinkItem}
                 onPress={() => {
                   setMobileMenuOpen(false);
-                  onPressAbout?.();
-                }}
-              >
-                <Text style={styles.mobileLinkText}>Sobre o UnBook</Text>
-              </Pressable>
-
-              <Pressable
-                style={styles.mobileLinkItem}
-                onPress={() => {
-                  setMobileMenuOpen(false);
                   onPressDonate?.();
                 }}
               >
@@ -406,23 +657,52 @@ export function Navbar({
 
             <View style={styles.mobileAuthRow}>
               {usuario ? (
-                <Pressable
-                  style={styles.profilePillBtn}
-                  onPress={() => {
-                    setMobileMenuOpen(false);
-                    handleOpenProfile();
-                  }}
-                >
-                  <Text style={styles.profilePillEmoji}>
-                    {obterEmojiAvatar(usuario.sticker_avatar)}
-                  </Text>
-                  <Text style={styles.profilePillName} numberOfLines={1}>
-                    {usuario.apelido_anonimo}
-                  </Text>
-                  <View style={styles.profileCoinBadge}>
-                    <Text style={styles.profileCoinTxt}>U$ {usuario.unbookins}</Text>
+                <View style={styles.mobileProfileCard}>
+                  <View style={styles.mobileProfileTop}>
+                    <View
+                      style={[
+                        styles.dropdownAvatarInner,
+                        styles.mobileProfileAvatar,
+                        { backgroundColor: obterCorAvatar(usuario.sticker_avatar) },
+                      ]}
+                    >
+                      <Text style={styles.mobileProfileEmoji}>
+                        {obterEmojiAvatar(usuario.sticker_avatar)}
+                      </Text>
+                    </View>
+                    <View style={styles.dropdownHeaderInfo}>
+                      <Text style={styles.dropdownUserName} numberOfLines={1}>
+                        {usuario.apelido_anonimo}
+                      </Text>
+                      <Text style={styles.dropdownUserEmail} numberOfLines={1}>
+                        {usuario.email}
+                      </Text>
+                    </View>
+                    <View style={styles.profileCoinBadge}>
+                      <Text style={styles.profileCoinTxt}>U$ {usuario.unbookins}</Text>
+                    </View>
                   </View>
-                </Pressable>
+                  <View style={styles.mobileProfileActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={[styles.registerButton, styles.mobileProfileBtnFlex]}
+                      onPress={() => {
+                        setMobileMenuOpen(false);
+                        handleOpenProfile();
+                      }}
+                    >
+                      <Text style={styles.registerButtonText}>Meu Perfil</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={[styles.loginButton, styles.mobileDangerBtn]}
+                      onPress={handleSignOut}
+                    >
+                      <LogOut size={15} color="#DC2626" strokeWidth={2.4} />
+                      <Text style={styles.mobileDangerTxt}>Sair</Text>
+                    </Pressable>
+                  </View>
+                </View>
               ) : (
                 <>
                   <Pressable
@@ -520,6 +800,7 @@ const styles = StyleSheet.create({
       ? ({
           position: 'sticky',
           top: 0,
+          overflow: 'visible',
           animationKeyframes: 'navSlideDown',
           animationDuration: '450ms',
           animationTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
@@ -748,39 +1029,93 @@ const styles = StyleSheet.create({
     gap: 12,
     justifyContent: 'center',
   },
-  profilePillBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    maxWidth: 240,
+  profileDropdownWrap: {
+    position: 'relative',
+    zIndex: 1001,
+  },
+  dropdownBackdrop: {
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '2px 2px 0px #1F1F1F',
-          cursor: 'pointer',
-          transition: 'transform 0.14s ease, box-shadow 0.14s ease',
+          position: 'fixed',
+          top: 0,
+          right: 0,
+          bottom: 0,
+          left: 0,
+          zIndex: 998,
+          cursor: 'default',
+        } as object)
+      : {
+          position: 'absolute',
+          top: -2000,
+          right: -2000,
+          bottom: -2000,
+          left: -2000,
+          zIndex: 998,
+        }),
+  },
+  profileTriggerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: theme.colors.white,
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    borderRadius: 6,
+    paddingLeft: 5,
+    paddingRight: 9,
+    paddingVertical: 4,
+    maxWidth: 450,
+    zIndex: 1000,
+    shadowColor: '#1F1F1F',
+    shadowOffset: { width: 2, height: 2 },
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    elevation: 2,
+  },
+  profileTriggerHovered: {
+    backgroundColor: '#FAF9F5',
+    transform: [{ translateY: -1 }],
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '3px 3px 0px #1F1F1F' } as object)
+      : {}),
+  },
+  profileTriggerAvatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 0,
+    borderWidth: 1.8,
+    borderColor: theme.colors.dark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileTriggerEmoji: {
+    fontSize: 16,
+  },
+  chevronWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...(Platform.OS === 'web'
+      ? ({
+          transitionProperty: 'transform',
+          transitionDuration: '180ms',
+          transitionTimingFunction: curvaCss.saida,
         } as object)
       : {}),
   },
-  profilePillEmoji: {
-    fontSize: 16,
+  chevronWrapOpen: {
+    transform: [{ rotate: '180deg' }],
   },
   profilePillName: {
     fontSize: 13,
     fontWeight: '800',
     color: '#1F1F1F',
-    maxWidth: 110,
+    maxWidth: 112,
   },
   profileCoinBadge: {
-    backgroundColor: '#FAE100',
+    backgroundColor: '#FEF08A',
     borderWidth: 1.5,
     borderColor: '#1F1F1F',
-    borderRadius: 3,
+    borderRadius: 4,
     paddingHorizontal: 6,
     paddingVertical: 1.5,
   },
@@ -788,6 +1123,214 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '900',
     color: '#1F1F1F',
+  },
+  profileDropdownCard: {
+    position: 'absolute',
+    top: '100%',
+    right: 0,
+    marginTop: 10,
+    width: 286,
+    backgroundColor: theme.colors.white,
+    borderWidth: 2.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 10,
+    padding: 10,
+    zIndex: 1002,
+    shadowColor: '#1F1F1F',
+    shadowOffset: { width: 5, height: 5 },
+    shadowOpacity: 1,
+    shadowRadius: 0,
+    elevation: 8,
+  },
+  dropdownHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: '#FAF9F5',
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 8,
+  },
+  dropdownHeaderInfo: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  dropdownUserName: {
+    fontSize: 14.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+  },
+  dropdownUserEmail: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#6B7280',
+  },
+  dropdownAvatarRing: {
+    width: 48,
+    height: 48,
+    borderRadius: 0,
+    borderWidth: 2.5,
+    borderColor: '#009A5E',
+    padding: 2,
+    backgroundColor: theme.colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  dropdownAvatarInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 0,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dropdownAvatarEmoji: {
+    fontSize: 21,
+  },
+  dropdownSection: {
+    gap: 2,
+  },
+  dropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    ...(Platform.OS === 'web'
+      ? ({
+          cursor: 'pointer',
+          transitionProperty: 'background-color, border-color, transform',
+          transitionDuration: '140ms',
+          transitionTimingFunction: curvaCss.saida,
+        } as object)
+      : {}),
+  },
+  dropdownItemHighlight: {
+    backgroundColor: '#F3F4F6',
+  },
+  dropdownItemHover: {
+    backgroundColor: '#FEF9C3',
+    borderColor: theme.colors.dark,
+    transform: [{ translateX: 2 }],
+  },
+  dropdownItemDangerHover: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#DC2626',
+    transform: [{ translateX: 2 }],
+  },
+  dropdownItemPress: {
+    transform: [{ scale: 0.98 }],
+  },
+  dropdownItemLabel: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: theme.colors.dark,
+  },
+  dropdownItemDangerTxt: {
+    color: '#DC2626',
+    fontWeight: '800',
+  },
+  dropdownCountBadge: {
+    minWidth: 22,
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    backgroundColor: '#DBEAFE',
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dropdownCountTxt: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+  },
+  dropdownCoinPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#86EFAC',
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  dropdownCoinPillTxt: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: '#065F46',
+  },
+  dropdownPlusChip: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dropdownDivider: {
+    height: 1.5,
+    backgroundColor: '#E5E7EB',
+    marginVertical: 8,
+  },
+  mobileProfileCard: {
+    width: '100%',
+    backgroundColor: '#FAF9F5',
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    borderRadius: 8,
+    padding: 12,
+    gap: 10,
+  },
+  mobileProfileTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  mobileProfileAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 0,
+    flexShrink: 0,
+  },
+  mobileProfileEmoji: {
+    fontSize: 20,
+  },
+  mobileProfileActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  mobileProfileBtnFlex: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mobileDangerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    borderColor: '#DC2626',
+  },
+  mobileDangerTxt: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#DC2626',
   },
   authModalCard: {
     width: '100%',

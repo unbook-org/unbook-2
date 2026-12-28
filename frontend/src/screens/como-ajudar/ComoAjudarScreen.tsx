@@ -19,7 +19,6 @@ export type ModoApoio = 'doacao' | 'doar' | 'colaborar';
 interface ComoAjudarScreenProps {
   onNavigateHome: () => void;
   onNavigateGrade?: () => void;
-  onNavigateSobre: () => void;
   onNavigateComoFunciona: () => void;
   onNavigateExplore?: () => void;
   initialTab?: ModoApoio;
@@ -28,7 +27,6 @@ interface ComoAjudarScreenProps {
 export function ComoAjudarScreen({
   onNavigateHome,
   onNavigateGrade,
-  onNavigateSobre,
   onNavigateComoFunciona,
   onNavigateExplore,
 }: ComoAjudarScreenProps) {
@@ -66,7 +64,6 @@ export function ComoAjudarScreen({
           onPressLogo={onNavigateHome}
           onPressExplore={onNavigateExplore || onNavigateHome}
           onPressSchedule={onNavigateGrade}
-          onPressAbout={onNavigateSobre}
           onPressHowItWorks={onNavigateComoFunciona}
           onPressDonate={() => {}}
         />
@@ -92,7 +89,6 @@ export function ComoAjudarScreen({
         <MarqueeApoio />
 
         <Footer
-          onPressAbout={onNavigateSobre}
           onPressHowItWorks={onNavigateComoFunciona}
           onPressDonate={() => {
             setModalTitle('Apoie com um Café');

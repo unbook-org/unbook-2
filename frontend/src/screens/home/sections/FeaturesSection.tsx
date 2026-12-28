@@ -429,7 +429,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   badgePill: {
-    backgroundColor: '#FAE100',
+    backgroundColor: theme.colors.background,
     borderWidth: 2,
     borderColor: theme.colors.dark,
     borderRadius: 4,
@@ -441,7 +441,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 1,
-    color: theme.colors.dark,
+    color: theme.colors.secondary,
   },
   mainTitle: {
     fontSize: 38,
@@ -464,7 +464,8 @@ const styles = StyleSheet.create({
   },
   stageContainer: {
     width: '100%',
-    backgroundColor: theme.colors.background,
+    // backgroundColor: theme.colors.secondary,
+    backgroundColor: '#00784a',
     borderRadius: 18,
     borderWidth: 2.5,
     borderColor: theme.colors.dark,
@@ -474,7 +475,6 @@ const styles = StyleSheet.create({
     minHeight: 450,
     justifyContent: 'space-between',
     overflow: 'hidden',
-    ...(Platform.OS === 'web' ? ({ boxShadow: '8px 8px 0px #1F1F1F' } as object) : {}),
   },
   stageContainerMobile: {
     paddingHorizontal: 14,
@@ -489,7 +489,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   stageBrand: {
-    color: theme.colors.dark,
+    color: theme.colors.white,
     fontSize: 12,
     fontWeight: '900',
     letterSpacing: 1.2,
