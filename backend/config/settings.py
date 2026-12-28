@@ -210,16 +210,16 @@ MAILERS = {
 CORS_ALLOW_ALL_ORIGINS = os.getenv('CORS_ALLOW_ALL_ORIGINS', str(DEBUG)).lower() in ('true', '1', 'yes')
 
 CORS_ALLOWED_ORIGINS = [
-    origin.strip()
+    origin.strip().rstrip('/')
     for origin in os.getenv('CORS_ALLOWED_ORIGINS', 'http://localhost:8081,http://127.0.0.1:8081,http://localhost:19000,http://127.0.0.1:19000,http://localhost:3000,http://127.0.0.1:3000').split(',')
-    if origin.strip()
+    if origin.strip().rstrip('/')
 ]
 
 # CSRF Trusted Origins
 CSRF_TRUSTED_ORIGINS = [
-    origin.strip()
+    origin.strip().rstrip('/')
     for origin in os.getenv('CSRF_TRUSTED_ORIGINS', 'http://localhost:8080,http://127.0.0.1:8080').split(',')
-    if origin.strip()
+    if origin.strip().rstrip('/')
 ]
 
 # Cache & External Services
