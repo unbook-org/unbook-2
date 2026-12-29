@@ -24,6 +24,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useConsulta } from '../../hooks/useConsulta';
 import { ApiError, getMateria, getProfessor } from '../../services/api';
 import {
+  criarComentarioTurmaApi,
   criarRespostaApi,
   deletarComentarioApi,
   deletarRespostaApi,
@@ -364,8 +365,6 @@ export function TurmaScreen({
 
   const handleAdicionarComentario = async (novo: {
     texto: string;
-    nota: number;
-    semestre: string;
     gifId?: string | null;
   }) => {
     if (!autenticado || !token || !materia?.id) {
@@ -374,31 +373,42 @@ export function TurmaScreen({
     }
     setErroAvaliacao(null);
     try {
-      const resp = await enviarAvaliacaoTurmaApi(token, {
+      const c = await criarComentarioTurmaApi(token, {
         materia_id: materia.id,
         professor_slug: professorSlug ?? professoresOferta[0]?.slug ?? null,
         turma_id: turmasOfertadas[0]?.id ?? null,
-        resultado: 'passei',
-        emoji: emojiPrincipal,
-        comentario: novo.texto,
+        texto: novo.texto,
         gif_id: novo.gifId ?? '',
-        semestre: novo.semestre || semestreBadge,
-        nota: novo.nota,
+        semestre: semestreBadge,
       });
-      aplicarResumoTurma(resp.resumo_turma);
-      if (resp.unbookins_ganhos > 0) {
-        notificarUnbookins(
-          resp.unbookins_ganhos,
-          resp.mensagem_recompensa,
-          resp.saldo_unbookins,
-        );
-      }
+      setComentarios((prev) => [
+        {
+          id: c.id,
+          autor: c.autor,
+          curso: c.curso,
+          semestre: c.semestre,
+          nota: c.nota,
+          palavraChave: c.palavra_chave ?? undefined,
+          texto: c.texto,
+          gifId: c.gif_id ?? null,
+          likes: c.likes,
+          dislikes: c.dislikes,
+          minhaReacao: c.minha_reacao ?? null,
+          ehMeu: Boolean(c.eh_meu),
+          editado: Boolean(c.editado),
+          denunciadoPorMim: Boolean(c.denunciado_por_mim),
+          respostas: [],
+          timestamp: c.timestamp,
+        },
+        ...prev,
+      ]);
     } catch (erro) {
-      setErroAvaliacao(
+      const msg =
         erro instanceof ApiError
           ? erro.message
-          : 'Não foi possível publicar seu comentário.',
-      );
+          : 'Não foi possível publicar seu comentário.';
+      setErroAvaliacao(msg);
+      throw new Error(msg);
     }
   };
 
@@ -493,9 +503,10 @@ export function TurmaScreen({
         prev.map((c) => (c.id === id ? { ...c, denunciadoPorMim: true } : c)),
       );
     } catch (erro) {
-      setErroAvaliacao(
-        erro instanceof ApiError ? erro.message : 'Não foi possível enviar a denúncia.',
-      );
+      const msg =
+        erro instanceof ApiError ? erro.message : 'Não foi possível enviar a denúncia.';
+      setErroAvaliacao(msg);
+      throw new Error(msg);
     }
   };
 
@@ -678,9 +689,10 @@ export function TurmaScreen({
         ),
       );
     } catch (erro) {
-      setErroAvaliacao(
-        erro instanceof ApiError ? erro.message : 'Não foi possível enviar a denúncia.',
-      );
+      const msg =
+        erro instanceof ApiError ? erro.message : 'Não foi possível enviar a denúncia.';
+      setErroAvaliacao(msg);
+      throw new Error(msg);
     }
   };
 
