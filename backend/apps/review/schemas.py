@@ -19,6 +19,16 @@ class CriarAvaliacaoIn(Schema):
     semestre: str | None = None
     nota: float = 4.0
     dificuldade: int | None = None
+    apenas_comentario: bool = False
+
+
+class CriarComentarioIn(Schema):
+    materia_id: UUID
+    professor_slug: str | None = None
+    turma_id: UUID | None = None
+    texto: str | None = None
+    gif_id: str | None = None
+    semestre: str | None = None
 
 
 class EditarComentarioIn(Schema):
