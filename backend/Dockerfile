@@ -16,5 +16,5 @@ COPY . ./
 # Porta padrão de exposição
 EXPOSE 8080
 
-# Comando padrão para produção (Render injeta $PORT); docker-compose local sobrescreve com --reload
-CMD ["sh", "-c", "python manage.py migrate --noinput && uvicorn config.asgi:application --host 0.0.0.0 --port ${PORT:-8080}"]
+# Comando padrão para produção (Render injeta $PORT); migrations rodam no preDeployCommand do render.yaml
+CMD ["sh", "-c", "uvicorn config.asgi:application --host 0.0.0.0 --port ${PORT:-8080} --workers ${WEB_CONCURRENCY:-1} --proxy-headers --forwarded-allow-ips='*' --timeout-keep-alive ${UVICORN_TIMEOUT_KEEP_ALIVE:-30} --limit-concurrency ${UVICORN_LIMIT_CONCURRENCY:-100}"]
