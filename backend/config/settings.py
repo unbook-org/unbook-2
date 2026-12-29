@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.postgres',
     'core',
     'catalog',
     'perfil',
@@ -126,12 +127,15 @@ if DATABASE_URL and (not POSTGRES_DB or USE_DATABASE_URL) and not TESTING:
             'PASSWORD': unquote(parsed_db.password or ''),
             'HOST': db_host,
             'PORT': str(parsed_db.port or 5432),
-            'CONN_MAX_AGE': int(os.getenv('POSTGRES_CONN_MAX_AGE', '60')),
+            'CONN_MAX_AGE': int(os.getenv('POSTGRES_CONN_MAX_AGE', '0')),
+            'CONN_HEALTH_CHECKS': True,
             'DISABLE_SERVER_SIDE_CURSORS': os.getenv(
-                'POSTGRES_DISABLE_SERVER_SIDE_CURSORS', 'False'
+                'POSTGRES_DISABLE_SERVER_SIDE_CURSORS', 'True'
             ).lower() in ('true', '1', 'yes'),
             'OPTIONS': {
                 'sslmode': sslmode,
+                'connect_timeout': int(os.getenv('POSTGRES_CONNECT_TIMEOUT', '5')),
+                'options': f"-c statement_timeout={int(os.getenv('POSTGRES_STATEMENT_TIMEOUT_MS', '10000'))}",
             },
         }
     }
@@ -224,6 +228,42 @@ CSRF_TRUSTED_ORIGINS = [
 
 # Cache & External Services
 REDIS_URL = os.getenv('REDIS_URL', 'redis://redis:6379/0')
+_ENV_REDIS_URL = os.getenv('REDIS_URL', '').strip()
+_USE_REDIS_CACHE = (
+    not TESTING
+    and (
+        os.getenv('CACHE_BACKEND', '').strip().lower() == 'redis'
+        or (bool(_ENV_REDIS_URL) and _ENV_REDIS_URL != 'redis://redis:6379/0')
+    )
+)
+
+if TESTING:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.dummy.DummyCache',
+        }
+    }
+elif _USE_REDIS_CACHE:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': _ENV_REDIS_URL or REDIS_URL,
+            'TIMEOUT': 300,
+        }
+    }
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'unbook-local-cache',
+            'TIMEOUT': 300,
+            'OPTIONS': {
+                'MAX_ENTRIES': 500,
+                'CULL_FREQUENCY': 3,
+            },
+        }
+    }
+
 MEILI_HOST = os.getenv('MEILI_HOST', 'http://meilisearch:7700')
 MEILI_MASTER_KEY = os.getenv('MEILI_MASTER_KEY', 'unbook_meili_master_key_local')
 

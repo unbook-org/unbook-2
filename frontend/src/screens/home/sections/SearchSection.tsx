@@ -52,7 +52,7 @@ import {
 
 export { getCategoryColors, type SearchTab };
 
-const ATRASO_AUTOCOMPLETE_MS = 120;
+const ATRASO_AUTOCOMPLETE_MS = 250;
 const MIN_CARACTERES_AUTOCOMPLETE = 2;
 const MAX_RESULTADOS_VISIVEIS = 5;
 const RECENT_SEARCHES_KEY = 'unbook_recent_searches_v1';

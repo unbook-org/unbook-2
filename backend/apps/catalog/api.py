@@ -2,9 +2,13 @@ from math import ceil
 from typing import Optional
 from uuid import UUID
 
+from django.core.cache import cache
+from django.db import connection
 from django.db.models import Case, Count, IntegerField, Q, Value, When
+from django.http import HttpResponse
 from ninja import Router
 
+from apps.catalog.cache_utils import make_catalog_cache_key
 from apps.catalog.meilisearch_client import buscar_autocomplete_meili
 from apps.catalog.schemas import (
     DepartamentoOpcaoOut,
@@ -27,9 +31,18 @@ catalog_router = router
 
 
 @router.get("/health")
-def health_check(request):
-    """Confirma que o módulo de catálogo está no ar."""
-    return {"status": "ok", "module": "catalog"}
+def health_check(request, response: HttpResponse, deep: bool = False):
+    """Confirma que o módulo de catálogo está no ar (use ?deep=true para checar o banco)."""
+    if not deep:
+        return {"status": "ok", "module": "catalog"}
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+        return {"status": "ok", "module": "catalog", "db": "ok"}
+    except Exception:
+        response.status_code = 503
+        return {"status": "error", "module": "catalog", "db": "unavailable"}
 
 
 def _aplicar_filtro_nivel_materia(qs, nivel: str | None, prefixo: str = ""):
@@ -996,9 +1009,19 @@ def busca_geral_catalogo(
     response=list[DepartamentoOpcaoOut],
     summary="Listar departamentos que têm matérias",
 )
-def listar_departamentos(request):
+def listar_departamentos(request, response: HttpResponse):
     """Lista os departamentos com matérias, em ordem alfabética, para filtros."""
-    return fetch_departamentos()
+    cache_key = make_catalog_cache_key("departamentos")
+    cached = cache.get(cache_key)
+    response["Cache-Control"] = "public, max-age=3600, stale-while-revalidate=600"
+    if cached is not None:
+        return cached
+    data = [
+        d.model_dump() if hasattr(d, "model_dump") else d
+        for d in fetch_departamentos()
+    ]
+    cache.set(cache_key, data, timeout=3600)
+    return data
 
 
 @router.get(
@@ -1024,9 +1047,17 @@ def buscar_materias(
     response=MateriaDetalheOut,
     summary="Detalhes completos da matéria pelo código",
 )
-def get_materia(request, codigo: str, nivel: str | None = None):
+def get_materia(request, response: HttpResponse, codigo: str, nivel: str | None = None):
     """Retorna todos os dados da matéria, incluindo pré-requisitos com nome e turmas."""
-    return fetch_materia_detalhe(codigo, nivel)
+    cache_key = make_catalog_cache_key("materia", codigo, nivel or "")
+    cached = cache.get(cache_key)
+    response["Cache-Control"] = "public, max-age=300, stale-while-revalidate=60"
+    if cached is not None:
+        return cached
+    result = fetch_materia_detalhe(codigo, nivel)
+    payload = result.model_dump() if hasattr(result, "model_dump") else result
+    cache.set(cache_key, payload, timeout=300)
+    return payload
 
 
 @router.get(
