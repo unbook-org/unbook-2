@@ -210,6 +210,7 @@ def _construir_qs_turmas(
 )
 def autocomplete_catalogo(
     request,
+    response: HttpResponse,
     termo: str = "",
     tipo: str = "disciplinas",
     departamento: UUID | None = None,
@@ -230,6 +231,20 @@ def autocomplete_catalogo(
     nivel_limpo = nivel.strip() if nivel and nivel.strip() else None
     ch_limpa = carga_horaria.strip() if carga_horaria and carga_horaria.strip() else None
     tem_filtro_pg = bool(nivel_limpo or ch_limpa)
+
+    cache_key = make_catalog_cache_key(
+        "autocomplete",
+        termo_limpo,
+        tipo,
+        dept_str or "",
+        nivel_limpo or "",
+        ch_limpa or "",
+        str(limit_seguro),
+    )
+    response["Cache-Control"] = "public, max-age=120, stale-while-revalidate=60"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
 
     def _map_materia(h: dict) -> dict:
         return {
@@ -626,7 +641,7 @@ def autocomplete_catalogo(
 
         total_doc = max(total_doc, len(docentes))
         max_turmas_out = 4 if intencao == "docente" else 3
-        return {
+        payload = {
             "items": [],
             "disciplinas": disciplinas[:3],
             "turmas": turmas_todos[:max_turmas_out],
@@ -640,6 +655,8 @@ def autocomplete_catalogo(
             "sugestao_tab": sugestao,
             "fonte": "meilisearch" if (res_mat or res_prof) else "postgres",
         }
+        cache.set(cache_key, payload, timeout=120)
+        return payload
 
     resultado_meili = (
         None
@@ -671,24 +688,28 @@ def autocomplete_catalogo(
         items, total_est, sugestao = _buscar_docentes_postgres(
             termo_limpo, dept_str, limit_seguro
         )
-        return {
+        payload = {
             "items": items,
             "total_estimado": total_est,
             "tempo_ms": 0,
             "sugestao_tab": sugestao,
             "fonte": "postgres",
         }
+        cache.set(cache_key, payload, timeout=120)
+        return payload
 
     items, total_est, sugestao = _buscar_disciplinas_postgres(
         termo_limpo, dept_str, limit_seguro, nivel_limpo, ch_limpa
     )
-    return {
+    payload = {
         "items": items,
         "total_estimado": total_est,
         "tempo_ms": 0,
         "sugestao_tab": sugestao,
         "fonte": "postgres",
     }
+    cache.set(cache_key, payload, timeout=120)
+    return payload
 
 
 @router.get(
@@ -697,6 +718,7 @@ def autocomplete_catalogo(
 )
 def busca_geral_catalogo(
     request,
+    response: HttpResponse,
     termo: str = "",
     tipo: str = "todos",
     departamento: UUID | None = None,
@@ -708,6 +730,20 @@ def busca_geral_catalogo(
     from catalog.models import Professor
 
     termo_limpo = termo.strip()
+    busca_cache_key = make_catalog_cache_key(
+        "busca_geral",
+        termo_limpo,
+        tipo,
+        str(departamento) if departamento else "",
+        nivel or "",
+        carga_horaria or "",
+        str(page),
+        str(page_size),
+    )
+    response["Cache-Control"] = "public, max-age=120, stale-while-revalidate=60"
+    cached_busca = cache.get(busca_cache_key)
+    if cached_busca is not None:
+        return cached_busca
     tipo_limpo = tipo.strip().lower()
     if tipo_limpo not in ("todos", "disciplinas", "turmas", "docentes"):
         tipo_limpo = "todos"
@@ -975,7 +1011,7 @@ def busca_geral_catalogo(
 
     total_pages = max(1, ceil(total_meta / page_size_seguro)) if tipo_limpo != "todos" else 1
 
-    return {
+    payload = {
         "termo": termo_limpo,
         "tipo": tipo_limpo,
         "intencao": intencao_geral,
@@ -1002,6 +1038,8 @@ def busca_geral_catalogo(
             "total_pages": total_pages,
         },
     }
+    cache.set(busca_cache_key, payload, timeout=120)
+    return payload
 
 
 @router.get(
@@ -1082,6 +1120,7 @@ def get_materia(request, response: HttpResponse, codigo: str, nivel: str | None 
 )
 def list_professores(
     request,
+    response: HttpResponse,
     page: int = 1,
     page_size: int = 20,
     nome: Optional[str] = None,
@@ -1089,7 +1128,20 @@ def list_professores(
     busca: Optional[str] = None,
     search: Optional[str] = None,
 ):
-    return fetch_professores_list(
+    cache_key = make_catalog_cache_key(
+        "professores",
+        str(page),
+        str(page_size),
+        nome or "",
+        departamento or "",
+        busca or "",
+        search or "",
+    )
+    response["Cache-Control"] = "public, max-age=120, stale-while-revalidate=60"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+    result = fetch_professores_list(
         page=page,
         page_size=page_size,
         nome=nome,
@@ -1097,6 +1149,9 @@ def list_professores(
         busca=busca,
         search=search,
     )
+    payload = result.model_dump() if hasattr(result, "model_dump") else result
+    cache.set(cache_key, payload, timeout=120)
+    return payload
 
 
 @router.get(
