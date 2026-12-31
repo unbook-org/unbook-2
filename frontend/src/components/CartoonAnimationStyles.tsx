@@ -631,7 +631,7 @@ html, body {
 /* Temas sazonais do Hero (apenas opacity acelerada por GPU) */
 @keyframes seasonalBulbGlowA {
   0%, 100% {
-    opacity: 0.72;
+    opacity: 0.3;
   }
   50% {
     opacity: 1;
@@ -643,7 +643,7 @@ html, body {
     opacity: 1;
   }
   50% {
-    opacity: 0.72;
+    opacity: 0.3;
   }
 }
 

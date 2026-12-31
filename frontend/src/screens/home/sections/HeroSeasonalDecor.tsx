@@ -1,6 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
+import Svg, {
+  Circle,
+  Defs,
+  Ellipse,
+  G,
+  Path,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 import { Sparkles } from 'lucide-react-native';
 import { theme } from '../../../constants/theme';
 
@@ -8,7 +17,17 @@ interface BulbPoint {
   x: number;
   y: number;
   color: string;
+  glowColor: string;
   tilt: number;
+  gradId: string;
+}
+
+function resolveGlowColor(color: string): string {
+  const normalized = color.trim().toUpperCase();
+  if (normalized === theme.colors.white || normalized === theme.colors.cream) {
+    return theme.colors.warning;
+  }
+  return color;
 }
 
 interface HeroStringLightsProps {
@@ -23,11 +42,11 @@ export function HeroStringLights({
   isMobile,
 }: HeroStringLightsProps) {
   const svgWidth = Math.max(320, Math.round(width));
-  const svgHeight = isMobile ? 66 : 92;
+  const svgHeight = isMobile ? 88 : 122;
   const bulbCount = isMobile ? 8 : 14;
   const segments = isMobile ? 2 : 3;
 
-  const { wirePath, groupA, groupB } = useMemo(() => {
+  const { wirePath, groupA, groupB, allBulbs } = useMemo(() => {
     const segWidth = svgWidth / segments;
     const baseY = 0;
     const sag = isMobile ? 64 : 96;
@@ -57,6 +76,7 @@ export function HeroStringLights({
 
     const a: BulbPoint[] = [];
     const b: BulbPoint[] = [];
+    const all: BulbPoint[] = [];
     const padX = isMobile ? 22 : 36;
     const usableW = Math.max(100, svgWidth - padX * 2);
 
@@ -65,7 +85,10 @@ export function HeroStringLights({
       const x = padX + ratio * usableW;
       const { y, tilt } = getCurveParams(x);
       const color = bulbColors[i % bulbColors.length] || theme.colors.warning;
-      const item: BulbPoint = { x, y, color, tilt };
+      const glowColor = resolveGlowColor(color);
+      const gradId = `unbook-bulb-glow-${isMobile ? 'm' : 'd'}-${i}`;
+      const item: BulbPoint = { x, y, color, glowColor, tilt, gradId };
+      all.push(item);
       if (i % 2 === 0) {
         a.push(item);
       } else {
@@ -73,22 +96,42 @@ export function HeroStringLights({
       }
     }
 
-    return { wirePath: parts.join(' '), groupA: a, groupB: b };
+    return { wirePath: parts.join(' '), groupA: a, groupB: b, allBulbs: all };
   }, [svgWidth, segments, isMobile, bulbCount, bulbColors]);
 
-  const renderBulbs = (bulbs: BulbPoint[], keyPrefix: string) =>
+  const haloRadius = isMobile ? 25 : 36;
+  const bloomRadius = isMobile ? 12 : 17;
+
+  const renderHalos = (bulbs: BulbPoint[], keyPrefix: string) => (
+    <Svg width={svgWidth} height={svgHeight}>
+      <Defs>
+        {bulbs.map((bulb) => (
+          <RadialGradient key={bulb.gradId} id={bulb.gradId} cx="50%" cy="50%" r="50%">
+            <Stop offset="0%" stopColor="#FFFBEB" stopOpacity={0.95} />
+            <Stop offset="28%" stopColor={bulb.glowColor} stopOpacity={0.65} />
+            <Stop offset="62%" stopColor={bulb.glowColor} stopOpacity={0.26} />
+            <Stop offset="100%" stopColor={bulb.glowColor} stopOpacity={0} />
+          </RadialGradient>
+        ))}
+      </Defs>
+      {bulbs.map((bulb, index) => (
+        <G
+          key={`${keyPrefix}-halo-${index}`}
+          transform={`translate(${bulb.x}, ${bulb.y}) rotate(${bulb.tilt})`}
+        >
+          <Circle cx={0} cy={13} r={haloRadius} fill={`url(#${bulb.gradId})`} />
+          <Circle cx={0} cy={13} r={bloomRadius} fill={bulb.glowColor} opacity={0.32} />
+        </G>
+      ))}
+    </Svg>
+  );
+
+  const renderBulbs = (bulbs: BulbPoint[]) =>
     bulbs.map((bulb, index) => (
       <G
-        key={`${keyPrefix}-${index}`}
+        key={`bulb-${index}`}
         transform={`translate(${bulb.x}, ${bulb.y}) rotate(${bulb.tilt})`}
       >
-        <Circle
-          cx={0}
-          cy={14}
-          r={isMobile ? 10.5 : 13}
-          fill={bulb.color}
-          opacity={0.22}
-        />
         <Rect
           x={-3.5}
           y={-1}
@@ -122,25 +165,14 @@ export function HeroStringLights({
       pointerEvents="none"
       style={[styles.lightsContainer, { height: svgHeight }]}
     >
-      <Svg width={svgWidth} height={svgHeight} style={StyleSheet.absoluteFill}>
-        <Path
-          d={wirePath}
-          stroke={theme.colors.dark}
-          strokeWidth={2.5}
-          fill="none"
-          strokeLinecap="round"
-        />
-      </Svg>
-
+      {/* Camadas de halo radiante (brilho pulsante sem mover as lâmpadas) */}
       <View
         style={StyleSheet.absoluteFill}
         {...(Platform.OS === 'web'
           ? ({ dataSet: { seasonalAnim: 'bulb-a' } } as object)
           : {})}
       >
-        <Svg width={svgWidth} height={svgHeight}>
-          {renderBulbs(groupA, 'a')}
-        </Svg>
+        {renderHalos(groupA, 'a')}
       </View>
 
       <View
@@ -149,10 +181,20 @@ export function HeroStringLights({
           ? ({ dataSet: { seasonalAnim: 'bulb-b' } } as object)
           : {})}
       >
-        <Svg width={svgWidth} height={svgHeight}>
-          {renderBulbs(groupB, 'b')}
-        </Svg>
+        {renderHalos(groupB, 'b')}
       </View>
+
+      {/* Fio e lâmpadas nítidas e estáticas por cima */}
+      <Svg width={svgWidth} height={svgHeight} style={StyleSheet.absoluteFill}>
+        <Path
+          d={wirePath}
+          stroke={theme.colors.dark}
+          strokeWidth={2.5}
+          fill="none"
+          strokeLinecap="round"
+        />
+        {renderBulbs(allBulbs)}
+      </Svg>
     </View>
   );
 }
@@ -213,7 +255,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 3,
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   toggleButton: {
     position: 'absolute',
