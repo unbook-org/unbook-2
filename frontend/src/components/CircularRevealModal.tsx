@@ -388,6 +388,7 @@ export function CircularRevealModal({
           style={styles.scroll}
           contentContainerStyle={[
             styles.scrollContent,
+            isMobile && styles.scrollContentMobile,
             headerLabel || topLeftSlot || topCenterSlot
               ? {
                   paddingTop: isMobile ? 64 : 68,
@@ -460,6 +461,9 @@ const styles = StyleSheet.create({
     paddingVertical: 32,
     paddingHorizontal: 18,
   },
+  scrollContentMobile: {
+    paddingHorizontal: 14,
+  },
   scrollContentFullHeight: {
     justifyContent: 'space-between',
     paddingBottom: 24,
@@ -530,7 +534,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   topRightLabel: {
-    fontSize: 10.5,
+    fontSize: 11.5,
     fontWeight: '900',
     color: '#1F1F1F',
     letterSpacing: 0.7,
@@ -542,8 +546,8 @@ const styles = StyleSheet.create({
     borderColor: '#1F1F1F',
   },
   topRightCloseBtn: {
-    width: 34,
-    height: 34,
+    width: 38,
+    height: 38,
     borderRadius: 6,
     borderWidth: 2,
     borderColor: '#1F1F1F',
