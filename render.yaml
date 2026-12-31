@@ -3,7 +3,7 @@ services:
     name: unbook-backend
     runtime: docker
     rootDir: backend
-    preDeployCommand: python manage.py migrate --noinput
+    preDeployCommand: POSTGRES_STATEMENT_TIMEOUT_MS=0 python manage.py migrate --noinput
     healthCheckPath: /api/catalog/health
     autoDeploy: true
     envVars:
