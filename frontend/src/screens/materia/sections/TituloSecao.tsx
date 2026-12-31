@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { theme } from '../../../constants/theme';
 import { sombra } from '../estilos';
 
@@ -41,6 +41,8 @@ export function TituloSecao({
   alinhamento,
   temaEscuro = false,
 }: TituloSecaoProps) {
+  const { width } = useWindowDimensions();
+  const isMobile = width < 640;
   const isCentro = centralizado || alinhamento === 'centro';
   const isDireita = alinhamento === 'direita';
   const tituloColor = corTitulo ?? (temaEscuro ? theme.colors.white : theme.colors.dark);
@@ -48,7 +50,13 @@ export function TituloSecao({
     corSubtitulo ?? (temaEscuro ? 'rgba(255, 255, 255, 0.9)' : theme.colors.text.secondary);
 
   return (
-    <View style={[styles.container, isCentro && styles.containerCentralizado]}>
+    <View
+      style={[
+        styles.container,
+        isMobile && styles.containerMobile,
+        isCentro && styles.containerCentralizado,
+      ]}
+    >
       <View
         style={[
           styles.textos,
@@ -62,6 +70,7 @@ export function TituloSecao({
         <Text
           style={[
             styles.titulo,
+            isMobile && styles.tituloMobile,
             { color: tituloColor },
             isCentro && styles.textoCentralizado,
             isDireita && styles.textoDireita,
@@ -74,6 +83,7 @@ export function TituloSecao({
           <Text
             style={[
               styles.subtitulo,
+              isMobile && styles.subtituloMobile,
               { color: subtituloColor },
               isCentro && styles.textoCentralizado,
               isDireita && styles.textoDireita,
@@ -109,6 +119,10 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 14,
     marginBottom: 22,
+  },
+  containerMobile: {
+    marginBottom: 16,
+    gap: 10,
   },
   containerCentralizado: {
     flexDirection: 'column',
@@ -146,10 +160,18 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
     lineHeight: 34,
   },
+  tituloMobile: {
+    fontSize: 22,
+    lineHeight: 27,
+  },
   subtitulo: {
     fontSize: 14,
     lineHeight: 20,
     maxWidth: 640,
+  },
+  subtituloMobile: {
+    fontSize: 13.5,
+    lineHeight: 19,
   },
   textoCentralizado: {
     textAlign: 'center',

@@ -663,6 +663,19 @@ html, body {
     transition: none !important;
   }
 }
+
+/* Evita zoom automático no iOS Safari/Mobile ao focar campos de texto */
+@media (max-width: 768px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+[data-swipe-carousel]::-webkit-scrollbar {
+  display: none;
+}
 `;
 
 export function CartoonAnimationStyles() {

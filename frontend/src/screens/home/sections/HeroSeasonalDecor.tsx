@@ -42,14 +42,14 @@ export function HeroStringLights({
   isMobile,
 }: HeroStringLightsProps) {
   const svgWidth = Math.max(320, Math.round(width));
-  const svgHeight = isMobile ? 88 : 122;
-  const bulbCount = isMobile ? 8 : 14;
+  const svgHeight = isMobile ? 54 : 122;
+  const bulbCount = isMobile ? 7 : 14;
   const segments = isMobile ? 2 : 3;
 
   const { wirePath, groupA, groupB, allBulbs } = useMemo(() => {
     const segWidth = svgWidth / segments;
     const baseY = 0;
-    const sag = isMobile ? 64 : 96;
+    const sag = isMobile ? 38 : 96;
 
     const getCurveParams = (x: number) => {
       const clampedX = Math.max(0, Math.min(svgWidth, x));
@@ -99,8 +99,9 @@ export function HeroStringLights({
     return { wirePath: parts.join(' '), groupA: a, groupB: b, allBulbs: all };
   }, [svgWidth, segments, isMobile, bulbCount, bulbColors]);
 
-  const haloRadius = isMobile ? 25 : 36;
-  const bloomRadius = isMobile ? 12 : 17;
+  const haloRadius = isMobile ? 16 : 36;
+  const bloomRadius = isMobile ? 7.5 : 17;
+  const glowCenterY = isMobile ? 9 : 13;
 
   const renderHalos = (bulbs: BulbPoint[], keyPrefix: string) => (
     <Svg width={svgWidth} height={svgHeight}>
@@ -119,8 +120,8 @@ export function HeroStringLights({
           key={`${keyPrefix}-halo-${index}`}
           transform={`translate(${bulb.x}, ${bulb.y}) rotate(${bulb.tilt})`}
         >
-          <Circle cx={0} cy={13} r={haloRadius} fill={`url(#${bulb.gradId})`} />
-          <Circle cx={0} cy={13} r={bloomRadius} fill={bulb.glowColor} opacity={0.32} />
+          <Circle cx={0} cy={glowCenterY} r={haloRadius} fill={`url(#${bulb.gradId})`} />
+          <Circle cx={0} cy={glowCenterY} r={bloomRadius} fill={bulb.glowColor} opacity={0.32} />
         </G>
       ))}
     </Svg>
@@ -133,27 +134,27 @@ export function HeroStringLights({
         transform={`translate(${bulb.x}, ${bulb.y}) rotate(${bulb.tilt})`}
       >
         <Rect
-          x={-3.5}
+          x={isMobile ? -2.5 : -3.5}
           y={-1}
-          width={7}
-          height={6}
+          width={isMobile ? 5 : 7}
+          height={isMobile ? 4.2 : 6}
           rx={1.5}
           fill={theme.colors.dark}
         />
         <Ellipse
           cx={0}
-          cy={12.5}
-          rx={isMobile ? 5.2 : 6.2}
-          ry={isMobile ? 7.4 : 8.8}
+          cy={isMobile ? 8.5 : 12.5}
+          rx={isMobile ? 3.8 : 6.2}
+          ry={isMobile ? 5.4 : 8.8}
           fill={bulb.color}
           stroke={theme.colors.dark}
-          strokeWidth={1.8}
+          strokeWidth={isMobile ? 1.4 : 1.8}
         />
         <Ellipse
-          cx={-1.8}
-          cy={9.8}
-          rx={1.5}
-          ry={2.8}
+          cx={isMobile ? -1.1 : -1.8}
+          cy={isMobile ? 6.8 : 9.8}
+          rx={isMobile ? 1 : 1.5}
+          ry={isMobile ? 1.9 : 2.8}
           fill={theme.colors.white}
           opacity={0.85}
         />
@@ -189,7 +190,7 @@ export function HeroStringLights({
         <Path
           d={wirePath}
           stroke={theme.colors.dark}
-          strokeWidth={2.5}
+          strokeWidth={isMobile ? 1.8 : 2.5}
           fill="none"
           strokeLinecap="round"
         />

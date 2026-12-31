@@ -50,6 +50,7 @@ function BlocoMetricaTurma({
   cor,
   corTexto = theme.colors.dark,
   icone,
+  isMobile = false,
 }: {
   valor: string;
   rotulo: string;
@@ -57,8 +58,23 @@ function BlocoMetricaTurma({
   cor: string;
   corTexto?: string;
   icone: React.ReactNode;
+  isMobile?: boolean;
 }) {
   const [hover, setHover] = useState(false);
+
+  if (isMobile) {
+    return (
+      <View style={[styles.metricaCard, styles.metricaCardMobile, { backgroundColor: cor }]}>
+        <View style={styles.metricaIcone}>{icone}</View>
+        <Text style={[styles.metricaValorMobile, { color: corTexto }]} numberOfLines={1}>
+          {valor}
+        </Text>
+        <Text style={[styles.metricaRotuloMobile, { color: corTexto }]} numberOfLines={1}>
+          {rotulo}
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <Pressable
@@ -99,7 +115,6 @@ export function HeroTurmaSection({
   const isMobile = width < 768;
   const isDesktop = width >= 980;
   const [profCardHover, setProfCardHover] = useState(false);
-  const [resumoHover, setResumoHover] = useState(false);
 
   const nomeMateria = formatarNomeProfessor(materia.nome);
   const deptoNome = formatarNomeDepartamentoLimpo(
@@ -211,30 +226,16 @@ export function HeroTurmaSection({
               ) : (
                 <Text style={styles.subtituloProfessor}>Docente a definir</Text>
               )}
-
-              {/* Sumário / Resumo padrão da matéria no lugar das palavras-chave */}
-              <View
-                // @ts-expect-error - eventos de mouse no react-native-web
-                onMouseEnter={() => setResumoHover(true)}
-                onMouseLeave={() => setResumoHover(false)}
-                style={[styles.blocoResumoMateria, resumoHover && styles.resumoHoverLift]}
-              >
-                <View style={styles.resumoTopo}>
-                  <View style={styles.resumoBadge}>
-                    <Text style={styles.resumoBadgeTxt}>RESUMO DA MATÉRIA</Text>
-                  </View>
-                  <Text style={styles.resumoCodigo}>{materia.codigo_materia}</Text>
-                </View>
-                <Text style={styles.resumoParagrafo}>
-                  Resumo padrão da disciplina: em breve este espaço trará uma síntese editorial dos
-                  principais conteúdos da ementa, pré-requisitos práticos e dinâmica geral desta
-                  matéria na UnB.
-                </Text>
-              </View>
             </View>
 
             {/* Coluna Direita: Título do semestre + Métricas da matéria + CTA Avaliar */}
-            <View style={[styles.colDireita, isDesktop && styles.colDireitaDesktop]}>
+            <View
+              style={[
+                styles.colDireita,
+                isDesktop && styles.colDireitaDesktop,
+                isMobile && styles.colDireitaMobile,
+              ]}
+            >
               <View style={styles.colDireitaHeader}>
                 <Text style={styles.colDireitaTitulo}>DADOS DA OFERTA</Text>
                 <View style={styles.semestreTagInline}>
@@ -242,28 +243,33 @@ export function HeroTurmaSection({
                 </View>
               </View>
 
-              <BlocoMetricaTurma
-                valor={String(materia.creditos).padStart(2, '0')}
-                rotulo="CRÉDITOS"
-                subrotulo="Créditos da disciplina"
-                cor={theme.colors.warning}
-                icone={<IconeDocumento tamanho={16} cor={theme.colors.dark} />}
-              />
-              <BlocoMetricaTurma
-                valor={`${materia.carga_horaria}h`}
-                rotulo="CARGA HORÁRIA"
-                subrotulo="Carga horária total"
-                cor={coresMateria.horas}
-                icone={<IconeRelogio tamanho={16} cor={theme.colors.dark} />}
-              />
-              <BlocoMetricaTurma
-                valor={String(turmasCount).padStart(2, '0')}
-                rotulo="TURMAS DO DOCENTE"
-                subrotulo={`Ofertas em ${semestreBadge}`}
-                cor={theme.colors.secondary}
-                corTexto={theme.colors.white}
-                icone={<IconeCapelo tamanho={16} cor={theme.colors.white} />}
-              />
+              <View style={isMobile ? styles.metricasMobileRow : styles.metricasDesktopStack}>
+                <BlocoMetricaTurma
+                  valor={String(materia.creditos).padStart(2, '0')}
+                  rotulo="CRÉDITOS"
+                  subrotulo="Créditos da disciplina"
+                  cor={theme.colors.warning}
+                  isMobile={isMobile}
+                  icone={<IconeDocumento tamanho={16} cor={theme.colors.dark} />}
+                />
+                <BlocoMetricaTurma
+                  valor={`${materia.carga_horaria}h`}
+                  rotulo={isMobile ? 'HORAS' : 'CARGA HORÁRIA'}
+                  subrotulo="Carga horária total"
+                  cor={coresMateria.horas}
+                  isMobile={isMobile}
+                  icone={<IconeRelogio tamanho={16} cor={theme.colors.dark} />}
+                />
+                <BlocoMetricaTurma
+                  valor={String(turmasCount).padStart(2, '0')}
+                  rotulo={isMobile ? 'TURMAS' : 'TURMAS DO DOCENTE'}
+                  subrotulo={`Ofertas em ${semestreBadge}`}
+                  cor={theme.colors.secondary}
+                  corTexto={theme.colors.white}
+                  isMobile={isMobile}
+                  icone={<IconeCapelo tamanho={16} cor={theme.colors.white} />}
+                />
+              </View>
 
               {jaAvaliou ? (
                 <CartoonButton
@@ -308,7 +314,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   capaContainerMobile: {
-    height: 135,
+    height: 116,
   },
   capaImagem: {
     width: '100%',
@@ -382,7 +388,6 @@ const styles = StyleSheet.create({
     gap: 36,
   },
   colEsquerda: {
-    flex: 1,
     gap: 12,
   },
   colEsquerdaDesktop: {
@@ -393,6 +398,10 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 10,
     paddingVertical: 20,
+  },
+  colDireitaMobile: {
+    paddingHorizontal: 0,
+    paddingVertical: 6,
   },
   colDireitaDesktop: {
     width: 368,
@@ -471,8 +480,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.6,
   },
   tituloMateriaMobile: {
-    fontSize: 26,
-    lineHeight: 31,
+    fontSize: 22,
+    lineHeight: 27,
   },
   profDestaqueCard: {
     flexDirection: 'row',
@@ -569,6 +578,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '900',
   },
+  metricasDesktopStack: {
+    gap: 10,
+  },
+  metricasMobileRow: {
+    flexDirection: 'row',
+    gap: 8,
+    width: '100%',
+  },
   metricaCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -586,6 +603,25 @@ const styles = StyleSheet.create({
           transition: 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease',
         } as object)
       : {}),
+  },
+  metricaCardMobile: {
+    flex: 1,
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 10,
+    gap: 4,
+  },
+  metricaValorMobile: {
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: -0.3,
+  },
+  metricaRotuloMobile: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 0.3,
   },
   metricaCardHover: {
     transform: [{ translateY: -3 }],
@@ -626,48 +662,5 @@ const styles = StyleSheet.create({
   botaoAvaliarTopo: {
     width: '100%',
     marginTop: 4,
-  },
-  blocoResumoMateria: {
-    marginTop: 8,
-    paddingTop: 14,
-    borderTopWidth: 1.5,
-    borderTopColor: 'rgba(31, 31, 31, 0.16)',
-    gap: 8,
-    ...(Platform.OS === 'web'
-      ? ({ transition: 'transform 0.18s ease' } as object)
-      : {}),
-  },
-  resumoHoverLift: {
-    transform: [{ translateY: -2 }],
-  },
-  resumoTopo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  resumoBadge: {
-    backgroundColor: theme.colors.white,
-    borderWidth: 2,
-    borderColor: theme.colors.dark,
-    borderRadius: 3,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    ...sombra(2),
-  },
-  resumoBadgeTxt: {
-    fontSize: 10.5,
-    fontWeight: '900',
-    color: theme.colors.dark,
-    letterSpacing: 0.7,
-  },
-  resumoCodigo: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: theme.colors.gray,
-  },
-  resumoParagrafo: {
-    fontSize: 14.5,
-    lineHeight: 22,
-    color: theme.colors.darkCharcoal,
   },
 });

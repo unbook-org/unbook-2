@@ -303,8 +303,10 @@ export function FeaturesSection({
           <Text style={[styles.mainTitle, isMobile && styles.mainTitleMobile]}>
             A UnB em Números Reais e Atualizados.
           </Text>
-          <Text style={styles.mainSubtitle}>
-            Passe o mouse sobre os blocos abaixo para expandir e ver os detalhes da captura direta do SIGAA.
+          <Text style={[styles.mainSubtitle, isMobile && styles.mainSubtitleMobile]}>
+            {isMobile
+              ? 'Toque nos blocos abaixo para ver os detalhes da captura direta do SIGAA.'
+              : 'Passe o mouse sobre os blocos abaixo para expandir e ver os detalhes da captura direta do SIGAA.'}
           </Text>
 
           <View style={[styles.stageContainer, isMobile && styles.stageContainerMobile]}>
@@ -489,7 +491,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.6,
   },
   mainTitleMobile: {
-    fontSize: 28,
+    fontSize: 25,
+    lineHeight: 31,
   },
   mainSubtitle: {
     fontSize: 15,
@@ -498,6 +501,11 @@ const styles = StyleSheet.create({
     maxWidth: 660,
     lineHeight: 22,
     marginBottom: 36,
+  },
+  mainSubtitleMobile: {
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 24,
   },
   stageContainer: {
     width: '100%',

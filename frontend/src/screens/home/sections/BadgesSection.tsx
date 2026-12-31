@@ -78,7 +78,7 @@ export function BadgesSection() {
   const [hoveredBadgeId, setHoveredBadgeId] = useState<string | null>(null);
 
   return (
-    <View ref={sectionRef} style={styles.section}>
+    <View ref={sectionRef} style={[styles.section, isMobile && styles.sectionMobile]}>
       <View style={styles.container}>
         {/* Tag Superior Neo-Brutal */}
         <View style={styles.tagWrapper}>
@@ -92,7 +92,7 @@ export function BadgesSection() {
           Avalie como os alunos realmente sentem.
         </Text>
 
-        <Text style={styles.sectionSubtitle}>
+        <Text style={[styles.sectionSubtitle, isMobile && styles.sectionSubtitleMobile]}>
           Chega de notas frias de 1 a 5. No UnBook, você sabe o que esperar através de uma escala de sentimentos reais, do desespero de trancamento até o SS garantido.
         </Text>
 
@@ -106,11 +106,13 @@ export function BadgesSection() {
               </Text>
             </View>
 
-            <View style={styles.scaleCenterPill}>
-              <Text style={styles.scaleCenterPillText}>
-                ESCALA GRADUADA DE SENTIMENTO DISCENTE
-              </Text>
-            </View>
+            {!isMobile ? (
+              <View style={styles.scaleCenterPill}>
+                <Text style={styles.scaleCenterPillText}>
+                  ESCALA GRADUADA DE SENTIMENTO DISCENTE
+                </Text>
+              </View>
+            ) : null}
 
             <View style={styles.scaleExtremityRight}>
               <Text style={styles.scaleExtremityRightText}>
@@ -204,6 +206,10 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
     borderBottomColor: '#1F1F1F',
   },
+  sectionMobile: {
+    paddingVertical: 48,
+    paddingHorizontal: 14,
+  },
   container: {
     width: '100%',
     maxWidth: 1360,
@@ -231,10 +237,10 @@ const styles = StyleSheet.create({
       : {}),
   },
   tagPillText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '900',
     color: '#1F1F1F',
-    letterSpacing: 1,
+    letterSpacing: 0.9,
   },
   sectionTitle: {
     fontSize: 34,
@@ -245,7 +251,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   sectionTitleMobile: {
-    fontSize: 24,
+    fontSize: 25,
+    lineHeight: 31,
   },
   sectionSubtitle: {
     fontSize: 15,
@@ -254,6 +261,11 @@ const styles = StyleSheet.create({
     maxWidth: 760,
     lineHeight: 24,
     marginBottom: 32,
+  },
+  sectionSubtitleMobile: {
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 22,
   },
 
   // Div Principal da Escala Graduada com Fundo Cinza Neo-Brutal
@@ -443,7 +455,7 @@ const styles = StyleSheet.create({
       : {}),
   },
   levelPillText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '900',
     color: '#1F1F1F',
     letterSpacing: 0.5,
@@ -489,10 +501,10 @@ const styles = StyleSheet.create({
 
   // Descrição Direta
   badgeDescription: {
-    fontSize: 12,
+    fontSize: 12.5,
     color: '#262626',
     textAlign: 'center',
-    lineHeight: 16.5,
+    lineHeight: 17.5,
     fontWeight: '500',
   },
 

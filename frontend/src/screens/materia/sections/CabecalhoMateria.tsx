@@ -80,6 +80,7 @@ interface BlocoMetricasProps {
   cor: string;
   corTexto?: string;
   icone: React.ReactNode;
+  isMobile?: boolean;
 }
 
 function BlocoMetricas({
@@ -89,7 +90,21 @@ function BlocoMetricas({
   cor,
   corTexto = theme.colors.dark,
   icone,
+  isMobile = false,
 }: BlocoMetricasProps) {
+  if (isMobile) {
+    return (
+      <View style={[styles.metricaCard, styles.metricaCardMobile, { backgroundColor: cor }]}>
+        <View style={styles.metricaIcone}>{icone}</View>
+        <Text style={[styles.metricaValorMobile, { color: corTexto }]} numberOfLines={1}>
+          {valor}
+        </Text>
+        <Text style={[styles.metricaRotuloMobile, { color: corTexto }]} numberOfLines={1}>
+          {rotulo}
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={[styles.metricaCard, { backgroundColor: cor }]}>
       <View style={styles.metricaEsquerda}>
@@ -118,12 +133,9 @@ interface CabecalhoMateriaProps {
 
 export function CabecalhoMateria({
   materia,
-  secaoAtiva = 'ementa',
-  mostrarTurmas = true,
   statusMateriaAluno = 'nao_feita',
   onAbrirJaFiz,
   onVoltar,
-  onRolarParaSecao,
 }: CabecalhoMateriaProps) {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
@@ -145,15 +157,6 @@ export function CabecalhoMateria({
     : materia.ementa || 'Ementa não informada pelo departamento no SIGAA.';
   const blocosEmenta = useMemo(() => paragrafos(textoEmenta), [textoEmenta]);
   const topicos = useMemo(() => extrairTopicos(materia), [materia]);
-
-  const linksAncora: { id: SecaoMateria; label: string }[] = [
-    { id: 'ementa', label: 'Ementa' },
-    { id: 'requisitos', label: 'Requisitos' },
-    { id: 'feedbacks', label: 'Como é cursar' },
-    { id: 'docentes', label: 'Docentes' },
-    { id: 'perguntas', label: 'Perguntas frequentes' },
-    ...(mostrarTurmas ? [{ id: 'turmas' as const, label: 'Turmas' }] : []),
-  ];
 
   return (
     <View style={styles.wrapper}>
@@ -224,57 +227,36 @@ export function CabecalhoMateria({
                     : 'UNIVERSIDADE DE BRASÍLIA'}
                 </Text>
               </View>
-
-              {/* Barra "Nesta página" + Ementa abaixo do título, dentro da mesma coluna */}
-              <View style={[styles.barraAncoras, isMobile && styles.barraAncorasMobile]}>
-                <Text style={styles.rotuloAncoras}>Nesta página</Text>
-                <View style={[styles.linksAncoras, isMobile && styles.linksAncorasMobile]}>
-                  {linksAncora.map((item) => {
-                    const ativa = secaoAtiva === item.id;
-                    return (
-                      <Pressable
-                        key={item.id}
-                        onPress={() => onRolarParaSecao?.(item.id)}
-                        style={({ pressed }) => [
-                          styles.linkAncora,
-                          ativa && styles.linkAncoraAtivo,
-                          pressed && styles.linkAncoraPressed,
-                        ]}
-                        accessibilityRole="button"
-                      >
-                        <Text style={[styles.textoAncora, ativa && styles.textoAncoraAtivo]}>
-                          {item.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
             </View>
 
             <View style={[styles.colunaMetricas, isCompacto && styles.colunaMetricasLarga]}>
-              <BlocoMetricas
-                valor={String(materia.creditos).padStart(2, '0')}
-                rotulo="CRÉDITOS"
-                subrotulo="Créditos da disciplina"
-                cor={theme.colors.warning}
-                icone={<IconeDocumento tamanho={16} cor={theme.colors.dark} />}
-              />
-              <BlocoMetricas
-                valor={`${materia.carga_horaria}h`}
-                rotulo="CARGA HORÁRIA"
-                subrotulo="Carga horária total"
-                cor={coresMateria.horas}
-                icone={<IconeRelogio tamanho={16} cor={theme.colors.dark} />}
-              />
-              <BlocoMetricas
-                valor={String(totalTurmas).padStart(2, '0')}
-                rotulo="REGISTROS DE TURMA"
-                subrotulo={`Na listagem de ${semestre}`}
-                cor={theme.colors.secondary}
-                corTexto={theme.colors.white}
-                icone={<IconeCapelo tamanho={16} cor={theme.colors.white} />}
-              />
+              <View style={isMobile ? styles.metricasMobileRow : styles.metricasDesktopStack}>
+                <BlocoMetricas
+                  valor={String(materia.creditos).padStart(2, '0')}
+                  rotulo="CRÉDITOS"
+                  subrotulo="Créditos da disciplina"
+                  cor={theme.colors.warning}
+                  isMobile={isMobile}
+                  icone={<IconeDocumento tamanho={16} cor={theme.colors.dark} />}
+                />
+                <BlocoMetricas
+                  valor={`${materia.carga_horaria}h`}
+                  rotulo={isMobile ? 'HORAS' : 'CARGA HORÁRIA'}
+                  subrotulo="Carga horária total"
+                  cor={coresMateria.horas}
+                  isMobile={isMobile}
+                  icone={<IconeRelogio tamanho={16} cor={theme.colors.dark} />}
+                />
+                <BlocoMetricas
+                  valor={String(totalTurmas).padStart(2, '0')}
+                  rotulo={isMobile ? 'TURMAS' : 'REGISTROS DE TURMA'}
+                  subrotulo={`Na listagem de ${semestre}`}
+                  cor={theme.colors.secondary}
+                  corTexto={theme.colors.white}
+                  isMobile={isMobile}
+                  icone={<IconeCapelo tamanho={16} cor={theme.colors.white} />}
+                />
+              </View>
 
               {onAbrirJaFiz ? (
                 statusMateriaAluno === 'avaliada' ? (
@@ -382,7 +364,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   capaContainerMobile: {
-    height: 145,
+    height: 116,
   },
   capaImagem: {
     width: '100%',
@@ -505,8 +487,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.7,
   },
   tituloCompacto: {
-    fontSize: 25,
-    lineHeight: 31,
+    fontSize: 22,
+    lineHeight: 27,
   },
   deptoLinha: {
     flexDirection: 'row',
@@ -526,6 +508,14 @@ const styles = StyleSheet.create({
   colunaMetricasLarga: {
     width: '100%',
   },
+  metricasDesktopStack: {
+    gap: 10,
+  },
+  metricasMobileRow: {
+    flexDirection: 'row',
+    gap: 8,
+    width: '100%',
+  },
   metricaCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -537,6 +527,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     ...sombra(3),
+  },
+  metricaCardMobile: {
+    flex: 1,
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 10,
+    gap: 4,
+  },
+  metricaValorMobile: {
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: -0.3,
+  },
+  metricaRotuloMobile: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 0.3,
   },
   metricaEsquerda: {
     flexDirection: 'row',
@@ -569,64 +578,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     opacity: 0.88,
-  },
-  barraAncoras: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginTop: 6,
-    paddingVertical: 10,
-    borderTopWidth: 1.5,
-    borderBottomWidth: 1.5,
-    borderColor: theme.colors.lightGray,
-  },
-  barraAncorasMobile: {
-    flexDirection: 'column',
-    alignItems: 'flex-start',
-    gap: 8,
-  },
-  rotuloAncoras: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: theme.colors.text.secondary,
-    marginRight: 4,
-  },
-  linksAncoras: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 16,
-  },
-  linksAncorasMobile: {
-    flexGrow: 0,
-    flexShrink: 0,
-    flexBasis: 'auto',
-    width: '100%',
-    gap: 10,
-  },
-  linkAncora: {
-    paddingVertical: 4,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
-  },
-  linkAncoraAtivo: {
-    borderBottomColor: theme.colors.dark,
-  },
-  linkAncoraPressed: {
-    opacity: 0.7,
-  },
-  textoAncora: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: theme.colors.darkCharcoal,
-  },
-  textoAncoraAtivo: {
-    fontWeight: '900',
-    color: theme.colors.dark,
   },
   botaoAlternarIA: {
     borderWidth: 1.5,

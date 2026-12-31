@@ -8,6 +8,7 @@ export interface SeasonalThemeConfig {
   label: string;
   toggleLabel: string;
   pillText: string;
+  pillTextMobile: string;
   bulbColors: readonly string[];
 }
 
@@ -19,6 +20,7 @@ const SEASONAL_THEMES: Record<SeasonalThemeId, SeasonalThemeConfig> = {
     label: 'Ano Novo 2027',
     toggleLabel: '2027',
     pillText: 'FELIZ 2027 • BEM-VINDO AO SEMESTRE 2027.1',
+    pillTextMobile: 'FELIZ 2027 • 2027.1',
     bulbColors: [
       theme.colors.warning,
       theme.colors.primary,
@@ -32,6 +34,7 @@ const SEASONAL_THEMES: Record<SeasonalThemeId, SeasonalThemeConfig> = {
     label: 'Natal UnBook',
     toggleLabel: 'Natal',
     pillText: 'BOAS FESTAS • BEM-VINDO AO SEMESTRE 2027.1',
+    pillTextMobile: 'BOAS FESTAS • 2027.1',
     bulbColors: [
       theme.colors.danger,
       theme.colors.secondary,
