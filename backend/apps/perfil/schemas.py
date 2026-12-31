@@ -63,6 +63,7 @@ class TransacaoTokenOut(Schema):
 class MinhaAvaliacaoOut(Schema):
     id: UUID
     materia_id: UUID
+    turma_id: UUID | None = None
     codigo_materia: str
     materia_nome: str
     nivel_de_ensino: str | None = None
@@ -81,3 +82,39 @@ class AtividadePerfilOut(Schema):
     unbookins: int
     transacoes: list[TransacaoTokenOut]
     avaliacoes: list[MinhaAvaliacaoOut]
+
+
+class ContextoAvaliacaoOut(Schema):
+    id: UUID
+    codigo_materia: str
+    professor_slug: str | None = None
+    turma_id: UUID | None = None
+    status_aprovacao: str
+    nota_didatica: int
+    emoji_vibe: str
+    semestre_cursado: str | None = None
+
+
+class MateriaStatusAlunoOut(Schema):
+    codigo_materia: str
+    status: str
+    mencao_obtida: str | None = None
+
+
+class ContextoAcademicoOut(Schema):
+    curso_nome: str
+    avaliacoes: list[ContextoAvaliacaoOut]
+    materias_status: list[MateriaStatusAlunoOut]
+    naturezas_curso: dict[str, str]
+
+
+class AtualizarMateriaStatusIn(Schema):
+    codigo_materia: str
+    status: str
+    mencao_obtida: str | None = None
+
+
+class AtualizarMateriaStatusOut(Schema):
+    codigo_materia: str
+    status: str | None = None
+    mencao_obtida: str | None = None

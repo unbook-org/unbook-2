@@ -60,6 +60,9 @@ class MateriaSimpleOut(Schema):
     slug: str
     creditos: int
     carga_horaria: int
+    nivel_de_ensino: Optional[str] = None
+    pre_requisitos: List[RequisitoOut] = []
+    pre_requisito_arvore: Optional[Any] = None
 
 
 class TurmaOut(Schema):
