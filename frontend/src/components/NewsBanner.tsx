@@ -12,6 +12,7 @@ import {
   ScrollView,
 } from 'react-native';
 import Svg, { Path, Line } from 'react-native-svg';
+import { CartoonButton } from './CartoonButton';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 
 // Ícone vetorial de Megafone / Alto-falante
@@ -240,12 +241,16 @@ export function NewsBanner({
               </View>
             </ScrollView>
 
-            <Pressable
-              style={styles.modalConfirmBtn}
+            <CartoonButton
+              variant="dark"
+              size="md"
+              fullWidth
+              uppercase={false}
+              style={styles.modalConfirmBtnSpacing}
               onPress={() => setIsModalOpen(false)}
             >
-              <Text style={styles.modalConfirmBtnText}>Continuar explorando</Text>
-            </Pressable>
+              Continuar explorando
+            </CartoonButton>
           </Pressable>
         </Pressable>
       </Modal>
@@ -446,23 +451,7 @@ const styles = StyleSheet.create({
     color: '#4B5563',
     lineHeight: 18,
   },
-  modalConfirmBtn: {
-    backgroundColor: '#1F1F1F',
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 4,
-    paddingVertical: 12,
-    alignItems: 'center',
+  modalConfirmBtnSpacing: {
     marginTop: 12,
-    ...(Platform.OS === 'web'
-      ? ({
-          cursor: 'pointer',
-        } as any)
-      : {}),
-  },
-  modalConfirmBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 14,
   },
 });

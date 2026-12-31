@@ -17,6 +17,8 @@ import type { AutocompleteTurmaItem } from "./src/services/api";
 import { AuthScreen, type ModoAuth } from "./src/screens/auth";
 import { PerfilScreen } from "./src/screens/perfil";
 import { AuthProvider } from "./src/contexts/AuthContext";
+import { AccessibilityProvider } from "./src/contexts/AccessibilityContext";
+import { CartoonAnimationStyles } from "./src/components/CartoonAnimationStyles";
 import {
   PageColorTransition,
   type PageColorTransitionHandle,
@@ -33,6 +35,8 @@ interface TurmaSelecionada {
   nivel: NivelEnsino;
   professorSlug: string | null;
   turmaId: string | null;
+  abrirAvaliacao?: boolean;
+  semestreInicial?: string | null;
 }
 
 export type TipoTela =
@@ -287,13 +291,17 @@ function atualizarUrlNavegador(novaUrl: string, substituir = false) {
   } else {
     window.history.pushState({}, "", novaUrl);
   }
+  window.dispatchEvent(new Event("unbook:routechange"));
 }
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AppConteudo />
-    </AuthProvider>
+    <AccessibilityProvider>
+      <AuthProvider>
+        <CartoonAnimationStyles />
+        <AppConteudo />
+      </AuthProvider>
+    </AccessibilityProvider>
   );
 }
 
@@ -525,6 +533,36 @@ function AppConteudo() {
     [executarComTransicao],
   );
 
+  const selecionarTurmaPorContexto = useCallback(
+    (
+      codigoMateria: string,
+      nivel: NivelEnsino,
+      professorSlug?: string | null,
+      turmaId?: string | null,
+      opcoes?: {
+        abrirAvaliacao?: boolean;
+        semestreInicial?: string | null;
+      },
+    ) => {
+      const codigoFormatado = codigoMateria.trim().toUpperCase();
+      const profSlug = professorSlug ?? null;
+      executarComTransicao(() => {
+        setTelaAtiva("turma");
+        setProfessorIdentifier(null);
+        setTurmaSelecionada({
+          codigoMateria: codigoFormatado,
+          nivel,
+          professorSlug: profSlug,
+          turmaId: turmaId ?? null,
+          abrirAvaliacao: opcoes?.abrirAvaliacao,
+          semestreInicial: opcoes?.semestreInicial ?? null,
+        });
+        atualizarUrlNavegador(construirUrlTurma(codigoFormatado, nivel, profSlug));
+      });
+    },
+    [executarComTransicao],
+  );
+
   const voltarDaTurma = useCallback(() => {
     executarComTransicao(() => {
       const alvo = turmaSelecionada;
@@ -664,6 +702,19 @@ function AppConteudo() {
           onAbrirMateria={(codigo, nivelRaw) =>
             selecionarMateria(codigo, nivelDaApi(nivelRaw) ?? NIVEL_PADRAO)
           }
+          onAbrirTurmaAvaliada={(av) => {
+            const nivel = nivelDaApi(av.nivel_de_ensino) ?? NIVEL_PADRAO;
+            if (av.professor_slug || av.turma_id) {
+              selecionarTurmaPorContexto(
+                av.codigo_materia,
+                nivel,
+                av.professor_slug,
+                av.turma_id,
+              );
+            } else {
+              selecionarMateria(av.codigo_materia, nivel);
+            }
+          }}
         />
       )}
 
@@ -677,6 +728,18 @@ function AppConteudo() {
           onSelectTurma={(turmaClicada) =>
             selecionarTurma(turmaClicada, materia.codigo, materia.nivel)
           }
+          onSelectTurmaDocente={(codigoMat, nivelMat, profSlug, opts) =>
+            selecionarTurmaPorContexto(
+              codigoMat,
+              nivelMat,
+              profSlug,
+              opts?.turmaId ?? null,
+              {
+                abrirAvaliacao: opts?.abrirAvaliacao,
+                semestreInicial: opts?.semestreInicial,
+              },
+            )
+          }
           onNavigateLogin={navegarParaLogin}
           onNavigateCadastro={navegarParaCadastro}
         />
@@ -688,7 +751,10 @@ function AppConteudo() {
           nivel={turmaSelecionada.nivel}
           professorSlug={turmaSelecionada.professorSlug}
           turmaInicialId={turmaSelecionada.turmaId}
+          abrirAvaliacaoInicial={turmaSelecionada.abrirAvaliacao}
+          semestreInicial={turmaSelecionada.semestreInicial}
           onVoltarParaMateria={voltarDaTurma}
+          onNavigateHome={voltarParaHome}
           onSelectProfessor={selecionarProfessor}
           onNavigateGrade={navegarParaGrade}
           onNavigateLogin={navegarParaLogin}
@@ -701,7 +767,19 @@ function AppConteudo() {
           identifier={professorIdentifier}
           origemNome={origemProfessorNome}
           onVoltar={voltarDoProfessor}
-          onSelectMateria={(codigo) => selecionarMateria(codigo)}
+          onNavigateHome={voltarParaHome}
+          onSelectMateria={(codigo, nivelRaw) =>
+            selecionarMateria(codigo, nivelDaApi(nivelRaw) ?? NIVEL_PADRAO)
+          }
+          onSelectTurmaDocente={(codigo, profSlug, turmaId, nivelRaw) =>
+            selecionarTurmaPorContexto(
+              codigo,
+              nivelDaApi(nivelRaw) ?? NIVEL_PADRAO,
+              profSlug,
+              turmaId,
+            )
+          }
+          onNavigateLogin={navegarParaLogin}
         />
       )}
 

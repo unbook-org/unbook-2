@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Coffee } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
+import { CartoonButton } from './CartoonButton';
 import { UnbookLogo } from './UnbookLogo';
 
 function GithubIcon({ size = 18, color = '#1F1F1F' }: { size?: number; color?: string }) {
@@ -29,9 +30,10 @@ function GithubIcon({ size = 18, color = '#1F1F1F' }: { size?: number; color?: s
 interface FooterLinkProps {
   label: string;
   onPress: () => void;
+  isMobile?: boolean;
 }
 
-function FooterLink({ label, onPress }: FooterLinkProps) {
+function FooterLink({ label, onPress, isMobile = false }: FooterLinkProps) {
   const [hovered, setHovered] = useState(false);
 
   return (
@@ -40,7 +42,7 @@ function FooterLink({ label, onPress }: FooterLinkProps) {
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
-      style={styles.linkPressable}
+      style={[styles.linkPressable, isMobile && styles.linkPressableMobile]}
     >
       <Text style={[styles.linkText, hovered && styles.linkTextHovered]}>
         {label}
@@ -58,10 +60,9 @@ export interface FooterProps {
 
 export function Footer({ onPressSchedule, onPressAbout, onPressHowItWorks, onPressDonate }: FooterProps = {}) {
   const { width } = useWindowDimensions();
-  const isMobile = width < 640;
-  const isTablet = width >= 640 && width < 1024;
-
-  const [githubBtnHovered, setGithubBtnHovered] = useState(false);
+  const isMobile = width < 768;
+  const isNarrowMobile = width < 380;
+  const isTablet = width >= 768 && width < 1024;
 
   const handleOpenUrl = (url: string) => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -78,63 +79,86 @@ export function Footer({ onPressSchedule, onPressAbout, onPressHowItWorks, onPre
   };
 
   return (
-    <View style={styles.footerWrapper}>
+    <View style={[styles.footerWrapper, isMobile && styles.footerWrapperMobile]}>
       <View style={styles.container}>
         {/* Topo do Footer: Identidade e Botão GitHub */}
         <View style={[styles.topRow, isMobile && styles.topRowMobile]}>
           <View style={styles.brandBox}>
             <Pressable onPress={handleScrollToTop} style={styles.logoBtn}>
-              <UnbookLogo width={146} showBadge={false} />
+              <UnbookLogo width={isMobile ? 132 : 146} showBadge={false} />
             </Pressable>
             <Text style={styles.brandTagline}>
               A plataforma comunitária para planejar sua trajetória acadêmica na UnB com transparência e sem estresse.
             </Text>
           </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Ver repositório no GitHub"
-            onPress={() => handleOpenUrl('https://github.com/unbook-org/unbook-2')}
-            onHoverIn={() => setGithubBtnHovered(true)}
-            onHoverOut={() => setGithubBtnHovered(false)}
-            style={({ pressed }) => [
-              styles.githubActionBtn,
-              githubBtnHovered && styles.githubActionBtnHovered,
-              pressed && styles.githubActionBtnPressed,
+          <View
+            style={[
+              styles.footerActionsRow,
+              isMobile && styles.footerActionsRowMobile,
             ]}
           >
-            <GithubIcon size={18} color="#FFFFFF" />
-            <Text style={styles.githubActionBtnText}>REPOSITÓRIO NO GITHUB</Text>
-          </Pressable>
-          {onPressDonate && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Apoiar o UnBook com um café"
-              onPress={onPressDonate}
-              style={styles.donateFooterBtn}
+            <CartoonButton
+              variant="dark"
+              size={isMobile ? 'md' : 'sm'}
+              fullWidth={isMobile}
+              leftIcon={<GithubIcon size={16} color="#FFFFFF" />}
+              accessibilityLabel="Ver repositório no GitHub"
+              onPress={() => handleOpenUrl('https://github.com/unbook-org/unbook-2')}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Coffee size={15} color="#1F1F1F" strokeWidth={2.5} />
-                <Text style={styles.donateFooterBtnText}>DOE UM CAFÉ</Text>
-              </View>
-            </Pressable>
-          )}
+              Repositório no GitHub
+            </CartoonButton>
+            {onPressDonate && (
+              <CartoonButton
+                variant="warning"
+                size={isMobile ? 'md' : 'sm'}
+                fullWidth={isMobile}
+                leftIcon={<Coffee size={15} color="#1F1F1F" strokeWidth={2.5} />}
+                accessibilityLabel="Apoiar o UnBook com um café"
+                onPress={onPressDonate}
+              >
+                Doe um Café
+              </CartoonButton>
+            )}
+          </View>
         </View>
 
-        <View style={styles.divider} />
+        <View style={[styles.divider, isMobile && styles.dividerMobile]} />
 
         {/* 4 Colunas Profissionais de Navegação */}
         <View
           style={[
             styles.columnsGrid,
             isTablet && styles.columnsGridTablet,
-            isMobile && styles.columnsGridMobile,
+            isMobile &&
+              (Platform.OS === 'web'
+                ? ({
+                    display: 'grid',
+                    gridTemplateColumns: isNarrowMobile
+                      ? '1fr'
+                      : 'repeat(2, minmax(0, 1fr))',
+                    gap: '24px 16px',
+                  } as object)
+                : styles.columnsGridMobileNative),
           ]}
         >
           {/* Coluna 1: Plataforma */}
-          <View style={styles.col}>
-            <Text style={styles.colHeading}>PLATAFORMA</Text>
+          <View
+            style={[
+              styles.col,
+              !isMobile && styles.colDesktop,
+              isMobile && styles.colMobile,
+              isMobile &&
+                Platform.OS !== 'web' && {
+                  width: isNarrowMobile ? '100%' : '47%',
+                },
+            ]}
+          >
+            <Text style={[styles.colHeading, isMobile && styles.colHeadingMobile]}>
+              PLATAFORMA
+            </Text>
             <FooterLink
+              isMobile={isMobile}
               label="Planejador de Grade"
               onPress={() => {
                 if (onPressSchedule) {
@@ -147,104 +171,160 @@ export function Footer({ onPressSchedule, onPressAbout, onPressHowItWorks, onPre
               }}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Como Funciona"
               onPress={() => onPressHowItWorks ? onPressHowItWorks() : handleOpenUrl('/como-funciona')}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Como Ajudar / Apoiar"
               onPress={() => onPressDonate ? onPressDonate() : handleOpenUrl('/como-ajudar')}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Catálogo SIGAA UnB"
               onPress={() => handleOpenUrl('https://sigaa.unb.br/sigaa/')}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Avaliações Anônimas"
               onPress={handleScrollToTop}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Estatísticas dos Docentes"
               onPress={handleScrollToTop}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Badges Comunitárias"
               onPress={handleScrollToTop}
             />
           </View>
 
           {/* Coluna 2: Transparência */}
-          <View style={styles.col}>
-            <Text style={styles.colHeading}>TRANSPARÊNCIA</Text>
+          <View
+            style={[
+              styles.col,
+              !isMobile && styles.colDesktop,
+              isMobile && styles.colMobile,
+              isMobile &&
+                Platform.OS !== 'web' && {
+                  width: isNarrowMobile ? '100%' : '47%',
+                },
+            ]}
+          >
+            <Text style={[styles.colHeading, isMobile && styles.colHeadingMobile]}>
+              TRANSPARÊNCIA
+            </Text>
             <FooterLink
+              isMobile={isMobile}
               label="Garantia de Anonimato"
               onPress={() => handleOpenUrl('https://github.com/unbook-org/unbook-2/blob/main/README.md')}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Moderação Anti-Danos"
               onPress={() => handleOpenUrl('https://github.com/unbook-org/unbook-2')}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Critérios de Menções"
               onPress={handleScrollToTop}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Dados Abertos"
               onPress={() => handleOpenUrl('https://github.com/unbook-org/unbook-2')}
             />
           </View>
 
           {/* Coluna 3: Links Oficiais UnB */}
-          <View style={styles.col}>
-            <Text style={styles.colHeading}>LINKS OFICIAIS UNB</Text>
+          <View
+            style={[
+              styles.col,
+              !isMobile && styles.colDesktop,
+              isMobile && styles.colMobile,
+              isMobile &&
+                Platform.OS !== 'web' && {
+                  width: isNarrowMobile ? '100%' : '47%',
+                },
+            ]}
+          >
+            <Text style={[styles.colHeading, isMobile && styles.colHeadingMobile]}>
+              LINKS OFICIAIS UNB
+            </Text>
             <FooterLink
+              isMobile={isMobile}
               label="SIGAA UnB"
               onPress={() => handleOpenUrl('https://sigaa.unb.br/sigaa/')}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Matrícula Web"
               onPress={() => handleOpenUrl('https://sigaa.unb.br/')}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Aprender 3 (Moodle)"
               onPress={() => handleOpenUrl('https://aprender3.unb.br/')}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Restaurante Universitário (RU)"
               onPress={() => handleOpenUrl('https://ru.unb.br/')}
             />
           </View>
 
           {/* Coluna 4: Comunidade */}
-          <View style={styles.col}>
-            <Text style={styles.colHeading}>COMUNIDADE</Text>
+          <View
+            style={[
+              styles.col,
+              !isMobile && styles.colDesktop,
+              isMobile && styles.colMobile,
+              isMobile &&
+                Platform.OS !== 'web' && {
+                  width: isNarrowMobile ? '100%' : '47%',
+                },
+            ]}
+          >
+            <Text style={[styles.colHeading, isMobile && styles.colHeadingMobile]}>
+              COMUNIDADE
+            </Text>
             <FooterLink
+              isMobile={isMobile}
               label="Documentação Técnica"
               onPress={() => handleOpenUrl('/docs')}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Painel Administrativo"
               onPress={() => handleOpenUrl('/admin')}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Contribuir no Projeto"
               onPress={() => handleOpenUrl('https://github.com/unbook-org/unbook-2/blob/main/CONTRIBUTING.md')}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Reportar Bug ou Inconsistência"
               onPress={() => handleOpenUrl('https://github.com/unbook-org/unbook-2/issues')}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Diretrizes Discentes"
               onPress={() => handleOpenUrl('https://github.com/unbook-org/unbook-2')}
             />
             <FooterLink
+              isMobile={isMobile}
               label="Sobre os Desenvolvedores"
               onPress={() => handleOpenUrl('https://github.com/unbook-org/unbook-2')}
             />
           </View>
         </View>
 
-        <View style={styles.divider} />
+        <View style={[styles.divider, isMobile && styles.dividerMobile]} />
 
         {/* Linha Final: Copyright & Disclaimer */}
         <View style={[styles.bottomRow, isMobile && styles.bottomRowMobile]}>
@@ -269,6 +349,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     alignItems: 'center',
     width: '100%',
+  },
+  footerWrapperMobile: {
+    paddingVertical: 36,
+    paddingHorizontal: 18,
   },
   container: {
     width: '100%',
@@ -303,68 +387,26 @@ const styles = StyleSheet.create({
     color: '#4B5563',
     lineHeight: 22,
   },
-  githubActionBtn: {
-    backgroundColor: '#1F1F1F',
-    borderRadius: 3,
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    paddingVertical: 12,
-    paddingHorizontal: 20,
+  footerActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
+    flexWrap: 'wrap',
+  },
+  footerActionsRowMobile: {
+    width: '100%',
+    flexDirection: 'column',
+    alignItems: 'stretch',
     gap: 10,
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 3,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '3px 3px 0px #1F1F1F',
-          cursor: 'pointer',
-          transition: 'all 0.15s ease',
-        } as any)
-      : {}),
-  },
-  githubActionBtnHovered: {
-    backgroundColor: '#1349EB',
-    transform: [{ translateY: -2 }],
-    boxShadow: '4.5px 4.5px 0px #1F1F1F',
-  },
-  donateFooterBtn: {
-    backgroundColor: '#F1C321',
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    marginLeft: 12,
-    shadowColor: '#000000',
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-  },
-  donateFooterBtnText: {
-    color: '#1F1F1F',
-    fontWeight: '900',
-    fontSize: 12,
-    letterSpacing: 0.5,
-  },
-  githubActionBtnPressed: {
-    transform: [{ translateX: 2 }, { translateY: 2 }],
-    boxShadow: '1px 1px 0px #1F1F1F',
-  },
-  githubActionBtnText: {
-    fontSize: 12.5,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: 0.8,
   },
   divider: {
     width: '100%',
     height: 1.5,
     backgroundColor: '#E5E7EB',
     marginVertical: 28,
+  },
+  dividerMobile: {
+    marginVertical: 20,
   },
 
   // Colunas
@@ -378,13 +420,21 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 28,
   },
-  columnsGridMobile: {
-    flexDirection: 'column',
-    gap: 24,
+  columnsGridMobileNative: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 16,
   },
   col: {
+    minWidth: 0,
+  },
+  colDesktop: {
     flex: 1,
     minWidth: 160,
+  },
+  colMobile: {
+    minWidth: 0,
+    width: '100%',
   },
   colHeading: {
     fontSize: 12,
@@ -393,6 +443,9 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     marginBottom: 16,
   },
+  colHeadingMobile: {
+    marginBottom: 10,
+  },
   linkPressable: {
     paddingVertical: 6,
     ...(Platform.OS === 'web'
@@ -400,6 +453,9 @@ const styles = StyleSheet.create({
           cursor: 'pointer',
         } as any)
       : {}),
+  },
+  linkPressableMobile: {
+    paddingVertical: 7,
   },
   linkText: {
     fontSize: 13.5,
