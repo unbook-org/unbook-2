@@ -5,6 +5,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import {
@@ -143,16 +144,157 @@ export function PainelFiltrosBusca({
 
   return (
     <View style={styles.trayContent}>
-      <View style={styles.trayHeaderRow}>
-        <View style={styles.trayHeaderLeft}>
-          <View style={styles.tagBadge}>
-            <Text style={styles.tagBadgeText}>FILTROS DA PESQUISA</Text>
+      {/* Linha 1: Departamento | Seu Curso */}
+      <View style={[styles.gridRow, isMobile && styles.gridRowMobile]}>
+        <View style={[styles.gridCol, styles.gridColTopLeft]}>
+          <Text style={styles.blocoLabel}>DEPARTAMENTO</Text>
+          <View style={styles.deptoRow}>
+            <Pressable
+              onPress={() => setShowDeptSelector((prev) => !prev)}
+              accessibilityRole="button"
+              accessibilityLabel="Escolher departamento da UnB"
+              style={({ pressed }) => [
+                styles.deptBtn,
+                departamentoId !== null && styles.deptBtnAtivo,
+                pressed && styles.filterChipPressed,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.deptBtnText,
+                  departamentoId !== null && styles.deptBtnTextAtivo,
+                ]}
+                numberOfLines={1}
+              >
+                {departamentosCarregando
+                  ? 'Carregando...'
+                  : deptoSelecionado
+                    ? `${deptoSelecionado.codigo} — ${formatarNomeDepartamentoLimpo(deptoSelecionado.nome)}`
+                    : 'Todos os departamentos'}
+              </Text>
+              <Text
+                style={[
+                  styles.deptBtnArrow,
+                  departamentoId !== null && styles.deptBtnTextAtivo,
+                ]}
+              >
+                {showDeptSelector ? '▲' : '▼'}
+              </Text>
+            </Pressable>
+
+            {departamentoId !== null ? (
+              <Pressable
+                onPress={() => onChangeDepartamento(null)}
+                accessibilityRole="button"
+                accessibilityLabel="Limpar departamento"
+                style={({ pressed }) => [styles.clearMiniBtn, pressed && styles.filterChipPressed]}
+              >
+                <X size={13} color={theme.colors.dark} strokeWidth={2.5} />
+              </Pressable>
+            ) : null}
           </View>
-          <Text style={styles.traySubtitle}>
-            Refine por departamento, nível, horas ou informe seu curso.
-          </Text>
+
+          {showDeptSelector ? (
+            <View style={styles.deptDropdownWrap}>
+              <SeletorDepartamento
+                departamentos={departamentos}
+                selecionadoId={departamentoId}
+                onSelecionar={(id) => {
+                  onChangeDepartamento(id);
+                  setShowDeptSelector(false);
+                }}
+                carregando={departamentosCarregando}
+                erro={departamentosErro}
+              />
+            </View>
+          ) : null}
         </View>
-        {filtrosAtivosCount > 0 ? (
+
+        <View style={[styles.gridCol, styles.gridColTopRight]}>
+          <View style={styles.blocoLabelRow}>
+            <Text style={styles.blocoLabel}>SEU CURSO</Text>
+            <View style={styles.microChipsInline}>
+              <View style={styles.naturezaChipDisabled}>
+                <Text style={styles.naturezaChipDisabledText}>Obrig.</Text>
+              </View>
+              <View style={styles.naturezaChipDisabled}>
+                <Text style={styles.naturezaChipDisabledText}>Opt.</Text>
+              </View>
+              <View style={styles.emBreveBadge}>
+                <Text style={styles.emBreveBadgeText}>EM BREVE</Text>
+              </View>
+            </View>
+          </View>
+
+          <SeletorCurso
+            valor={cursoSelecionado}
+            onSelecionar={onChangeCurso}
+            placeholder="Selecione seu curso da UnB"
+            compacto
+            allowClear
+          />
+        </View>
+      </View>
+
+      {/* Linha 2: Nível de Ensino | Carga Horária */}
+      <View style={[styles.gridRow, isMobile && styles.gridRowMobile]}>
+        <View style={styles.gridCol}>
+          <Text style={styles.blocoLabel}>NÍVEL DE ENSINO</Text>
+          <View style={styles.chipsGroup}>
+            {OPCOES_NIVEL_ENSINO.map((opcao) => {
+              const ativo = nivelEnsino === opcao.slug;
+              return (
+                <Pressable
+                  key={opcao.slug ?? 'todos'}
+                  onPress={() => onChangeNivel(ativo && opcao.slug !== null ? null : opcao.slug)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filtrar nível ${opcao.label}`}
+                  style={({ pressed }) => [
+                    styles.filterChip,
+                    ativo && styles.filterChipGreenAtivo,
+                    pressed && styles.filterChipPressed,
+                  ]}
+                >
+                  <Text style={[styles.filterChipText, ativo && styles.filterChipTextAtivo]}>
+                    {opcao.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={styles.gridCol}>
+          <Text style={styles.blocoLabel}>CARGA HORÁRIA</Text>
+          <View style={styles.chipsGroup}>
+            {OPCOES_CARGA_HORARIA.map((opcao) => {
+              const ativo = cargaHoraria === opcao.valor;
+              return (
+                <Pressable
+                  key={opcao.valor ?? 'todas'}
+                  onPress={() =>
+                    onChangeCargaHoraria(ativo && opcao.valor !== null ? null : opcao.valor)
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filtrar carga horária ${opcao.label}`}
+                  style={({ pressed }) => [
+                    styles.filterChip,
+                    ativo && styles.filterChipPurpleAtivo,
+                    pressed && styles.filterChipPressed,
+                  ]}
+                >
+                  <Text style={[styles.filterChipText, ativo && styles.filterChipTextAtivo]}>
+                    {opcao.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      </View>
+
+      {filtrosAtivosCount > 0 ? (
+        <View style={styles.footerLimparRow}>
           <Pressable
             onPress={onLimparTodos}
             accessibilityRole="button"
@@ -160,166 +302,131 @@ export function PainelFiltrosBusca({
             style={({ pressed }) => [styles.limparTudoBtn, pressed && styles.filterChipPressed]}
           >
             <X size={12} color="#DC2626" strokeWidth={2.5} />
-            <Text style={styles.limparTudoText}>Limpar tudo ({filtrosAtivosCount})</Text>
+            <Text style={styles.limparTudoText}>{`Limpar filtros (${filtrosAtivosCount})`}</Text>
           </Pressable>
-        ) : null}
-      </View>
-
-      {/* 1. Departamento */}
-      <View style={styles.blocoFiltro}>
-        <Text style={styles.blocoLabel}>DEPARTAMENTO</Text>
-        <View style={[styles.deptoRow, isMobile && styles.deptoRowMobile]}>
-          <Pressable
-            onPress={() => setShowDeptSelector((prev) => !prev)}
-            accessibilityRole="button"
-            accessibilityLabel="Escolher departamento da UnB"
-            style={({ pressed }) => [
-              styles.deptBtn,
-              departamentoId !== null && styles.deptBtnAtivo,
-              pressed && styles.filterChipPressed,
-            ]}
-          >
-            <Text
-              style={[
-                styles.deptBtnText,
-                departamentoId !== null && styles.deptBtnTextAtivo,
-              ]}
-              numberOfLines={1}
-            >
-              {departamentosCarregando
-                ? 'Carregando departamentos...'
-                : deptoSelecionado
-                  ? `${deptoSelecionado.codigo} — ${formatarNomeDepartamentoLimpo(deptoSelecionado.nome)}`
-                  : 'Filtrar por Departamento UnB'}
-            </Text>
-            <Text
-              style={[
-                styles.deptBtnArrow,
-                departamentoId !== null && styles.deptBtnTextAtivo,
-              ]}
-            >
-              {showDeptSelector ? '▲' : '▼'}
-            </Text>
-          </Pressable>
-
-          {departamentoId !== null ? (
-            <Pressable
-              onPress={() => onChangeDepartamento(null)}
-              accessibilityRole="button"
-              accessibilityLabel="Limpar departamento"
-              style={({ pressed }) => [styles.clearMiniBtn, pressed && styles.filterChipPressed]}
-            >
-              <X size={13} color={theme.colors.dark} strokeWidth={2.5} />
-              <Text style={styles.clearMiniBtnText}>Limpar</Text>
-            </Pressable>
-          ) : null}
         </View>
-
-        {showDeptSelector ? (
-          <View style={styles.deptDropdownWrap}>
-            <SeletorDepartamento
-              departamentos={departamentos}
-              selecionadoId={departamentoId}
-              onSelecionar={(id) => {
-                onChangeDepartamento(id);
-                setShowDeptSelector(false);
-              }}
-              carregando={departamentosCarregando}
-              erro={departamentosErro}
-            />
-          </View>
-        ) : null}
-      </View>
-
-      {/* 2. Nível de Ensino */}
-      <View style={styles.blocoFiltro}>
-        <Text style={styles.blocoLabel}>NÍVEL DE ENSINO</Text>
-        <View style={styles.chipsGroup}>
-          {OPCOES_NIVEL_ENSINO.map((opcao) => {
-            const ativo = nivelEnsino === opcao.slug;
-            return (
-              <Pressable
-                key={opcao.slug ?? 'todos'}
-                onPress={() => onChangeNivel(ativo && opcao.slug !== null ? null : opcao.slug)}
-                accessibilityRole="button"
-                accessibilityLabel={`Filtrar nível ${opcao.label}`}
-                style={({ pressed }) => [
-                  styles.filterChip,
-                  ativo && styles.filterChipGreenAtivo,
-                  pressed && styles.filterChipPressed,
-                ]}
-              >
-                <Text style={[styles.filterChipText, ativo && styles.filterChipTextAtivo]}>
-                  {opcao.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* 3. Carga Horária (Horas) */}
-      <View style={styles.blocoFiltro}>
-        <Text style={styles.blocoLabel}>CARGA HORÁRIA (HORAS)</Text>
-        <View style={styles.chipsGroup}>
-          {OPCOES_CARGA_HORARIA.map((opcao) => {
-            const ativo = cargaHoraria === opcao.valor;
-            return (
-              <Pressable
-                key={opcao.valor ?? 'todas'}
-                onPress={() =>
-                  onChangeCargaHoraria(ativo && opcao.valor !== null ? null : opcao.valor)
-                }
-                accessibilityRole="button"
-                accessibilityLabel={`Filtrar carga horária ${opcao.label}`}
-                style={({ pressed }) => [
-                  styles.filterChip,
-                  ativo && styles.filterChipPurpleAtivo,
-                  pressed && styles.filterChipPressed,
-                ]}
-              >
-                <Text style={[styles.filterChipText, ativo && styles.filterChipTextAtivo]}>
-                  {opcao.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* 4. Curso e Matriz (Obrigatórias / Optativas — Em breve) */}
-      <View style={styles.blocoFiltro}>
-        <View style={styles.blocoLabelRow}>
-          <Text style={styles.blocoLabel}>SEU CURSO & MATRIZ</Text>
-          <View style={styles.emBreveBadge}>
-            <Text style={styles.emBreveBadgeText}>EM BREVE</Text>
-          </View>
-        </View>
-
-        <SeletorCurso
-          valor={cursoSelecionado}
-          onSelecionar={onChangeCurso}
-          placeholder="Selecione seu curso da UnB para personalizar"
-          compacto
-          allowClear
-        />
-
-        <View style={styles.naturezaRow}>
-          <View style={styles.naturezaChipDisabled}>
-            <Text style={styles.naturezaChipDisabledText}>Obrigatórias</Text>
-          </View>
-          <View style={styles.naturezaChipDisabled}>
-            <Text style={styles.naturezaChipDisabledText}>Optativas</Text>
-          </View>
-          <Text style={styles.naturezaHelper}>
-            {cursoSelecionado
-              ? `Curso selecionado: ${cursoSelecionado}. Indicação de obrigatórias e optativas chega em breve.`
-              : 'Selecione seu curso — em breve vamos indicar obrigatórias e optativas da sua matriz.'}
-          </Text>
-        </View>
-      </View>
+      ) : null}
     </View>
   );
+}
+
+export type ItemBuscaMesclado =
+  | { kind: 'materia'; item: AutocompleteMateriaItem }
+  | { kind: 'turma'; item: AutocompleteTurmaItem }
+  | { kind: 'professor'; item: AutocompleteProfessorItem };
+
+function normalizarBusca(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+export function mesclarResultadosInteligentes({
+  termo,
+  intencao = 'geral',
+  disciplinas,
+  turmas,
+  docentes,
+  maxItems,
+}: {
+  termo: string;
+  intencao?: 'docente' | 'disciplina' | 'turma' | 'geral';
+  disciplinas: AutocompleteMateriaItem[];
+  turmas: AutocompleteTurmaItem[];
+  docentes: AutocompleteProfessorItem[];
+  maxItems: number;
+}): ItemBuscaMesclado[] {
+  const q = normalizarBusca(termo);
+  const bonusBase = {
+    docente: { materia: 10, turma: 22, professor: 35 },
+    turma: { materia: 22, turma: 35, professor: 8 },
+    disciplina: { materia: 35, turma: 22, professor: 10 },
+    geral: { materia: 20, turma: 14, professor: 18 },
+  }[intencao];
+
+  type Scored = { entry: ItemBuscaMesclado; score: number };
+  const scored: Scored[] = [];
+
+  disciplinas.forEach((item, idx) => {
+    const cod = normalizarBusca(item.codigo_materia);
+    const nome = normalizarBusca(item.nome);
+    let score = bonusBase.materia - idx * 7;
+    if (q) {
+      if (cod === q || nome === q) score += 45;
+      else if (cod.startsWith(q) || nome.startsWith(q)) score += 20;
+      else if (cod.includes(q) || nome.includes(q)) score += 8;
+    }
+    scored.push({ entry: { kind: 'materia', item }, score });
+  });
+
+  turmas.forEach((item, idx) => {
+    const cod = normalizarBusca(item.materia.codigo_materia);
+    const nome = normalizarBusca(item.materia.nome);
+    const hor = normalizarBusca(item.horario_bruto ?? '');
+    const profs = normalizarBusca(
+      (item.professores ?? []).map((p) => p.nome_completo).join(' ') +
+        ' ' +
+        (item.professor?.nome_completo ?? ''),
+    );
+    let score = bonusBase.turma - idx * 7;
+    if (q) {
+      if (cod === q || hor === q) score += 42;
+      else if (cod.startsWith(q) || hor.includes(q) || nome.startsWith(q)) score += 18;
+      else if (profs.includes(q)) score += 16;
+      else if (nome.includes(q)) score += 7;
+    }
+    scored.push({ entry: { kind: 'turma', item }, score });
+  });
+
+  docentes.forEach((item, idx) => {
+    const nome = normalizarBusca(item.nome_completo);
+    let score = bonusBase.professor - idx * 7;
+    if (q) {
+      if (nome === q) score += 45;
+      else if (nome.startsWith(q)) score += 22;
+      else if (nome.includes(q)) score += 10;
+    }
+    scored.push({ entry: { kind: 'professor', item }, score });
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+
+  const escolhidos: ItemBuscaMesclado[] = [];
+  const usados = new Set<number>();
+
+  // Garante representação do topo de cada tipo disponível quando cabe no limite
+  const primeiroPorTipo = (kind: ItemBuscaMesclado['kind']) =>
+    scored.findIndex((s) => s.entry.kind === kind);
+
+  const indicesTopo = [
+    primeiroPorTipo('materia'),
+    primeiroPorTipo('turma'),
+    primeiroPorTipo('professor'),
+  ]
+    .filter((i) => i >= 0)
+    .sort((a, b) => a - b);
+
+  // Primeiro adiciona o melhor global e os primeiros de cada tipo se maxItems >= 3
+  if (maxItems >= 3 && indicesTopo.length > 1) {
+    for (const idx of indicesTopo) {
+      if (escolhidos.length >= maxItems) break;
+      if (!usados.has(idx)) {
+        usados.add(idx);
+        escolhidos.push(scored[idx].entry);
+      }
+    }
+  }
+
+  for (let i = 0; i < scored.length && escolhidos.length < maxItems; i++) {
+    if (!usados.has(i)) {
+      usados.add(i);
+      escolhidos.push(scored[i].entry);
+    }
+  }
+
+  return escolhidos;
 }
 
 export function ItemMateriaCard({
@@ -327,15 +434,19 @@ export function ItemMateriaCard({
   isLast = false,
   isSelected = false,
   showEmenta = false,
+  showTypeBadge = false,
   onPress,
 }: {
   materia: AutocompleteMateriaItem;
   isLast?: boolean;
   isSelected?: boolean;
   showEmenta?: boolean;
+  showTypeBadge?: boolean;
   onPress: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
+  const { width } = useWindowDimensions();
+  const isMobile = width < 640;
   const nomeFormatado = formatarNomeProfessor(materia.nome);
   const deptoFormatado = materia.departamento
     ? formatarNomeDepartamentoLimpo(materia.departamento.nome)
@@ -349,6 +460,7 @@ export function ItemMateriaCard({
       onHoverOut={() => setHovered(false)}
       style={({ pressed }) => [
         styles.itemCard,
+        isMobile && styles.itemCardMobile,
         !isLast && styles.itemCardDivider,
         isSelected && styles.itemCardSelectedGreen,
         hovered && styles.itemCardHovered,
@@ -357,15 +469,26 @@ export function ItemMateriaCard({
       accessibilityRole="button"
       accessibilityLabel={`Ver detalhes de ${materia.codigo_materia} - ${nomeFormatado}`}
     >
-      <View style={[styles.codeBadge, { backgroundColor: nivelVisual.corSolida }]}>
+      <View
+        style={[
+          styles.codeBadge,
+          isMobile && styles.codeBadgeMobile,
+          { backgroundColor: nivelVisual.corSolida },
+        ]}
+      >
         <Text style={styles.codeBadgeText}>{materia.codigo_materia}</Text>
       </View>
 
       <View style={styles.detailsCol}>
-        <Text style={styles.itemTitle} numberOfLines={1}>
+        <Text style={styles.itemTitle} numberOfLines={isMobile ? 2 : 1}>
           {nomeFormatado}
         </Text>
         <View style={styles.metaRow}>
+          {showTypeBadge ? (
+            <View style={[styles.typeBadge, styles.typeBadgeGreen]}>
+              <Text style={[styles.typeBadgeText, styles.typeBadgeTextGreen]}>DISCIPLINA</Text>
+            </View>
+          ) : null}
           <View
             style={[
               styles.miniPill,
@@ -406,9 +529,15 @@ export function ItemMateriaCard({
         ) : null}
       </View>
 
-      <View style={styles.actionCol}>
-        <Text style={styles.actionTextGreen}>{isSelected ? 'ABRIR ↵' : 'VER EMENTA →'}</Text>
-      </View>
+      {!isMobile ? (
+        <View style={styles.actionCol}>
+          <View style={[styles.actionPillBtn, styles.actionPillGreen]}>
+            <Text style={[styles.actionPillText, styles.actionPillTextGreen]}>
+              {isSelected ? 'ABRIR ↵' : 'VER EMENTA →'}
+            </Text>
+          </View>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -417,14 +546,18 @@ export function ItemTurmaCard({
   turma,
   isLast = false,
   isSelected = false,
+  showTypeBadge = false,
   onPress,
 }: {
   turma: AutocompleteTurmaItem;
   isLast?: boolean;
   isSelected?: boolean;
+  showTypeBadge?: boolean;
   onPress: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
+  const { width } = useWindowDimensions();
+  const isMobile = width < 640;
   const nomeMateria = formatarNomeProfessor(turma.materia.nome);
   const listaProfs =
     turma.professores && turma.professores.length > 0
@@ -445,6 +578,7 @@ export function ItemTurmaCard({
       onHoverOut={() => setHovered(false)}
       style={({ pressed }) => [
         styles.itemCard,
+        isMobile && styles.itemCardMobile,
         !isLast && styles.itemCardDivider,
         isSelected && styles.itemCardSelectedPurple,
         hovered && styles.itemCardHovered,
@@ -453,13 +587,19 @@ export function ItemTurmaCard({
       accessibilityRole="button"
       accessibilityLabel={`Ver turma ${turma.codigo_turma} de ${nomeMateria}`}
     >
-      <View style={[styles.codeBadge, styles.codeBadgePurple]}>
+      <View
+        style={[
+          styles.codeBadge,
+          isMobile && styles.codeBadgeMobile,
+          styles.codeBadgePurple,
+        ]}
+      >
         <Text style={styles.codeBadgeText}>{turma.materia.codigo_materia}</Text>
       </View>
 
       <View style={styles.detailsCol}>
         <View style={styles.turmaHeaderLine}>
-          <Text style={[styles.itemTitle, styles.itemTitleFlex]} numberOfLines={1}>
+          <Text style={[styles.itemTitle, styles.itemTitleFlex]} numberOfLines={isMobile ? 2 : 1}>
             {nomeMateria}
           </Text>
           <View style={styles.turmaPill}>
@@ -473,6 +613,11 @@ export function ItemTurmaCard({
         </View>
 
         <View style={styles.metaRow}>
+          {showTypeBadge ? (
+            <View style={[styles.typeBadge, styles.typeBadgePurple]}>
+              <Text style={[styles.typeBadgeText, styles.typeBadgeTextPurple]}>TURMA</Text>
+            </View>
+          ) : null}
           <View style={styles.metaInline}>
             <Users size={11} color="#4B5563" strokeWidth={2.2} />
             <Text style={styles.deptText} numberOfLines={1}>
@@ -505,9 +650,15 @@ export function ItemTurmaCard({
         </View>
       </View>
 
-      <View style={styles.actionCol}>
-        <Text style={styles.actionTextPurple}>{isSelected ? 'ABRIR ↵' : 'VER TURMA →'}</Text>
-      </View>
+      {!isMobile ? (
+        <View style={styles.actionCol}>
+          <View style={[styles.actionPillBtn, styles.actionPillPurple]}>
+            <Text style={[styles.actionPillText, styles.actionPillTextPurple]}>
+              {isSelected ? 'ABRIR ↵' : 'VER TURMA →'}
+            </Text>
+          </View>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -516,15 +667,19 @@ export function ItemProfessorCard({
   professor,
   isLast = false,
   isSelected = false,
+  showTypeBadge = false,
   onPress,
 }: {
   professor: AutocompleteProfessorItem;
   isLast?: boolean;
   isSelected?: boolean;
+  showTypeBadge?: boolean;
   onPress: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const { width } = useWindowDimensions();
+  const isMobile = width < 640;
 
   const temFoto = Boolean(professor.url_foto) && !imgError;
   const nomeFormatado = formatarNomeProfessor(professor.nome_completo);
@@ -538,6 +693,7 @@ export function ItemProfessorCard({
       onHoverOut={() => setHovered(false)}
       style={({ pressed }) => [
         styles.itemCard,
+        isMobile && styles.itemCardMobile,
         !isLast && styles.itemCardDivider,
         isSelected && styles.itemCardSelectedBlue,
         hovered && styles.itemCardHovered,
@@ -562,7 +718,7 @@ export function ItemProfessorCard({
       </View>
 
       <View style={styles.detailsCol}>
-        <Text style={styles.itemTitle} numberOfLines={1}>
+        <Text style={styles.itemTitle} numberOfLines={isMobile ? 2 : 1}>
           {nomeFormatado}
         </Text>
         {professor.departamento ? (
@@ -571,6 +727,11 @@ export function ItemProfessorCard({
           </Text>
         ) : null}
         <View style={styles.metaRow}>
+          {showTypeBadge ? (
+            <View style={[styles.typeBadge, styles.typeBadgeBlue]}>
+              <Text style={[styles.typeBadgeText, styles.typeBadgeTextBlue]}>DOCENTE</Text>
+            </View>
+          ) : null}
           {professor.total_turmas > 0 ? (
             <View style={styles.profTurmasBadge}>
               <Text style={styles.profTurmasBadgeText}>
@@ -589,11 +750,15 @@ export function ItemProfessorCard({
         </View>
       </View>
 
-      <View style={styles.actionCol}>
-        <View style={styles.profVerBtn}>
-          <Text style={styles.profVerText}>{isSelected ? 'ABRIR ↵' : 'VER PERFIL →'}</Text>
+      {!isMobile ? (
+        <View style={styles.actionCol}>
+          <View style={[styles.actionPillBtn, styles.actionPillBlue]}>
+            <Text style={[styles.actionPillText, styles.actionPillTextBlue]}>
+              {isSelected ? 'ABRIR ↵' : 'VER PERFIL →'}
+            </Text>
+          </View>
         </View>
-      </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -615,7 +780,7 @@ export function IconeCategoriaBadge({
 
 const styles = StyleSheet.create({
   trayContent: {
-    gap: 14,
+    gap: 12,
   },
   trayHeaderRow: {
     flexDirection: 'row',
@@ -623,13 +788,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: 8,
-  },
-  trayHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-    flexShrink: 1,
   },
   tagBadge: {
     backgroundColor: theme.colors.secondary,
@@ -650,6 +808,30 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#4B5563',
   },
+  gridRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 14,
+  },
+  gridRowMobile: {
+    flexDirection: 'column',
+    gap: 10,
+  },
+  gridCol: {
+    flex: 1,
+    width: '100%',
+    gap: 6,
+  },
+  gridColTopLeft: {
+    zIndex: 20,
+  },
+  gridColTopRight: {
+    zIndex: 25,
+  },
+  footerLimparRow: {
+    alignItems: 'flex-end',
+    paddingTop: 2,
+  },
   limparTudoBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -667,31 +849,32 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#DC2626',
   },
-  blocoFiltro: {
-    gap: 7,
-  },
   blocoLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  microChipsInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   blocoLabel: {
     fontSize: 10.5,
     fontWeight: '900',
     color: '#374151',
-    letterSpacing: 0.8,
+    letterSpacing: 0.7,
   },
   deptoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-  },
-  deptoRowMobile: {
-    flexWrap: 'wrap',
+    gap: 6,
   },
   deptBtn: {
     flex: 1,
-    minWidth: 220,
+    height: 38,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -699,9 +882,8 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.white,
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
-    borderRadius: 2,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    borderRadius: 3,
+    paddingHorizontal: 11,
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
   deptBtnAtivo: {
@@ -718,26 +900,20 @@ const styles = StyleSheet.create({
     color: '#065F46',
   },
   deptBtnArrow: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '900',
     color: theme.colors.dark,
   },
   clearMiniBtn: {
-    flexDirection: 'row',
+    width: 34,
+    height: 38,
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'center',
     backgroundColor: theme.colors.white,
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
-    borderRadius: 2,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderRadius: 3,
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
-  },
-  clearMiniBtnText: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: theme.colors.dark,
   },
   deptDropdownWrap: {
     marginTop: 4,
@@ -745,15 +921,15 @@ const styles = StyleSheet.create({
   chipsGroup: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 7,
+    gap: 6,
   },
   filterChip: {
-    paddingHorizontal: 11,
-    paddingVertical: 5.5,
+    paddingHorizontal: 9,
+    paddingVertical: 4.5,
     backgroundColor: theme.colors.white,
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
-    borderRadius: 2,
+    borderRadius: 3,
     ...(Platform.OS === 'web'
       ? ({
           cursor: 'pointer',
@@ -788,47 +964,32 @@ const styles = StyleSheet.create({
   },
   emBreveBadge: {
     backgroundColor: '#FEF3C7',
-    borderWidth: 1.2,
+    borderWidth: 1,
     borderColor: '#D97706',
     borderRadius: 2,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
   },
   emBreveBadgeText: {
-    fontSize: 9,
+    fontSize: 8.5,
     fontWeight: '900',
     color: '#92400E',
-    letterSpacing: 0.5,
-  },
-  naturezaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 7,
-    marginTop: 2,
+    letterSpacing: 0.4,
   },
   naturezaChipDisabled: {
-    paddingHorizontal: 10,
-    paddingVertical: 4.5,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
     backgroundColor: '#F3F4F6',
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: '#9CA3AF',
     borderRadius: 2,
-    opacity: 0.78,
+    opacity: 0.8,
   },
   naturezaChipDisabledText: {
-    fontSize: 11,
+    fontSize: 9.5,
     fontWeight: '700',
     color: '#6B7280',
-  },
-  naturezaHelper: {
-    flex: 1,
-    minWidth: 200,
-    fontSize: 11.5,
-    fontWeight: '500',
-    color: '#6B7280',
-    lineHeight: 16,
   },
 
   // Cards de resultado
@@ -846,6 +1007,11 @@ const styles = StyleSheet.create({
           transitionDuration: '140ms',
         } as object)
       : {}),
+  },
+  itemCardMobile: {
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    gap: 10,
   },
   itemCardDivider: {
     borderBottomWidth: 1,
@@ -875,6 +1041,11 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  codeBadgeMobile: {
+    minWidth: 70,
+    paddingHorizontal: 7,
+    paddingVertical: 6,
   },
   codeBadgePurple: {
     backgroundColor: '#7C3AED',
@@ -1005,17 +1176,69 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'flex-end',
   },
-  actionTextGreen: {
-    fontSize: 10.5,
-    fontWeight: '900',
-    color: theme.colors.secondary,
-    letterSpacing: 0.4,
+  actionPillBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderWidth: 1.2,
+    borderRadius: 3,
   },
-  actionTextPurple: {
-    fontSize: 10.5,
+  actionPillGreen: {
+    backgroundColor: '#EAF7F0',
+    borderColor: theme.colors.secondary,
+  },
+  actionPillPurple: {
+    backgroundColor: '#F5F0FF',
+    borderColor: '#7C3AED',
+  },
+  actionPillBlue: {
+    backgroundColor: '#EEF4FF',
+    borderColor: theme.colors.primary,
+  },
+  actionPillText: {
+    fontSize: 10,
     fontWeight: '900',
+    letterSpacing: 0.3,
+  },
+  actionPillTextGreen: {
+    color: theme.colors.secondary,
+  },
+  actionPillTextPurple: {
     color: '#7C3AED',
-    letterSpacing: 0.4,
+  },
+  actionPillTextBlue: {
+    color: theme.colors.primary,
+  },
+  typeBadge: {
+    borderWidth: 1,
+    borderRadius: 2,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  typeBadgeGreen: {
+    backgroundColor: '#EAF7F0',
+    borderColor: theme.colors.secondary,
+  },
+  typeBadgePurple: {
+    backgroundColor: '#F5F0FF',
+    borderColor: '#7C3AED',
+  },
+  typeBadgeBlue: {
+    backgroundColor: '#EEF4FF',
+    borderColor: theme.colors.primary,
+  },
+  typeBadgeText: {
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  typeBadgeTextGreen: {
+    color: '#065F46',
+  },
+  typeBadgeTextPurple: {
+    color: '#5B21B6',
+  },
+  typeBadgeTextBlue: {
+    color: '#1E40AF',
   },
   profAvatar: {
     width: 44,
@@ -1053,19 +1276,5 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: '900',
     color: '#1E40AF',
-  },
-  profVerBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    backgroundColor: '#EEF4FF',
-    borderWidth: 1.2,
-    borderColor: theme.colors.primary,
-    borderRadius: 2,
-  },
-  profVerText: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: theme.colors.primary,
-    letterSpacing: 0.3,
   },
 });

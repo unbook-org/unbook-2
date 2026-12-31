@@ -3,11 +3,12 @@ import {
   View,
   Text,
   StyleSheet,
-  Pressable,
   Platform,
   useWindowDimensions,
 } from 'react-native';
+import { Calendar } from 'lucide-react-native';
 import Svg, { Defs, Pattern, Circle, Rect } from 'react-native-svg';
+import { CartoonButton } from '../../../components/CartoonButton';
 
 interface CtaGradeSectionProps {
   onPressStartBuilding: () => void;
@@ -43,13 +44,17 @@ export function CtaGradeSection({
             Pronto para organizar sua grade{'\n'}semestral com o UnBook?
           </Text>
 
-          <Pressable
-            accessibilityRole="button"
-            onPress={onPressStartBuilding}
-            style={styles.bannerBtn}
-          >
-            <Text style={styles.bannerBtnText}>MONTAR MINHA GRADE</Text>
-          </Pressable>
+          <View style={styles.bannerBtnZ}>
+            <CartoonButton
+              variant="secondary"
+              size="lg"
+              leftIcon={<Calendar size={17} color="#FFFFFF" strokeWidth={2.4} />}
+              showSlideArrow
+              onPress={onPressStartBuilding}
+            >
+              MONTAR MINHA GRADE
+            </CartoonButton>
+          </View>
         </View>
       </View>
     </View>
@@ -107,29 +112,7 @@ const styles = StyleSheet.create({
     fontSize: 23,
     lineHeight: 29,
   },
-  bannerBtn: {
-    backgroundColor: '#009A5E',
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 3,
-    paddingVertical: 14,
-    paddingHorizontal: 26,
+  bannerBtnZ: {
     zIndex: 2,
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 3, height: 3 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '3px 3px 0px #1F1F1F',
-          cursor: 'pointer',
-        } as any)
-      : {}),
-  },
-  bannerBtnText: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: 0.7,
   },
 });

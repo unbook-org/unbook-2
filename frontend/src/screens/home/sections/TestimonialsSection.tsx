@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -9,9 +9,11 @@ import {
   Modal,
   TextInput,
 } from 'react-native';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import Svg, { Path, Line } from 'react-native-svg';
 import { CartoonButton } from '../../../components/CartoonButton';
 import { useInView } from '../../../hooks/useInView';
+import { useReducedMotion } from '../../../hooks/useReducedMotion';
 
 const DEPOIMENTOS = [
   {
@@ -81,6 +83,8 @@ interface TestimonialCardProps {
   badgeBg: string;
   index: number;
   isVisible: boolean;
+  isMobile?: boolean;
+  onPress?: () => void;
 }
 
 function TestimonialCard({
@@ -90,26 +94,29 @@ function TestimonialCard({
   initials,
   badgeBg,
   index,
-  isVisible,
+  isMobile = false,
+  onPress,
 }: TestimonialCardProps) {
   const [isHovered, setIsHovered] = useState(false);
   const tiltDeg = index % 2 === 0 ? -1 : 1;
 
   return (
     <Pressable
+      onPress={onPress}
       onHoverIn={() => setIsHovered(true)}
       onHoverOut={() => setIsHovered(false)}
       style={({ pressed }) => [
         styles.testimonialCard,
-        styles.testimonialCardSlide,
-        isHovered && {
-          transform: [
-            { translateY: -6 },
-            { rotate: `${tiltDeg}deg` },
-            { scale: 1.02 },
-          ],
-          boxShadow: '7px 7px 0px #1F1F1F',
-        },
+        isMobile ? styles.testimonialCardMobile : styles.testimonialCardSlide,
+        !isMobile &&
+          isHovered && {
+            transform: [
+              { translateY: -6 },
+              { rotate: `${tiltDeg}deg` },
+              { scale: 1.02 },
+            ],
+            boxShadow: '7px 7px 0px #1F1F1F',
+          },
         pressed && {
           transform: [{ translateY: 2 }, { scale: 0.98 }],
           boxShadow: '2px 2px 0px #1F1F1F',
@@ -119,14 +126,16 @@ function TestimonialCard({
       {/* 5 Estrelas */}
       <View style={styles.starsRow}>
         {[1, 2, 3, 4, 5].map((i) => (
-          <StarIcon key={i} size={16} />
+          <StarIcon key={i} size={isMobile ? 14 : 16} />
         ))}
       </View>
 
-      <Text style={styles.quoteText}>“{quote}”</Text>
+      <Text style={[styles.quoteText, isMobile && styles.quoteTextMobile]}>
+        “{quote}”
+      </Text>
 
       {/* Autor */}
-      <View style={styles.authorRow}>
+      <View style={[styles.authorRow, isMobile && styles.authorRowMobile]}>
         <View style={[styles.avatarBadge, { backgroundColor: badgeBg }]}>
           <Text style={styles.avatarText}>{initials}</Text>
         </View>
@@ -142,12 +151,36 @@ function TestimonialCard({
 export function TestimonialsSection() {
   const { width } = useWindowDimensions();
   const [sectionRef, isVisible] = useInView<View>({ threshold: 0.1 });
-  const isMobile = width < 640;
-  const isTablet = width >= 640 && width < 1024;
+  const isMobile = width < 768;
+  const reducedMotion = useReducedMotion();
+
+  const [mobileIdx, setMobileIdx] = useState(0);
+  const [pausado, setPausado] = useState(false);
+  const [marqueeHovered, setMarqueeHovered] = useState(false);
 
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
+
+  useEffect(() => {
+    if (!isMobile || pausado || reducedMotion) return;
+    const timer = setInterval(() => {
+      setMobileIdx((prev) => (prev + 1) % DEPOIMENTOS.length);
+    }, 8500);
+    return () => clearInterval(timer);
+  }, [isMobile, pausado, reducedMotion]);
+
+  const irAnteriorMobile = () => {
+    setPausado(true);
+    setMobileIdx((prev) => (prev - 1 + DEPOIMENTOS.length) % DEPOIMENTOS.length);
+  };
+
+  const irProximoMobile = () => {
+    setPausado(true);
+    setMobileIdx((prev) => (prev + 1) % DEPOIMENTOS.length);
+  };
+
+  const depAtualMobile = DEPOIMENTOS[mobileIdx];
 
   const handleSubmitFeedback = () => {
     if (!feedbackText.trim()) return;
@@ -160,7 +193,7 @@ export function TestimonialsSection() {
   };
 
   return (
-    <View ref={sectionRef} style={styles.sectionWrapper}>
+    <View ref={sectionRef} style={[styles.sectionWrapper, isMobile && styles.sectionWrapperMobile]}>
       <View style={styles.container}>
         {/* Tag DEPOIMENTOS (modelo original limpo) */}
         <View style={styles.tagWrapper}>
@@ -173,64 +206,133 @@ export function TestimonialsSection() {
         <Text style={[styles.mainTitle, isMobile && styles.mainTitleMobile]}>
           Quem já usa, aprova
         </Text>
-        <Text style={styles.mainSubtitle}>
+        <Text style={[styles.mainSubtitle, isMobile && styles.mainSubtitleMobile]}>
           Milhares de estudantes da UnB já planejam seus semestres com o UnBook.
         </Text>
 
-        {/* Slide Automático Infinito de Depoimentos com bordas esmaecidas */}
-        <View style={styles.sliderViewport}>
-          <View
-            style={[
-              styles.sliderTrack,
-              Platform.OS === 'web'
-                ? ({
-                    animationName: 'cartoonMarqueeLeft',
-                    animationDuration: '34s',
-                    animationTimingFunction: 'linear',
-                    animationIterationCount: 'infinite',
-                    width: 'max-content',
-                  } as object)
-                : null,
-            ]}
-          >
-            {[...DEPOIMENTOS, ...DEPOIMENTOS].map((dep, idx) => (
-              <TestimonialCard
-                key={`${dep.initials}-${idx}`}
-                quote={dep.quote}
-                author={dep.author}
-                course={dep.course}
-                initials={dep.initials}
-                badgeBg={dep.badgeBg}
-                index={idx}
-                isVisible={isVisible}
-              />
-            ))}
+        {/* Mobile: carrossel compacto de 1 card por vez (leitura confortável) | Desktop: marquee suave */}
+        {isMobile ? (
+          <View style={styles.mobileCarouselWrap}>
+            <TestimonialCard
+              quote={depAtualMobile.quote}
+              author={depAtualMobile.author}
+              course={depAtualMobile.course}
+              initials={depAtualMobile.initials}
+              badgeBg={depAtualMobile.badgeBg}
+              index={mobileIdx}
+              isVisible={isVisible}
+              isMobile
+              onPress={() => setPausado((p) => !p)}
+            />
+
+            <View style={styles.mobileControlsRow}>
+              <Pressable
+                onPress={irAnteriorMobile}
+                accessibilityRole="button"
+                accessibilityLabel="Depoimento anterior"
+                style={({ pressed }) => [
+                  styles.mobileNavBtn,
+                  pressed && styles.mobileNavBtnPressed,
+                ]}
+              >
+                <ChevronLeft size={18} color="#1F1F1F" strokeWidth={2.6} />
+              </Pressable>
+
+              <View style={styles.mobileDotsWrap}>
+                {DEPOIMENTOS.map((dep, i) => {
+                  const ativo = i === mobileIdx;
+                  return (
+                    <Pressable
+                      key={dep.initials}
+                      onPress={() => {
+                        setPausado(true);
+                        setMobileIdx(i);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Ver depoimento ${i + 1} de ${DEPOIMENTOS.length}`}
+                      style={[styles.mobileDot, ativo && styles.mobileDotActive]}
+                    />
+                  );
+                })}
+                <Text style={styles.mobileCounterTxt}>
+                  {mobileIdx + 1} / {DEPOIMENTOS.length}
+                </Text>
+              </View>
+
+              <Pressable
+                onPress={irProximoMobile}
+                accessibilityRole="button"
+                accessibilityLabel="Próximo depoimento"
+                style={({ pressed }) => [
+                  styles.mobileNavBtn,
+                  pressed && styles.mobileNavBtnPressed,
+                ]}
+              >
+                <ChevronRight size={18} color="#1F1F1F" strokeWidth={2.6} />
+              </Pressable>
+            </View>
           </View>
-          {Platform.OS === 'web' && (
-            <>
-              <View
-                pointerEvents="none"
-                style={[
-                  styles.fadeEdgeLeft,
-                  {
-                    // @ts-ignore - gradiente CSS aceito no react-native-web
-                    background: 'linear-gradient(to right, #FCFAEC 0%, rgba(252,250,236,0) 100%)',
-                  },
-                ]}
-              />
-              <View
-                pointerEvents="none"
-                style={[
-                  styles.fadeEdgeRight,
-                  {
-                    // @ts-ignore - gradiente CSS aceito no react-native-web
-                    background: 'linear-gradient(to left, #FCFAEC 0%, rgba(252,250,236,0) 100%)',
-                  },
-                ]}
-              />
-            </>
-          )}
-        </View>
+        ) : (
+          <View
+            style={styles.sliderViewport}
+            // @ts-expect-error - eventos de mouse no react-native-web
+            onMouseEnter={() => setMarqueeHovered(true)}
+            onMouseLeave={() => setMarqueeHovered(false)}
+          >
+            <View
+              style={[
+                styles.sliderTrack,
+                Platform.OS === 'web'
+                  ? ({
+                      animationName: 'cartoonMarqueeLeft',
+                      animationDuration: '50s',
+                      animationTimingFunction: 'linear',
+                      animationIterationCount: 'infinite',
+                      animationPlayState: marqueeHovered || reducedMotion ? 'paused' : 'running',
+                      width: 'max-content',
+                    } as object)
+                  : null,
+              ]}
+            >
+              {[...DEPOIMENTOS, ...DEPOIMENTOS].map((dep, idx) => (
+                <TestimonialCard
+                  key={`${dep.initials}-${idx}`}
+                  quote={dep.quote}
+                  author={dep.author}
+                  course={dep.course}
+                  initials={dep.initials}
+                  badgeBg={dep.badgeBg}
+                  index={idx}
+                  isVisible={isVisible}
+                />
+              ))}
+            </View>
+            {Platform.OS === 'web' && (
+              <>
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.fadeEdgeLeft,
+                    {
+                      // @ts-ignore - gradiente CSS aceito no react-native-web
+                      background: 'linear-gradient(to right, #FCFAEC 0%, rgba(252,250,236,0) 100%)',
+                    },
+                  ]}
+                />
+                <View
+                  pointerEvents="none"
+                  style={[
+                    styles.fadeEdgeRight,
+                    {
+                      // @ts-ignore - gradiente CSS aceito no react-native-web
+                      background: 'linear-gradient(to left, #FCFAEC 0%, rgba(252,250,236,0) 100%)',
+                    },
+                  ]}
+                />
+              </>
+            )}
+          </View>
+        )}
 
         {/* Caixa de Feedback Inferior */}
         <View style={[styles.feedbackBanner, isMobile && styles.feedbackBannerMobile]}>
@@ -249,10 +351,11 @@ export function TestimonialsSection() {
           <CartoonButton
             variant="white"
             size="md"
+            fullWidth={isMobile}
             showSlideArrow
             onPress={() => setFeedbackModalOpen(true)}
             accessibilityLabel="Abrir formulário de feedback"
-            style={styles.feedbackBtnWrapper}
+            style={!isMobile ? styles.feedbackBtnWrapper : undefined}
           >
             Enviar feedback
           </CartoonButton>
@@ -341,6 +444,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     width: '100%',
   },
+  sectionWrapperMobile: {
+    paddingVertical: 52,
+    paddingHorizontal: 16,
+  },
   container: {
     width: '100%',
     maxWidth: 1440,
@@ -408,6 +515,62 @@ const styles = StyleSheet.create({
     maxWidth: 340,
     flexShrink: 0,
   },
+  testimonialCardMobile: {
+    width: '100%',
+    padding: 18,
+  },
+  mobileCarouselWrap: {
+    width: '100%',
+    gap: 14,
+    marginBottom: 28,
+  },
+  mobileControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  mobileNavBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: '#1F1F1F',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '2.5px 2.5px 0px #1F1F1F', cursor: 'pointer' } as object)
+      : {}),
+  },
+  mobileNavBtnPressed: {
+    transform: [{ translateY: 1.5 }],
+  },
+  mobileDotsWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  mobileDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: '#1F1F1F',
+    backgroundColor: '#FFFFFF',
+  },
+  mobileDotActive: {
+    width: 22,
+    backgroundColor: '#F1C321',
+  },
+  mobileCounterTxt: {
+    marginLeft: 6,
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#4B5563',
+  },
   mainSubtitle: {
     fontSize: 14.5,
     color: '#707070',
@@ -415,6 +578,9 @@ const styles = StyleSheet.create({
     maxWidth: 580,
     lineHeight: 22,
     marginBottom: 44,
+  },
+  mainSubtitleMobile: {
+    marginBottom: 24,
   },
   cardsGrid: {
     flexDirection: 'row',
@@ -430,8 +596,6 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
   },
   testimonialCard: {
-    flex: 1,
-    minWidth: 260,
     backgroundColor: '#FFFFFF',
     borderWidth: 2.5,
     borderColor: '#1F1F1F',
@@ -466,6 +630,12 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     minHeight: 76,
   },
+  quoteTextMobile: {
+    fontSize: 13.5,
+    lineHeight: 20,
+    marginBottom: 14,
+    minHeight: 0,
+  },
   authorRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -473,6 +643,9 @@ const styles = StyleSheet.create({
     borderTopWidth: 1.5,
     borderTopColor: '#F3F4F6',
     paddingTop: 14,
+  },
+  authorRowMobile: {
+    paddingTop: 12,
   },
   avatarBadge: {
     width: 34,
@@ -639,6 +812,7 @@ const styles = StyleSheet.create({
   },
   modalActions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'flex-end',
     gap: 12,
   },

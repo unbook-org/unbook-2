@@ -3,10 +3,11 @@ import {
   View,
   Text,
   StyleSheet,
-  Pressable,
   Platform,
   useWindowDimensions,
 } from 'react-native';
+
+import { CartoonButton } from '../../../components/CartoonButton';
 
 interface TermometroMetaSectionProps {
   onPressDoar?: () => void;
@@ -157,17 +158,15 @@ export function TermometroMetaSection({ onPressDoar }: TermometroMetaSectionProp
             </View>
 
             {onPressDoar && (
-              <Pressable
-                accessibilityRole="button"
+              <CartoonButton
+                variant="secondary"
+                size="md"
+                showSlideArrow
                 accessibilityLabel="Apoiar com R$ 4,50 via PIX"
                 onPress={onPressDoar}
-                style={({ pressed }) => [
-                  styles.ctaButton,
-                  pressed && styles.ctaButtonPressed,
-                ]}
               >
-                <Text style={styles.ctaButtonText}>APOIAR COM R$ 4,50 →</Text>
-              </Pressable>
+                APOIAR COM R$ 4,50
+              </CartoonButton>
             )}
           </View>
         </View>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { SafeAreaView, ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView, ScrollView, StyleSheet, View } from 'react-native';
 import { theme } from '../../constants/theme';
+import { useScrollToPendingSection } from '../../hooks/useScrollToPendingSection';
 import { Navbar } from '../../components/Navbar';
 import { NewsBanner } from '../../components/NewsBanner';
 import { Footer } from '../../components/Footer';
@@ -33,6 +34,8 @@ export function ComoAjudarScreen({
   const [modalVisible, setModalVisible] = useState(false);
   const [modalTitle, setModalTitle] = useState('Apoiar o UnBook');
   const [modalAmount, setModalAmount] = useState('R$ 4,50');
+
+  useScrollToPendingSection();
 
   const handleSelectTicket = (title: string, amount: string) => {
     setModalTitle(title);
@@ -70,21 +73,29 @@ export function ComoAjudarScreen({
 
 
         {/* Hero: Vales & Ingressos de Apoio (Fundo escuro como na foto) */}
-        <TicketsDoacaoSection
-          onSelectTicket={handleSelectTicket}
-          onSelectCustomAmount={handleSelectReitorTicket}
-        />
+        <View nativeID="apoio-vales">
+          <TicketsDoacaoSection
+            onSelectTicket={handleSelectTicket}
+            onSelectCustomAmount={handleSelectReitorTicket}
+          />
+        </View>
 
         {/* Estrutura: Para onde vai o apoio (Caderno com linhas e espaços) */}
-        <ParaOndeVaiDinheiroSection />
+        <View nativeID="apoio-destino">
+          <ParaOndeVaiDinheiroSection />
+        </View>
 
         {/* Outras Formas de Colaborar */}
-        <ComoColaborarSection
-          onPressExplore={onNavigateExplore || onNavigateHome}
-        />
+        <View nativeID="apoio-colaborar">
+          <ComoColaborarSection
+            onPressExplore={onNavigateExplore || onNavigateHome}
+          />
+        </View>
 
         {/* Termômetro da Infraestrutura (posicionado depois da estrutura) */}
-        <TermometroMetaSection onPressDoar={handlePressMetaDoar} />
+        <View nativeID="apoio-termometro">
+          <TermometroMetaSection onPressDoar={handlePressMetaDoar} />
+        </View>
 
         <MarqueeApoio />
 

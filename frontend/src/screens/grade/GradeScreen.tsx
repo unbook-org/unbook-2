@@ -11,12 +11,14 @@ import {
 } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 import { theme } from '../../constants/theme';
+import { CartoonButton } from '../../components/CartoonButton';
 import { Navbar } from '../../components/Navbar';
 import { NewsBanner } from '../../components/NewsBanner';
 import { Footer } from '../../components/Footer';
 import { CubeTransition } from '../../components/CubeTransition';
 import { ScrollRevealView } from '../../components/ScrollRevealView';
 import { ModalEmDesenvolvimento } from '../../components/EmDesenvolvimento';
+import { useScrollToPendingSection } from '../../hooks/useScrollToPendingSection';
 import {
   GradeHeroSection,
   InstitutosStripSection,
@@ -53,6 +55,8 @@ export function GradeScreen({
   const [devModalOpen, setDevModalOpen] = useState(false);
   const [campusSelecionado, setCampusSelecionado] = useState<'Darcy' | 'FGA' | 'FCE' | 'FAL'>('Darcy');
 
+  useScrollToPendingSection();
+
   const handleOpenExplore = () => {
     setStartModalOpen(false);
     if (onNavigateExplore) {
@@ -79,10 +83,12 @@ export function GradeScreen({
         />
 
         {/* 1. HERO: CALENDÁRIO QUADRICULADO GRANDE + 4 CARDS DE SEMESTRES ANTERIORES EM LEQUE */}
-        <GradeHeroSection
-          onPressStartBuilding={() => setDevModalOpen(true)}
-          onPressExploreCatalog={handleOpenExplore}
-        />
+        <View nativeID="grade-hero">
+          <GradeHeroSection
+            onPressStartBuilding={() => setDevModalOpen(true)}
+            onPressExploreCatalog={handleOpenExplore}
+          />
+        </View>
 
         <CubeTransition
           color={theme.colors.secondary}
@@ -100,9 +106,11 @@ export function GradeScreen({
         />
 
         {/* 3. BENTO GRID DE FERRAMENTAS DO PLANEJADOR */}
-        <ScrollRevealView index={0}>
-          <BentoFerramentasSection />
-        </ScrollRevealView>
+        <View nativeID="grade-ferramentas">
+          <ScrollRevealView index={0}>
+            <BentoFerramentasSection />
+          </ScrollRevealView>
+        </View>
 
         <CubeTransition
           color="#FFFFFF"
@@ -112,9 +120,11 @@ export function GradeScreen({
         />
 
         {/* 4. COMO LER OS CÓDIGOS DA UNB (ESQUERDA) + CONTEÚDO DO DIA (DIREITA) */}
-        <ScrollRevealView index={1}>
-          <ComoLerCodigosSection />
-        </ScrollRevealView>
+        <View nativeID="grade-codigos">
+          <ScrollRevealView index={1}>
+            <ComoLerCodigosSection />
+          </ScrollRevealView>
+        </View>
 
         <CubeTransition
           color="#F5F6F8"
@@ -123,9 +133,11 @@ export function GradeScreen({
         />
 
         {/* 5. PRÉVIA ANIMADA DE CONFLITO (TREMOR + BORDA VERMELHA) + MAIS FERRAMENTAS */}
-        <ScrollRevealView index={2}>
-          <PreviaConflitoAnimadaSection />
-        </ScrollRevealView>
+        <View nativeID="grade-conflito">
+          <ScrollRevealView index={2}>
+            <PreviaConflitoAnimadaSection />
+          </ScrollRevealView>
+        </View>
 
         <CubeTransition
           color="#FFFFFF"
@@ -146,10 +158,12 @@ export function GradeScreen({
         />
 
         {/* 7. BANNER FINAL HORIZONTAL */}
-        <CtaGradeSection
-          onPressStartBuilding={() => setDevModalOpen(true)}
-          onPressExploreCatalog={handleOpenExplore}
-        />
+        <View nativeID="grade-cta">
+          <CtaGradeSection
+            onPressStartBuilding={() => setDevModalOpen(true)}
+            onPressExploreCatalog={handleOpenExplore}
+          />
+        </View>
 
         <Footer
           onPressSchedule={() => {}}
@@ -263,15 +277,14 @@ export function GradeScreen({
               ))}
             </View>
 
-            <Pressable
-              accessibilityRole="button"
+            <CartoonButton
+              variant="primary"
+              size="md"
+              fullWidth
               onPress={handleOpenExplore}
-              style={styles.modalPrimaryBtn}
             >
-              <Text style={styles.modalPrimaryBtnText}>
-                BUSCAR DISCIPLINAS NO CATÁLOGO ({campusSelecionado.toUpperCase()})
-              </Text>
-            </Pressable>
+              {`BUSCAR DISCIPLINAS NO CATÁLOGO (${campusSelecionado.toUpperCase()})`}
+            </CartoonButton>
           </Pressable>
         </Pressable>
       </Modal>

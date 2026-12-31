@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Platform,
   Pressable,
@@ -24,6 +23,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { CartoonAnimationStyles } from '../../components/CartoonAnimationStyles';
+import { CartoonButton } from '../../components/CartoonButton';
 import { NotebookBackground } from '../../components/NotebookBackground';
 import { SeletorCurso } from '../../components/SeletorCurso';
 import { curva, curvaCss } from '../../constants/motion';
@@ -390,7 +390,6 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
   const [sucesso, setSucesso] = useState<ModoAuth | null>(null);
 
   const [voltarHover, setVoltarHover] = useState(false);
-  const [ctaHover, setCtaHover] = useState(false);
 
   const [formAnim] = useState(() => new Animated.Value(reducedMotion ? 1 : 0));
   const [slideAnim] = useState(() => new Animated.Value(1));
@@ -737,19 +736,14 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
                   </Text>
                 </View>
 
-                <Pressable
+                <CartoonButton
+                  variant="secondary"
+                  size="lg"
+                  fullWidth
                   onPress={onVoltar}
-                  onHoverIn={() => setCtaHover(true)}
-                  onHoverOut={() => setCtaHover(false)}
-                  style={({ pressed }) => [
-                    styles.ctaBtn,
-                    styles.ctaFull,
-                    ctaHover && styles.ctaBtnHover,
-                    pressed && styles.ctaBtnPress,
-                  ]}
                 >
-                  <Text style={styles.ctaBtnTxt}>Ir para o início</Text>
-                </Pressable>
+                  Ir para o início
+                </CartoonButton>
               </View>
             ) : recuperacaoAberta ? (
               <View style={styles.camposStack}>
@@ -789,25 +783,15 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
                       onSubmitEditing={handleSubmit}
                     />
 
-                    <Pressable
+                    <CartoonButton
+                      variant="secondary"
+                      size="lg"
+                      fullWidth
+                      loading={enviando}
                       onPress={handleSubmit}
-                      onHoverIn={() => setCtaHover(true)}
-                      onHoverOut={() => setCtaHover(false)}
-                      disabled={enviando}
-                      style={({ pressed }) => [
-                        styles.ctaBtn,
-                        ctaHover && !enviando && styles.ctaBtnHover,
-                        enviando && styles.ctaBtnDisabled,
-                        pressed && !enviando && styles.ctaBtnPress,
-                      ]}
                     >
-                      {enviando ? (
-                        <ActivityIndicator color={theme.colors.white} size="small" />
-                      ) : null}
-                      <Text style={styles.ctaBtnTxt}>
-                        {enviando ? 'Enviando...' : 'Enviar link'}
-                      </Text>
-                    </Pressable>
+                      {enviando ? 'Enviando...' : 'Enviar link'}
+                    </CartoonButton>
                   </>
                 )}
               </View>
@@ -890,26 +874,15 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
                   </Pressable>
                 </View>
 
-                <Pressable
+                <CartoonButton
+                  variant="secondary"
+                  size="lg"
+                  fullWidth
+                  loading={enviando}
                   onPress={handleSubmit}
-                  onHoverIn={() => setCtaHover(true)}
-                  onHoverOut={() => setCtaHover(false)}
-                  disabled={enviando}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    styles.ctaBtn,
-                    ctaHover && !enviando && styles.ctaBtnHover,
-                    enviando && styles.ctaBtnDisabled,
-                    pressed && !enviando && styles.ctaBtnPress,
-                  ]}
                 >
-                  {enviando ? (
-                    <ActivityIndicator color={theme.colors.white} size="small" />
-                  ) : null}
-                  <Text style={styles.ctaBtnTxt}>
-                    {enviando ? 'Entrando...' : 'Entrar'}
-                  </Text>
-                </Pressable>
+                  {enviando ? 'Entrando...' : 'Entrar'}
+                </CartoonButton>
 
                 <View style={styles.rodapeTroca}>
                   <Text style={styles.rodapeTrocaTxt}>Não possui uma conta? </Text>
@@ -1089,33 +1062,24 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
                   </View>
                 ) : null}
 
-                <Pressable
+                <CartoonButton
+                  variant="secondary"
+                  size="lg"
+                  fullWidth
+                  loading={enviando}
+                  rightIcon={
+                    etapaCadastro < 2 ? (
+                      <ArrowRight size={17} color={theme.colors.white} strokeWidth={2.5} />
+                    ) : undefined
+                  }
                   onPress={etapaCadastro < 2 ? avancarEtapa : handleSubmit}
-                  onHoverIn={() => setCtaHover(true)}
-                  onHoverOut={() => setCtaHover(false)}
-                  disabled={enviando}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    styles.ctaBtn,
-                    ctaHover && !enviando && styles.ctaBtnHover,
-                    enviando && styles.ctaBtnDisabled,
-                    pressed && !enviando && styles.ctaBtnPress,
-                  ]}
                 >
-                  {enviando ? (
-                    <ActivityIndicator color={theme.colors.white} size="small" />
-                  ) : null}
-                  <Text style={styles.ctaBtnTxt}>
-                    {etapaCadastro < 2
-                      ? 'Continuar'
-                      : enviando
-                        ? 'Criando...'
-                        : 'Criar conta'}
-                  </Text>
-                  {etapaCadastro < 2 ? (
-                    <ArrowRight size={17} color={theme.colors.white} strokeWidth={2.5} />
-                  ) : null}
-                </Pressable>
+                  {etapaCadastro < 2
+                    ? 'Continuar'
+                    : enviando
+                      ? 'Criando...'
+                      : 'Criar conta'}
+                </CartoonButton>
 
                 <View style={styles.progressoRow}>
                   {ETAPAS_CADASTRO.map((etapa, idx) => {

@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { CartoonButton } from '../../../components/CartoonButton';
 import {
   IconeTerminal,
   IconeGrafico,
@@ -375,18 +376,19 @@ export function EquipeSection({ onPressJoinTeam }: EquipeSectionProps) {
             <Text style={styles.recruitDesc}>
               Ganhe horas de extensão e construa projetos para toda a UnB.
             </Text>
-            <Pressable
-              accessibilityRole="button"
+            <CartoonButton
+              variant="primary"
+              size="md"
+              showSlideArrow
               accessibilityLabel="Entrar para a equipe do UnBook"
               onPress={() =>
                 onPressJoinTeam
                   ? onPressJoinTeam()
                   : handleOpenUrl('https://github.com/unbook-org/unbook-2')
               }
-              style={styles.recruitBtn}
             >
-              <Text style={styles.recruitBtnText}>COLABORAR →</Text>
-            </Pressable>
+              COLABORAR
+            </CartoonButton>
           </View>
         </View>
       </View>

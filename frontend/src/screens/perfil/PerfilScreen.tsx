@@ -173,6 +173,7 @@ export interface PerfilScreenProps {
   onIrParaCadastro: () => void;
   onNavigateGrade?: () => void;
   onAbrirMateria?: (codigo: string, nivelRaw?: string | null) => void;
+  onAbrirTurmaAvaliada?: (avaliacao: MinhaAvaliacao) => void;
 }
 
 export function PerfilScreen({
@@ -181,6 +182,7 @@ export function PerfilScreen({
   onIrParaCadastro,
   onNavigateGrade,
   onAbrirMateria,
+  onAbrirTurmaAvaliada,
 }: PerfilScreenProps) {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
@@ -355,7 +357,7 @@ export function PerfilScreen({
         {carregandoSessao ? (
           <View style={styles.faixaBranca}>
             <View style={[styles.container, isMobile && styles.containerMobile]}>
-              <View style={styles.caixaCentro}>
+              <View style={[styles.caixaCentro, isMobile && styles.caixaCentroMobile]}>
                 <ActivityIndicator size="large" color={theme.colors.secondary} />
                 <Text style={styles.estadoTexto}>Carregando seu perfil...</Text>
               </View>
@@ -364,16 +366,20 @@ export function PerfilScreen({
         ) : !autenticado || !usuario ? (
           <View style={styles.faixaCreme}>
             <View style={[styles.container, isMobile && styles.containerMobile]}>
-              <Pressable
-                onPress={onVoltar}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.voltarBtn, pressed && styles.pressScale]}
-              >
-                <ArrowLeft size={16} color={theme.colors.dark} strokeWidth={2.5} />
-                <Text style={styles.voltarTxt}>Voltar ao início</Text>
-              </Pressable>
+              <View style={styles.voltarWrap}>
+                <CartoonButton
+                  variant="white"
+                  appearance="outline"
+                  size="sm"
+                  uppercase={false}
+                  leftIcon={<ArrowLeft size={16} color={theme.colors.dark} strokeWidth={2.5} />}
+                  onPress={onVoltar}
+                >
+                  Voltar ao início
+                </CartoonButton>
+              </View>
 
-              <View style={styles.caixaCentro}>
+              <View style={[styles.caixaCentro, isMobile && styles.caixaCentroMobile]}>
                 <ShieldCheck size={40} color={theme.colors.primary} strokeWidth={2.3} />
                 <Text style={styles.cardTituloGrande}>Entre para gerenciar seu perfil</Text>
                 <Text style={styles.estadoTexto}>
@@ -403,18 +409,15 @@ export function PerfilScreen({
                   ]}
                 >
                   <View style={styles.crachaFaixaEsquerda}>
-                    <Pressable
-                      onPress={onVoltar}
-                      accessibilityRole="button"
+                    <CartoonButton
+                      variant="white"
+                      size="xs"
+                      leftIcon={<ArrowLeft size={14} color={theme.colors.dark} strokeWidth={2.6} />}
                       accessibilityLabel="Voltar para o início"
-                      style={({ pressed }) => [
-                        styles.headerVoltarBtn,
-                        pressed && styles.pressScale,
-                      ]}
+                      onPress={onVoltar}
                     >
-                      <ArrowLeft size={15} color={theme.colors.dark} strokeWidth={2.6} />
-                      <Text style={styles.headerVoltarTxt}>Voltar</Text>
-                    </Pressable>
+                      Voltar
+                    </CartoonButton>
                     <Text style={styles.crachaTituloInst}>
                       CREDENCIAL ESTUDANTIL · UNBOOK
                     </Text>
@@ -483,7 +486,11 @@ export function PerfilScreen({
                     styles.crachaIdentidadeCol,
                     isDesktop
                       ? styles.crachaIdentidadeDesktop
-                      : [styles.colFullWidth, styles.crachaIdentidadeMobile],
+                      : [
+                          styles.colFullWidth,
+                          styles.crachaIdentidadeMobile,
+                          !isMobile && styles.crachaIdentidadeTablet,
+                        ],
                   ]}
                 >
                       <View style={styles.avatarSquareWrap}>
@@ -620,7 +627,9 @@ export function PerfilScreen({
                 <View
                   style={[
                     styles.crachaFormCol,
-                    isDesktop ? styles.crachaFormDesktop : styles.colFormStack,
+                    isDesktop
+                      ? styles.crachaFormDesktop
+                      : [styles.colFormStack, isMobile && styles.colFormStackMobile],
                   ]}
                 >
                       <View style={styles.crachaFormHeader}>
@@ -758,13 +767,16 @@ export function PerfilScreen({
             />
 
             {/* BANDA 2: Minhas Avaliações (fundo azul UnBook) */}
-            <View style={styles.faixaAvaliacoes}>
+            <View style={[styles.faixaAvaliacoes, isMobile && styles.faixaMobile]}>
               <View style={[styles.container, isMobile && styles.containerMobile]}>
                 <View style={styles.secaoHeaderQuadrado}>
                   <View style={styles.secaoTagAmarela}>
                     <Text style={styles.secaoTagAmarelaTxt}>02 / MINHAS AVALIAÇÕES</Text>
                   </View>
-                  <Text style={styles.secaoTituloBranco} accessibilityRole="header">
+                  <Text
+                    style={[styles.secaoTituloBranco, isMobile && styles.secaoTituloMobile]}
+                    accessibilityRole="header"
+                  >
                     Minhas Avaliações
                   </Text>
                   <Text style={styles.secaoSubBranco}>
@@ -773,7 +785,13 @@ export function PerfilScreen({
                 </View>
 
                 <View style={styles.caixaCartoon}>
-                  <View style={[styles.caixaHeaderBar, styles.headerAzul]}>
+                  <View
+                    style={[
+                      styles.caixaHeaderBar,
+                      styles.headerAzul,
+                      isMobile && styles.caixaHeaderBarMobile,
+                    ]}
+                  >
                     <View style={styles.sectionTitleGroup}>
                       <MessageSquareText size={18} color={theme.colors.dark} strokeWidth={2.5} />
                       <Text style={styles.caixaHeaderTitle}>HISTÓRICO DE AVALIAÇÕES</Text>
@@ -783,7 +801,7 @@ export function PerfilScreen({
                     </View>
                   </View>
 
-                  <View style={styles.caixaBody}>
+                  <View style={[styles.caixaBody, isMobile && styles.caixaBodyMobile]}>
                     {carregandoAtividade && !atividade ? (
                       <View style={styles.skeletonList}>
                         <SkeletonBlock height={94} borderRadius={0} />
@@ -877,7 +895,18 @@ export function PerfilScreen({
                                 <Text style={styles.txDate}>
                                   {formatarDataPtBr(av.criado_em)}
                                 </Text>
-                                {onAbrirMateria ? (
+                                {onAbrirTurmaAvaliada ? (
+                                  <Pressable
+                                    onPress={() => onAbrirTurmaAvaliada(av)}
+                                    style={({ pressed }) => [
+                                      styles.verMateriaBtn,
+                                      pressed && styles.pressScale,
+                                    ]}
+                                  >
+                                    <Text style={styles.verMateriaTxt}>Ver turma avaliada</Text>
+                                    <ArrowRight size={14} color={theme.colors.primary} strokeWidth={2.5} />
+                                  </Pressable>
+                                ) : onAbrirMateria ? (
                                   <Pressable
                                     onPress={() =>
                                       onAbrirMateria(av.codigo_materia, av.nivel_de_ensino)
@@ -910,13 +939,16 @@ export function PerfilScreen({
             />
 
             {/* BANDA 3: Extrato de UnBookins (fundo amarelo UnBook) */}
-            <View style={styles.faixaUnbookins}>
+            <View style={[styles.faixaUnbookins, isMobile && styles.faixaMobile]}>
               <View style={[styles.container, isMobile && styles.containerMobile]}>
                 <View style={styles.secaoHeaderQuadrado}>
                   <View style={styles.secaoTagPreta}>
                     <Text style={styles.secaoTagPretaTxt}>03 / UNBOOKINS</Text>
                   </View>
-                  <Text style={styles.secaoTituloEscuro} accessibilityRole="header">
+                  <Text
+                    style={[styles.secaoTituloEscuro, isMobile && styles.secaoTituloMobile]}
+                    accessibilityRole="header"
+                  >
                     Extrato de UnBookins
                   </Text>
                   <Text style={styles.secaoSubEscuro}>
@@ -925,7 +957,13 @@ export function PerfilScreen({
                 </View>
 
                 <View style={styles.caixaCartoon}>
-                  <View style={[styles.caixaHeaderBar, styles.headerAmarelo]}>
+                  <View
+                    style={[
+                      styles.caixaHeaderBar,
+                      styles.headerAmarelo,
+                      isMobile && styles.caixaHeaderBarMobile,
+                    ]}
+                  >
                     <View style={styles.sectionTitleGroup}>
                       <Coins size={18} color={theme.colors.dark} strokeWidth={2.5} />
                       <Text style={styles.caixaHeaderTitle}>MOVIMENTAÇÕES</Text>
@@ -935,13 +973,13 @@ export function PerfilScreen({
                     </View>
                   </View>
 
-                  <View style={styles.regrasStrip}>
+                  <View style={[styles.regrasStrip, isMobile && styles.regrasStripMobile]}>
                     <Text style={styles.regrasStripTxt}>
                       +10 U$ por avaliação · +15 U$ com comentário · +5 U$ ao comentar depois
                     </Text>
                   </View>
 
-                  <View style={styles.caixaBody}>
+                  <View style={[styles.caixaBody, isMobile && styles.caixaBodyMobile]}>
                     {carregandoAtividade && !atividade ? (
                       <View style={styles.skeletonList}>
                         <SkeletonBlock height={54} borderRadius={0} />
@@ -1075,38 +1113,37 @@ export function PerfilScreen({
               )}
             </View>
 
-            <View style={styles.footerActions}>
-              <Pressable
+            <View style={[styles.footerActions, isMobile && styles.footerActionsMobile]}>
+              <CartoonButton
+                variant="danger"
+                appearance="ghost"
+                size="sm"
+                uppercase={false}
+                leftIcon={<LogOut size={14} color="#DC2626" strokeWidth={2.4} />}
                 onPress={handleSair}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.btnGhostDanger, pressed && styles.pressScale]}
               >
-                <LogOut size={14} color="#DC2626" strokeWidth={2.4} />
-                <Text style={styles.btnGhostDangerTxt}>Sair</Text>
-              </Pressable>
+                Sair
+              </CartoonButton>
 
-              <Pressable
-                onPress={handleCancelar}
+              <CartoonButton
+                variant="white"
+                appearance="outline"
+                size="sm"
+                uppercase={false}
                 disabled={!temAlteracoes || salvando}
-                accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.btnOutlineCartoon,
-                  (!temAlteracoes || salvando) && styles.btnDisabled,
-                  pressed && temAlteracoes && styles.pressScale,
-                ]}
+                onPress={handleCancelar}
               >
-                <Text style={styles.btnOutlineCartoonTxt}>Cancelar</Text>
-              </Pressable>
+                Cancelar
+              </CartoonButton>
 
-              <View style={salvando ? styles.btnDisabled : undefined}>
-                <CartoonButton
-                  variant="secondary"
-                  size="sm"
-                  onPress={handleSalvar}
-                >
-                  {salvando ? 'Salvando...' : 'Salvar alterações'}
-                </CartoonButton>
-              </View>
+              <CartoonButton
+                variant="secondary"
+                size="sm"
+                loading={salvando}
+                onPress={handleSalvar}
+              >
+                {salvando ? 'Salvando...' : 'Salvar alterações'}
+              </CartoonButton>
             </View>
           </View>
         </View>
@@ -1127,7 +1164,7 @@ const styles = StyleSheet.create({
     paddingBottom: 78,
   },
   scrollPadFooterMobile: {
-    paddingBottom: 126,
+    paddingBottom: 144,
   },
   conteudo: {
     flex: 1,
@@ -1158,33 +1195,21 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.warning,
     paddingVertical: 52,
   },
+  faixaMobile: {
+    paddingVertical: 34,
+  },
   container: {
     width: '100%',
-    maxWidth: 1280,
+    maxWidth: 1320,
     alignSelf: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
     gap: 18,
   },
   containerMobile: {
     paddingHorizontal: 16,
   },
-  voltarBtn: {
+  voltarWrap: {
     alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: theme.colors.white,
-    borderWidth: 2,
-    borderColor: theme.colors.dark,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    ...sombra(3),
-    ...transitionWeb('transform, background-color'),
-  },
-  voltarTxt: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: theme.colors.dark,
   },
   crachaFaixaTopo: {
     width: '100%',
@@ -1194,13 +1219,13 @@ const styles = StyleSheet.create({
   },
   crachaFaixaInner: {
     width: '100%',
-    maxWidth: 1280,
+    maxWidth: 1320,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingHorizontal: 96,
+    paddingHorizontal: 24,
     paddingVertical: 16,
   },
   crachaFaixaInnerMobile: {
@@ -1208,6 +1233,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     paddingHorizontal: 16,
     paddingVertical: 12,
+    gap: 10,
   },
   crachaFaixaEsquerda: {
     flexDirection: 'row',
@@ -1288,23 +1314,25 @@ const styles = StyleSheet.create({
   },
   crachaCorpo: {
     width: '100%',
+    maxWidth: 1320,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'stretch',
-    paddingHorizontal: 150, 
+    paddingHorizontal: 24,
   },
   crachaCorpoStack: {
     flexDirection: 'column',
+    paddingHorizontal: 0,
   },
   crachaIdentidadeCol: {
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 16,
     backgroundColor: '#FCFBF8',
-    width: "100%"
   },
   crachaIdentidadeDesktop: {
-    width: 420,
+    width: 400,
+    paddingLeft: 24,
     paddingRight: 40,
     paddingTop: 44,
     paddingBottom: 40,
@@ -1316,6 +1344,10 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
     borderBottomWidth: 2.5,
     borderBottomColor: theme.colors.dark,
+  },
+  crachaIdentidadeTablet: {
+    paddingHorizontal: 24,
+    paddingVertical: 28,
   },
   avatarSquareWrap: {
     position: 'relative',
@@ -1447,6 +1479,8 @@ const styles = StyleSheet.create({
   },
   matriculaBarcodeBox: {
     width: '100%',
+    maxWidth: 340,
+    overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1507,7 +1541,8 @@ const styles = StyleSheet.create({
   },
   crachaFormDesktop: {
     flex: 1,
-    paddingLeft: 44,
+    paddingLeft: 40,
+    paddingRight: 0,
     paddingTop: 44,
     paddingBottom: 40,
   },
@@ -1629,6 +1664,10 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
     lineHeight: 36,
   },
+  secaoTituloMobile: {
+    fontSize: 24,
+    lineHeight: 30,
+  },
   secaoSubEscuro: {
     fontSize: 14.5,
     lineHeight: 21,
@@ -1646,7 +1685,12 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     flexBasis: 'auto',
     width: '100%',
-    padding: 18,
+    paddingHorizontal: 24,
+    paddingVertical: 28,
+  },
+  colFormStackMobile: {
+    paddingHorizontal: 16,
+    paddingVertical: 22,
   },
   caixaCentro: {
     backgroundColor: theme.colors.white,
@@ -1656,6 +1700,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
     ...sombra(5),
+  },
+  caixaCentroMobile: {
+    padding: 24,
   },
   cardTituloGrande: {
     fontSize: 22,
@@ -1693,6 +1740,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#FAF9F5',
     borderBottomWidth: 2,
     borderBottomColor: theme.colors.dark,
+  },
+  caixaHeaderBarMobile: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   headerAmarelo: {
     backgroundColor: '#FEF9C3',
@@ -1848,11 +1899,13 @@ const styles = StyleSheet.create({
   },
   fixedFooterInner: {
     width: '100%',
+    maxWidth: 1320,
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingHorizontal: 64,
+    paddingHorizontal: 24,
     paddingVertical: 12,
   },
   fixedFooterInnerMobile: {
@@ -1896,6 +1949,10 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 10,
     flexWrap: 'wrap',
+  },
+  footerActionsMobile: {
+    width: '100%',
+    justifyContent: 'space-between',
   },
   btnOutlineCartoon: {
     backgroundColor: theme.colors.white,
@@ -1951,6 +2008,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingVertical: 9,
   },
+  regrasStripMobile: {
+    paddingHorizontal: 14,
+  },
   regrasStripTxt: {
     fontSize: 12,
     fontWeight: '700',
@@ -1959,6 +2019,9 @@ const styles = StyleSheet.create({
   caixaBody: {
     padding: 20,
     flex: 1,
+  },
+  caixaBodyMobile: {
+    padding: 14,
   },
   skeletonList: {
     gap: 10,

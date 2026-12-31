@@ -10,13 +10,13 @@ import {
 } from 'react-native';
 import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
 import {
-  ArrowRight,
   Bookmark,
   BookOpen,
   Calendar,
   MapPin,
   Sparkles,
 } from 'lucide-react-native';
+import { CartoonButton } from '../../../components/CartoonButton';
 import { curva } from '../../../constants/motion';
 import { theme } from '../../../constants/theme';
 import { useReducedMotion } from '../../../hooks/useReducedMotion';
@@ -256,8 +256,6 @@ export function GradeHeroSection({
   const isMobile = width < 640;
   const isDesktop = width >= 960;
 
-  const [ctaHover, setCtaHover] = useState(false);
-  const [secHover, setSecHover] = useState(false);
   const [headerAnim] = useState(() => new Animated.Value(reducedMotion ? 1 : 0));
 
   useEffect(() => {
@@ -328,34 +326,25 @@ export function GradeHeroSection({
           </View>
 
           <View style={[styles.ctaBlock, isMobile && styles.ctaBlockMobile]}>
-            <Pressable
+            <CartoonButton
+              variant="primary"
+              size="lg"
+              leftIcon={<Calendar size={17} color={theme.colors.white} strokeWidth={2.4} />}
+              showSlideArrow
               onPress={onPressStartBuilding}
-              onHoverIn={Platform.OS === 'web' ? () => setCtaHover(true) : undefined}
-              onHoverOut={Platform.OS === 'web' ? () => setCtaHover(false) : undefined}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.primaryCta,
-                ctaHover && !reducedMotion && styles.btnHoverLift,
-                pressed && styles.btnPress,
-              ]}
             >
-              <Text style={styles.primaryCtaText}>MONTAR MINHA GRADE</Text>
-              <ArrowRight size={16} color={theme.colors.dark} strokeWidth={2.6} />
-            </Pressable>
+              MONTAR MINHA GRADE
+            </CartoonButton>
 
-            <Pressable
+            <CartoonButton
+              variant="white"
+              appearance="outline"
+              size="lg"
+              leftIcon={<BookOpen size={17} color={theme.colors.dark} strokeWidth={2.4} />}
               onPress={onPressExploreCatalog}
-              onHoverIn={Platform.OS === 'web' ? () => setSecHover(true) : undefined}
-              onHoverOut={Platform.OS === 'web' ? () => setSecHover(false) : undefined}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.secondaryCta,
-                secHover && !reducedMotion && styles.btnHoverLift,
-                pressed && styles.btnPress,
-              ]}
             >
-              <Text style={styles.secondaryCtaText}>VER CATÁLOGO</Text>
-            </Pressable>
+              VER CATÁLOGO
+            </CartoonButton>
           </View>
         </Animated.View>
 
