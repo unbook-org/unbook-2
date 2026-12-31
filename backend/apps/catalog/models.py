@@ -1,4 +1,5 @@
 import uuid
+from django.contrib.postgres.indexes import GinIndex
 from django.db import models
 
 
@@ -74,6 +75,22 @@ class Materia(models.Model):
                 name="materias_codigo_nivel_uniq",
             )
         ]
+        indexes = [
+            GinIndex(
+                fields=["nome"],
+                name="materias_nome_trgm_idx",
+                opclasses=["gin_trgm_ops"],
+            ),
+            GinIndex(
+                fields=["codigo_materia"],
+                name="materias_codigo_trgm_idx",
+                opclasses=["gin_trgm_ops"],
+            ),
+            models.Index(
+                fields=["departamento", "nome"],
+                name="materias_depto_nome_idx",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.codigo_materia} - {self.nome}"
@@ -137,6 +154,13 @@ class Professor(models.Model):
         db_table = "professores"
         verbose_name = "Professor"
         verbose_name_plural = "Professores"
+        indexes = [
+            GinIndex(
+                fields=["nome_completo"],
+                name="prof_nome_trgm_idx",
+                opclasses=["gin_trgm_ops"],
+            ),
+        ]
 
     def __str__(self):
         return self.nome_completo
@@ -164,6 +188,12 @@ class Turma(models.Model):
         unique_together = ("materia", "semestre", "codigo_turma")
         verbose_name = "Turma"
         verbose_name_plural = "Turmas"
+        indexes = [
+            models.Index(
+                fields=["-semestre", "materia"],
+                name="turmas_semestre_mat_idx",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.materia.codigo_materia} - Turma {self.codigo_turma} ({self.semestre})"

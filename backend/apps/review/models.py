@@ -97,6 +97,16 @@ class Avaliacao(models.Model):
         unique_together = ("hash_anonimo", "materia", "professor")
         verbose_name = "Avaliação"
         verbose_name_plural = "Avaliações"
+        indexes = [
+            models.Index(
+                fields=["materia", "status_moderacao", "-criado_em"],
+                name="aval_mat_status_data_idx",
+            ),
+            models.Index(
+                fields=["professor", "status_moderacao", "-criado_em"],
+                name="aval_prof_status_data_idx",
+            ),
+        ]
 
     def __str__(self):
         return f"Avaliação de {self.professor.nome_completo} em {self.materia.codigo_materia}"

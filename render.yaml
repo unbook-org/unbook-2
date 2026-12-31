@@ -3,6 +3,7 @@ services:
     name: unbook-backend
     runtime: docker
     rootDir: backend
+    preDeployCommand: python manage.py migrate --noinput
     healthCheckPath: /api/catalog/health
     autoDeploy: true
     envVars:
@@ -15,7 +16,19 @@ services:
       - key: POSTGRES_SSLMODE
         value: require
       - key: POSTGRES_CONN_MAX_AGE
-        value: "60"
+        value: "0"
+      - key: POSTGRES_DISABLE_SERVER_SIDE_CURSORS
+        value: "True"
+      - key: POSTGRES_CONNECT_TIMEOUT
+        value: "5"
+      - key: POSTGRES_STATEMENT_TIMEOUT_MS
+        value: "10000"
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: UVICORN_TIMEOUT_KEEP_ALIVE
+        value: "30"
+      - key: UVICORN_LIMIT_CONCURRENCY
+        value: "100"
       - key: ALLOWED_HOSTS
         sync: false
       - key: CORS_ALLOWED_ORIGINS
