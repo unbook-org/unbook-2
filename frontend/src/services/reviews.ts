@@ -76,6 +76,7 @@ export interface CriarAvaliacaoPayloadApi {
   semestre?: string;
   nota: number;
   dificuldade?: number;
+  apenas_comentario?: boolean;
 }
 
 export interface CriarAvaliacaoResposta {
@@ -157,6 +158,27 @@ export function enviarAvaliacaoTurmaApi(
 ): Promise<CriarAvaliacaoResposta> {
   return requisitarReview<CriarAvaliacaoResposta>(
     '/reviews/avaliacoes',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+    token,
+  );
+}
+
+export function criarComentarioTurmaApi(
+  token: string,
+  payload: {
+    materia_id: string;
+    professor_slug?: string | null;
+    turma_id?: string | null;
+    texto?: string;
+    gif_id?: string | null;
+    semestre?: string;
+  },
+): Promise<AvaliacaoComentarioApi> {
+  return requisitarReview<AvaliacaoComentarioApi>(
+    '/reviews/comentarios',
     {
       method: 'POST',
       body: JSON.stringify(payload),

@@ -1,25 +1,53 @@
 import React, { useState } from 'react';
 import {
-  Pressable,
-  Text,
-  StyleSheet,
-  View,
+  ActivityIndicator,
+  DimensionValue,
   Platform,
+  Pressable,
   StyleProp,
-  ViewStyle,
+  StyleSheet,
+  Text,
   TextStyle,
+  View,
+  ViewStyle,
 } from 'react-native';
-import { theme } from '../constants/theme';
+import { ArrowRight } from 'lucide-react-native';
+import {
+  BUTTON_GEOMETRY,
+  BUTTON_SIZES,
+  BUTTON_TONES,
+  ButtonAppearance,
+  ButtonSize,
+  ButtonVariant,
+} from '../constants/buttons';
 import { curvaCss, duracao, transicaoCss } from '../constants/motion';
+import { theme } from '../constants/theme';
 import { useReducedMotion } from '../hooks/useReducedMotion';
+import { ShineSweep } from './ShineSweep';
+
+export type { ButtonAppearance, ButtonSize, ButtonVariant };
 
 export interface CartoonButtonProps {
-  children: React.ReactNode;
+  children?: React.ReactNode;
+  label?: string;
   onPress?: () => void;
-  variant?: 'primary' | 'secondary' | 'warning' | 'danger' | 'dark' | 'white';
-  size?: 'sm' | 'md' | 'lg';
+  variant?: ButtonVariant;
+  appearance?: ButtonAppearance;
+  size?: ButtonSize;
+  width?: DimensionValue;
+  height?: number;
+  minWidth?: number;
+  fullWidth?: boolean;
+  leftIcon?: React.ReactNode;
+  rightIcon?: React.ReactNode;
+  /** Alias retrocompatível para `leftIcon`. */
   icon?: React.ReactNode;
+  iconOnly?: boolean;
   showSlideArrow?: boolean;
+  uppercase?: boolean;
+  loading?: boolean;
+  disabled?: boolean;
+  shine?: boolean;
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
   accessibilityLabel?: string;
@@ -28,11 +56,24 @@ export interface CartoonButtonProps {
 
 export function CartoonButton({
   children,
+  label,
   onPress,
   variant = 'primary',
+  appearance = 'solid',
   size = 'md',
+  width,
+  height,
+  minWidth,
+  fullWidth = false,
+  leftIcon,
+  rightIcon,
   icon,
+  iconOnly = false,
   showSlideArrow = false,
+  uppercase = true,
+  loading = false,
+  disabled = false,
+  shine = true,
   style,
   textStyle,
   accessibilityLabel,
@@ -41,227 +82,227 @@ export function CartoonButton({
   const [isHovered, setIsHovered] = useState(false);
   const reducedMotion = useReducedMotion();
 
-  const getVariantStyles = () => {
-    switch (variant) {
-      case 'secondary':
-        return {
-          backgroundColor: theme.colors.secondary,
-          textColor: theme.colors.white,
-          borderColor: theme.colors.dark,
-        };
-      case 'warning':
-        return {
-          backgroundColor: theme.colors.warning,
-          textColor: theme.colors.dark,
-          borderColor: theme.colors.dark,
-        };
-      case 'danger':
-        return {
-          backgroundColor: theme.colors.danger,
-          textColor: theme.colors.white,
-          borderColor: theme.colors.dark,
-        };
-      case 'dark':
-        return {
-          backgroundColor: theme.colors.dark,
-          textColor: theme.colors.white,
-          borderColor: theme.colors.dark,
-        };
-      case 'white':
-        return {
-          backgroundColor: theme.colors.white,
-          textColor: theme.colors.dark,
-          borderColor: theme.colors.dark,
-        };
-      case 'primary':
-      default:
-        return {
-          backgroundColor: theme.colors.primary,
-          textColor: theme.colors.white,
-          borderColor: theme.colors.dark,
-        };
+  const interativo = !disabled && !loading;
+  const tone = BUTTON_TONES[variant] ?? BUTTON_TONES.primary;
+  const sizeToken = BUTTON_SIZES[size] ?? BUTTON_SIZES.md;
+
+  const isGhost = appearance === 'ghost';
+  const isSoft = appearance === 'soft';
+  const isOutline = appearance === 'outline';
+
+  const resolvedBackground = (() => {
+    if (isGhost) {
+      return isHovered && interativo ? tone.ghostHoverBg : 'transparent';
     }
-  };
-
-  const vStyles = getVariantStyles();
-
-  const getSizeStyles = () => {
-    switch (size) {
-      case 'sm':
-        return {
-          paddingVertical: 8,
-          paddingHorizontal: 16,
-          fontSize: 12,
-        };
-      case 'lg':
-        return {
-          paddingVertical: 15,
-          paddingHorizontal: 36,
-          fontSize: 15,
-        };
-      case 'md':
-      default:
-        return {
-          paddingVertical: 12,
-          paddingHorizontal: 26,
-          fontSize: 13.5,
-        };
+    if (isSoft) {
+      return isHovered && interativo ? tone.softBgHover : tone.softBg;
     }
-  };
+    if (isOutline) {
+      return isHovered && interativo ? tone.ghostHoverBg : theme.colors.white;
+    }
+    return isHovered && interativo ? tone.bgHover : tone.bg;
+  })();
 
-  const sStyles = getSizeStyles();
+  const resolvedBorderColor = (() => {
+    if (isGhost) return 'transparent';
+    if (isOutline) return tone.outlineBorder;
+    return BUTTON_GEOMETRY.shadowColor;
+  })();
 
-  // Feixe de reflexo 100% gradiente suave sem bordas quadradas
-  const shineGradient =
-    variant === 'white'
-      ? 'linear-gradient(105deg, rgba(255,255,255,0) 0%, rgba(0,0,0,0.06) 50%, rgba(255,255,255,0) 100%)'
-      : 'linear-gradient(105deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.38) 50%, rgba(255,255,255,0) 100%)';
+  const resolvedTextColor = (() => {
+    if (isGhost) return tone.ghostText;
+    if (isSoft) return tone.softText;
+    if (isOutline) return tone.outlineText;
+    return tone.textOnSolid;
+  })();
+
+  const resolvedShineVariant = (() => {
+    if (isOutline) return 'dark' as const;
+    if (isSoft) return variant === 'warning' ? 'warning' : 'dark';
+    return tone.shineMode;
+  })();
+
+  const restShadow = isGhost || disabled
+    ? null
+    : isSoft
+      ? BUTTON_GEOMETRY.softShadowRest
+      : BUTTON_GEOMETRY.shadowRest;
+
+  const hoverShadow = isGhost || !interativo
+    ? null
+    : isSoft
+      ? BUTTON_GEOMETRY.softShadowHover
+      : BUTTON_GEOMETRY.shadowHover;
+
+  const pressedShadow = isGhost || !interativo ? null : BUTTON_GEOMETRY.shadowPressed;
+
+  const resolvedHeight = height ?? sizeToken.height;
+  const resolvedWidth: DimensionValue | undefined = iconOnly
+    ? resolvedHeight
+    : fullWidth
+      ? '100%'
+      : width;
+
+  const resolvedLeftIcon = leftIcon ?? icon;
+  const content = children ?? label;
+  const allowShine = shine && !isGhost && interativo;
+  const btnMode = isGhost ? 'ghost' : isSoft ? 'soft' : 'tactile';
 
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
+      accessibilityLabel={accessibilityLabel ?? (typeof content === 'string' ? content : undefined)}
+      accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      disabled={disabled || loading}
+      onPress={interativo ? onPress : undefined}
       onHoverIn={() => setIsHovered(true)}
       onHoverOut={() => setIsHovered(false)}
-      style={({ pressed }) => [
-        styles.baseButton,
-        {
-          backgroundColor: vStyles.backgroundColor,
-          borderColor: vStyles.borderColor,
-          paddingVertical: sStyles.paddingVertical,
-          paddingHorizontal: sStyles.paddingHorizontal,
-        },
-        !reducedMotion && isHovered && styles.hoveredButton,
-        !reducedMotion && pressed && styles.pressedButton,
-        style,
-      ]}
-    >
-      {/* Feixe animado de luz 100% gradiente (Slide Shine Effect suave sem corte quadrado) */}
-      {Platform.OS === 'web' && !reducedMotion && (
-        <View
-          style={[
-            styles.shineBeam,
-            {
-              // @ts-ignore
-              background: shineGradient,
-            },
-            isHovered && styles.shineBeamHovered,
-          ]}
-          pointerEvents="none"
-        />
-      )}
+      {...(Platform.OS === 'web' ? ({ dataSet: { unbookBtn: btnMode } } as object) : {})}
+      style={({ pressed }) => {
+        const useHoverState = isHovered && interativo && !pressed;
+        const usePressedState = pressed && interativo;
+        const activeShadow = usePressedState
+          ? pressedShadow
+          : useHoverState
+            ? hoverShadow
+            : restShadow;
 
-      {/* Conteúdo do Botão com ícones e texto */}
-      <View style={styles.contentRow}>
-        {icon && <View style={styles.iconContainer}>{icon}</View>}
-        {typeof children === 'string' ? (
-          <Text
-            style={[
-              styles.baseText,
-              {
-                color: vStyles.textColor,
-                fontSize: sStyles.fontSize,
-              },
-              textStyle,
-            ]}
-          >
-            {children}
-          </Text>
+        return [
+          styles.baseButton,
+          {
+            backgroundColor: resolvedBackground,
+            borderColor: resolvedBorderColor,
+            borderWidth: isGhost ? 0 : BUTTON_GEOMETRY.borderWidth,
+            borderRadius: BUTTON_GEOMETRY.borderRadius,
+            minHeight: resolvedHeight,
+            height: height !== undefined || iconOnly ? resolvedHeight : undefined,
+            width: resolvedWidth,
+            minWidth,
+            paddingHorizontal: iconOnly ? 0 : sizeToken.paddingHorizontal,
+            paddingVertical: iconOnly ? 0 : 6,
+            opacity: disabled ? 0.5 : loading ? 0.85 : 1,
+          },
+          activeShadow && {
+            shadowColor: BUTTON_GEOMETRY.shadowColor,
+            shadowOffset: { width: activeShadow.x, height: activeShadow.y },
+            shadowOpacity: 1,
+            shadowRadius: 0,
+            elevation: Math.max(activeShadow.x, 1),
+            ...(Platform.OS === 'web'
+              ? ({
+                  boxShadow: `${activeShadow.x}px ${activeShadow.y}px 0px ${BUTTON_GEOMETRY.shadowColor}`,
+                } as object)
+              : {}),
+          },
+          Platform.OS === 'web' &&
+            ({
+              cursor: interativo ? 'pointer' : disabled ? 'not-allowed' : 'wait',
+              userSelect: 'none',
+              transition: usePressedState
+                ? 'none'
+                : transicaoCss(
+                    ['transform', 'box-shadow', 'background-color', 'border-color'],
+                    160,
+                    'saida',
+                  ),
+            } as object),
+          !reducedMotion &&
+            useHoverState &&
+            !isGhost &&
+            (Platform.OS === 'web'
+              ? ({
+                  transform: `translateY(${BUTTON_GEOMETRY.hoverLiftY}px)`,
+                } as object)
+              : {
+                  transform: [{ translateY: BUTTON_GEOMETRY.hoverLiftY }],
+                }),
+          usePressedState &&
+            (isGhost
+              ? {
+                  opacity: 0.85,
+                  transform: [{ scale: reducedMotion ? 1 : 0.97 }],
+                }
+              : Platform.OS === 'web'
+                ? ({
+                    transform: reducedMotion
+                      ? 'none'
+                      : `translate(${BUTTON_GEOMETRY.pressTranslate.x}px, ${BUTTON_GEOMETRY.pressTranslate.y}px)`,
+                  } as object)
+                : {
+                    transform: reducedMotion
+                      ? undefined
+                      : [
+                          { translateX: BUTTON_GEOMETRY.pressTranslateNative.x },
+                          { translateY: BUTTON_GEOMETRY.pressTranslateNative.y },
+                        ],
+                  }),
+          style,
+        ];
+      }}
+    >
+      {allowShine && <ShineSweep hovered={isHovered} variant={resolvedShineVariant} />}
+
+      <View style={[styles.contentRow, { gap: sizeToken.gap }]}>
+        {loading ? (
+          <ActivityIndicator size="small" color={resolvedTextColor} />
         ) : (
-          children
+          resolvedLeftIcon && <View style={styles.iconContainer}>{resolvedLeftIcon}</View>
         )}
 
-        {showSlideArrow && (
-          <Text
-            style={[
-              styles.slideArrow,
-              { color: vStyles.textColor },
-              isHovered && styles.slideArrowHovered,
-            ]}
-          >
-            ➜
-          </Text>
+        {!iconOnly && content !== undefined && content !== null ? (
+          typeof content === 'string' || typeof content === 'number' ? (
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.baseText,
+                {
+                  color: resolvedTextColor,
+                  fontSize: sizeToken.fontSize,
+                  textTransform: uppercase ? 'uppercase' : 'none',
+                },
+                textStyle,
+              ]}
+            >
+              {content}
+            </Text>
+          ) : (
+            content
+          )
+        ) : null}
+
+        {!loading && !iconOnly && (
+          rightIcon ? (
+            <View style={styles.iconContainer}>{rightIcon}</View>
+          ) : showSlideArrow ? (
+            <View
+              style={[
+                styles.slideArrowWrap,
+                !reducedMotion && isHovered && interativo && styles.slideArrowHovered,
+              ]}
+            >
+              <ArrowRight size={sizeToken.iconSize} color={resolvedTextColor} strokeWidth={2.6} />
+            </View>
+          ) : null
         )}
       </View>
     </Pressable>
   );
 }
 
+export { CartoonButton as UnbookButton };
+
 const styles = StyleSheet.create({
   baseButton: {
-    borderWidth: 2,
-    borderRadius: 4,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
     overflow: 'hidden',
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 4, height: 4 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 4,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '4px 4px 0px #1F1F1F',
-          cursor: 'pointer',
-          userSelect: 'none',
-          WebkitMaskImage: '-webkit-radial-gradient(white, black)',
-          transition: transicaoCss(['transform', 'box-shadow'], duracao.rapida, 'saida'),
-        } as object)
-      : {}),
-  },
-  hoveredButton: {
-    ...(Platform.OS === 'web'
-      ? ({
-          transform: 'translateY(-2px)',
-          boxShadow: '6px 6px 0px #1F1F1F',
-        } as object)
-      : {}),
-  },
-  pressedButton: {
-    ...(Platform.OS === 'web'
-      ? ({
-          transform: 'translate(1px, 1px) scale(0.97)',
-          boxShadow: '1px 1px 0px #1F1F1F',
-          transition: transicaoCss(['transform', 'box-shadow'], duracao.micro, 'padrao'),
-        } as object)
-      : {
-          transform: [{ scale: 0.97 }],
-        }),
-  },
-  shineBeam: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 1,
-    opacity: 0,
-    transform: [{ translateX: -120 }],
-    ...(Platform.OS === 'web'
-      ? ({
-          transform: 'translateX(-110%)',
-          transition: 'transform 0.55s ease-out, opacity 0.25s ease',
-          pointerEvents: 'none',
-        } as any)
-      : {}),
-  },
-  shineBeamHovered: {
-    opacity: 1,
-    ...(Platform.OS === 'web'
-      ? ({
-          transform: 'translateX(110%)',
-          opacity: 1,
-        } as any)
-      : {}),
   },
   contentRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
     zIndex: 2,
   },
   iconContainer: {
@@ -270,16 +311,17 @@ const styles = StyleSheet.create({
   },
   baseText: {
     fontWeight: '900',
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
     textAlign: 'center',
-    textTransform: 'uppercase',
   },
-  slideArrow: {
-    fontSize: 13,
-    fontWeight: '900',
+  slideArrowWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
     ...(Platform.OS === 'web'
       ? ({
-          transition: `transform ${duracao.rapida}ms ${curvaCss.saida}`,
+          transitionProperty: 'transform',
+          transitionDuration: `${duracao.rapida}ms`,
+          transitionTimingFunction: curvaCss.saida,
         } as object)
       : {}),
   },
@@ -288,6 +330,8 @@ const styles = StyleSheet.create({
       ? ({
           transform: 'translateX(3px)',
         } as object)
-      : {}),
+      : {
+          transform: [{ translateX: 3 }],
+        }),
   },
 });

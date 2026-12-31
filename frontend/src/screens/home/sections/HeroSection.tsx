@@ -1,38 +1,17 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  Pressable,
   useWindowDimensions,
   Platform,
 } from 'react-native';
+import { Search } from 'lucide-react-native';
 import { theme } from '../../../constants/theme';
+import { CartoonButton } from '../../../components/CartoonButton';
 import { NotebookBackground } from '../../../components/NotebookBackground';
 import { UnbookLogo } from '../../../components/UnbookLogo';
 import { HeroTornPaper, getTransitionHeight } from '../../../components/HeroTornPaper';
-import Svg, { Path } from 'react-native-svg';
-
-// Ícone vetorial de seta apontando para baixo (estilo neo-brutalista)
-function ArrowDownIcon({
-  size = 16,
-  color = '#1F1F1F',
-}: {
-  size?: number;
-  color?: string;
-}) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M12 4v13M18 11l-6 6-6-6"
-        stroke={color}
-        strokeWidth="2.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
 
 export interface HeroSectionProps {
   onPressStart?: () => void;
@@ -41,9 +20,8 @@ export interface HeroSectionProps {
 
 export function HeroSection({ onPressStart, onPressAbout }: HeroSectionProps) {
   const { width } = useWindowDimensions();
-  const isMobile = width < 640;
-  const isTablet = width >= 640 && width < 1024;
-  const [btnHovered, setBtnHovered] = useState(false);
+  const isMobile = width < 768;
+  const isTablet = width >= 768 && width < 1024;
 
   // Largura responsiva do logo para ocupar presença nobre sem estourar em smartphones
   const logoWidth = isMobile
@@ -106,30 +84,19 @@ export function HeroSection({ onPressStart, onPressAbout }: HeroSectionProps) {
               styles.buttonGroupEntrance,
             ]}
           >
-            <Pressable
-              accessibilityRole="button"
+            <CartoonButton
+              variant="primary"
+              size="lg"
+              height={isMobile ? 48 : 54}
+              minWidth={isMobile ? 220 : 280}
+              leftIcon={<Search size={isMobile ? 16 : 18} color="#FFFFFF" strokeWidth={2.5} />}
+              showSlideArrow
               accessibilityLabel="Começar agora no UnBook"
               onPress={onPressStart}
-              onHoverIn={() => setBtnHovered(true)}
-              onHoverOut={() => setBtnHovered(false)}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                isMobile && styles.primaryButtonMobile,
-                btnHovered && styles.primaryButtonHovered,
-                pressed && styles.primaryButtonPressed,
-              ]}
+              style={isMobile ? styles.heroCtaMobile : undefined}
             >
-              <View style={styles.buttonContentRow}>
-                <Text
-                  style={[
-                    styles.primaryButtonText,
-                    isMobile && styles.primaryButtonTextMobile,
-                  ]}
-                >
-                  PESQUISAR AGORA
-                </Text>
-              </View>
-            </Pressable>
+              PESQUISAR AGORA
+            </CartoonButton>
           </View>
 
           {/* Indicadores de Confiança e Comunidade Acadêmica */}
@@ -142,11 +109,11 @@ export function HeroSection({ onPressStart, onPressAbout }: HeroSectionProps) {
             <View style={[styles.trustItem, styles.trustItemHoverable]}>
               <Text style={styles.trustItemText}>100% Anônimo & Seguro</Text>
             </View>
-            <View style={styles.trustDivider} />
+            {!isMobile ? <View style={styles.trustDivider} /> : null}
             <View style={[styles.trustItem, styles.trustItemHoverable]}>
               <Text style={styles.trustItemText}>Sincronizado com SIGAA</Text>
             </View>
-            <View style={styles.trustDivider} />
+            {!isMobile ? <View style={styles.trustDivider} /> : null}
             <View style={[styles.trustItem, styles.trustItemHoverable]}>
               <Text style={styles.trustItemText}>+12.400 Estudantes da UnB</Text>
             </View>
@@ -293,11 +260,16 @@ const styles = StyleSheet.create({
   },
   buttonGroupMobile: {
     flexDirection: 'column',
+    flexWrap: 'nowrap',
     justifyContent: 'center',
     alignItems: 'center',
+    alignContent: 'center',
     alignSelf: 'center',
     width: '100%',
     gap: 12,
+  },
+  heroCtaMobile: {
+    alignSelf: 'center',
   },
   buttonGroupEntrance: {
     ...(Platform.OS === 'web'

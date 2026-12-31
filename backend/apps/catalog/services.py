@@ -527,25 +527,51 @@ def get_professor_profile(identifier: str) -> ProfessorProfileOut:
     professor = get_professor_by_identifier(identifier)
 
     # Turmas e Matérias vinculadas (como docente principal ou co-docente)
-    turmas_qs = (
+    turmas_qs = list(
         Turma.objects.filter(Q(professor=professor) | Q(professores=professor))
         .select_related("materia")
         .distinct()
         .order_by("-semestre", "codigo_turma")
     )
+
+    materias_por_id: dict[Any, Materia] = {}
+    pre_codigos_por_materia: dict[Any, list[str]] = {}
+    todos_pre_codigos: list[str] = []
+    for t in turmas_qs:
+        m = t.materia
+        if m.id not in materias_por_id:
+            materias_por_id[m.id] = m
+            pre_cods = extrair_codigos_requisito(m.pre_requisito)
+            pre_codigos_por_materia[m.id] = pre_cods
+            todos_pre_codigos.extend(pre_cods)
+
+    nomes_pre = (
+        _buscar_nomes_por_codigo(list(dict.fromkeys(todos_pre_codigos)))
+        if todos_pre_codigos
+        else {}
+    )
+
+    materia_out_por_id: dict[Any, MateriaSimpleOut] = {}
+    for m_id, m in materias_por_id.items():
+        pre_cods = pre_codigos_por_materia[m_id]
+        materia_out_por_id[m_id] = MateriaSimpleOut(
+            id=m.id,
+            codigo_materia=m.codigo_materia,
+            nome=m.nome,
+            slug=m.slug,
+            creditos=m.creditos,
+            carga_horaria=m.carga_horaria,
+            nivel_de_ensino=m.nivel_de_ensino,
+            pre_requisitos=_montar_requisitos(pre_cods, nomes_pre),
+            pre_requisito_arvore=m.pre_requisito,
+        )
+
     turmas_data = []
     seen_materias = set()
     materias_data = []
 
     for t in turmas_qs:
-        m_out = MateriaSimpleOut(
-            id=t.materia.id,
-            codigo_materia=t.materia.codigo_materia,
-            nome=t.materia.nome,
-            slug=t.materia.slug,
-            creditos=t.materia.creditos,
-            carga_horaria=t.materia.carga_horaria,
-        )
+        m_out = materia_out_por_id[t.materia.id]
         turmas_data.append(
             TurmaOut(
                 id=t.id,

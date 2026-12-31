@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { CartoonButton } from '../../../components/CartoonButton';
 import {
   AlertTriangle,
   Ban,
@@ -58,6 +59,7 @@ interface ModalAvaliacaoTurmaProps {
   visible: boolean;
   codigoMateria: string;
   nomeProfessor?: string;
+  semestreInicial?: string | null;
   onClose: () => void;
   onSubmit: (payload: AvaliacaoCompletaPayload) => void;
 }
@@ -71,14 +73,6 @@ interface PartePergunta {
   cor?: string;
 }
 
-interface ParticulaSpec {
-  dx: number;
-  dy: number;
-  rot: string;
-  delay: number;
-  simbolo: string;
-}
-
 const OPCOES_EMOJI = [
   { emoji: '😠', badge: 'TENSO', bg: '#FCA5A5', rot: '-8deg' },
   { emoji: '🫠', badge: 'DESAFIADOR', bg: '#FDBA74', rot: '6deg' },
@@ -88,77 +82,23 @@ const OPCOES_EMOJI = [
   { emoji: '😎', badge: 'DIDÁTICA TOP', bg: '#93C5FD', rot: '7deg' },
 ];
 
-const CORES_SEGMENTOS = [
-  '#009A5E',
-  '#FAE100',
-  '#FF7A2F',
-  '#A855F7',
-  '#3B82F6',
-  '#EC4899',
-  '#10B981',
-  '#F59E0B',
-  '#06B6D4',
-  '#84CC16',
-  '#F43F5E',
-];
-
 const SEMESTRES_SUGERIDOS = ['2026.2', '2026.1', '2025.2', '2025.1'];
 
-const PARTICULAS_RESULTADO: Record<ResultadoOpcao, ParticulaSpec[]> = {
-  passei: [
-    { dx: -195, dy: -110, rot: '-24deg', delay: 0, simbolo: '🎉' },
-    { dx: -135, dy: -155, rot: '18deg', delay: 35, simbolo: '🏆' },
-    { dx: -65, dy: -175, rot: '-16deg', delay: 65, simbolo: '✨' },
-    { dx: 15, dy: -180, rot: '22deg', delay: 20, simbolo: '⭐' },
-    { dx: 85, dy: -165, rot: '-20deg', delay: 50, simbolo: '💚' },
-    { dx: 155, dy: -145, rot: '28deg', delay: 80, simbolo: '🎓' },
-    { dx: 205, dy: -85, rot: '-15deg', delay: 40, simbolo: '🌟' },
-    { dx: -180, dy: 30, rot: '20deg', delay: 70, simbolo: '🥳' },
-    { dx: 175, dy: 40, rot: '-22deg', delay: 95, simbolo: '🎊' },
-    { dx: 0, dy: -130, rot: '16deg', delay: 10, simbolo: '💫' },
-  ],
-  reprovei: [
-    { dx: -185, dy: 65, rot: '-18deg', delay: 0, simbolo: '💔' },
-    { dx: -125, dy: 120, rot: '14deg', delay: 40, simbolo: '😢' },
-    { dx: -65, dy: 135, rot: '-10deg', delay: 75, simbolo: '🌧️' },
-    { dx: 10, dy: 140, rot: '18deg', delay: 25, simbolo: '💀' },
-    { dx: 85, dy: 125, rot: '-16deg', delay: 55, simbolo: '📉' },
-    { dx: 150, dy: 105, rot: '22deg', delay: 85, simbolo: '🩹' },
-    { dx: 195, dy: 50, rot: '-14deg', delay: 45, simbolo: '🥀' },
-    { dx: -155, dy: -45, rot: '12deg', delay: 60, simbolo: '😔' },
-    { dx: 155, dy: -50, rot: '-12deg', delay: 70, simbolo: '⛈️' },
-    { dx: -15, dy: 95, rot: '8deg', delay: 15, simbolo: '💧' },
-  ],
-  tranquei: [
-    { dx: -210, dy: -35, rot: '-22deg', delay: 0, simbolo: '🔒' },
-    { dx: -175, dy: 35, rot: '16deg', delay: 30, simbolo: '⏸️' },
-    { dx: -145, dy: -90, rot: '-18deg', delay: 55, simbolo: '💨' },
-    { dx: 145, dy: -85, rot: '20deg', delay: 25, simbolo: '⏳' },
-    { dx: 205, dy: -20, rot: '-16deg', delay: 50, simbolo: '✋' },
-    { dx: 185, dy: 45, rot: '18deg', delay: 75, simbolo: '🏃' },
-    { dx: -95, dy: -115, rot: '-14deg', delay: 40, simbolo: '🛑' },
-    { dx: 95, dy: -110, rot: '16deg', delay: 65, simbolo: '🔑' },
-    { dx: -225, dy: 5, rot: '-12deg', delay: 85, simbolo: '⚡' },
-    { dx: 225, dy: 15, rot: '14deg', delay: 95, simbolo: '🌫️' },
-  ],
-  cursando: [
-    { dx: -180, dy: -75, rot: '-14deg', delay: 0, simbolo: '📚' },
-    { dx: -120, dy: -120, rot: '16deg', delay: 35, simbolo: '✏️' },
-    { dx: -45, dy: -135, rot: '-10deg', delay: 65, simbolo: '📝' },
-    { dx: 35, dy: -135, rot: '12deg', delay: 25, simbolo: '💭' },
-    { dx: 115, dy: -115, rot: '-15deg', delay: 50, simbolo: '⏳' },
-    { dx: 175, dy: -70, rot: '18deg', delay: 75, simbolo: '✨' },
-    { dx: -165, dy: 55, rot: '10deg', delay: 60, simbolo: '📖' },
-    { dx: 165, dy: 55, rot: '-12deg', delay: 80, simbolo: '🎓' },
-    { dx: -80, dy: 105, rot: '-14deg', delay: 45, simbolo: '🔖' },
-    { dx: 85, dy: 100, rot: '14deg', delay: 70, simbolo: '💡' },
-  ],
+const TEMA_FUNDO_RESULTADO: Record<
+  ResultadoOpcao | 'padrao',
+  { color: string; patternColor: string }
+> = {
+  passei: { color: theme.colors.secondary, patternColor: '#006840' },
+  reprovei: { color: '#DC2626', patternColor: '#991B1B' },
+  tranquei: { color: '#FF5B24', patternColor: '#C93E10' },
+  cursando: { color: theme.colors.primary, patternColor: '#08247A' },
+  padrao: { color: theme.colors.primary, patternColor: '#08247A' },
 };
 
 const transitionOpcaoStyle =
   Platform.OS === 'web'
     ? ({
-        transitionProperty: 'transform, box-shadow, opacity, border-color',
+        transitionProperty: 'transform, box-shadow, opacity, border-color, background-color',
         transitionDuration: '180ms',
         transitionTimingFunction: curvaCss.saida,
       } as object)
@@ -167,9 +107,19 @@ const transitionOpcaoStyle =
 const activeRingShadowWeb =
   Platform.OS === 'web'
     ? ({
-        boxShadow: '0 0 0 3px #1349EB, 6px 6px 0px #1F1F1F',
+        boxShadow: '0 0 0 3px #FFFFFF, 6px 6px 0px #1F1F1F',
       } as object)
     : {};
+
+function formatarPerguntaLimpa(partes: PartePergunta[]): string {
+  const bruto = partes.map((p) => p.texto.trim()).join(' ').replace(/\s+/g, ' ').trim();
+  if (!bruto) return '';
+  const lower = bruto.toLowerCase();
+  const comSiglas = lower
+    .replace(/\bsigaa\b/g, 'SIGAA')
+    .replace(/\baprender3\b/g, 'Aprender3');
+  return comSiglas.charAt(0).toUpperCase() + comSiglas.slice(1);
+}
 
 function PerguntaDestacada({
   partes,
@@ -179,88 +129,12 @@ function PerguntaDestacada({
   isMobile: boolean;
 }) {
   return (
-    <View style={styles.perguntaWrap}>
-      {partes.map((parte, idx) =>
-        parte.destaque ? (
-          <View
-            key={idx}
-            style={[
-              styles.palavraMarcada,
-              { backgroundColor: parte.cor ?? '#FAE100' },
-            ]}
-          >
-            <Text style={[styles.palavraMarcadaTxt, isMobile && styles.perguntaTxtMobile]}>
-              {parte.texto}
-            </Text>
-          </View>
-        ) : (
-          <Text key={idx} style={[styles.perguntaTxt, isMobile && styles.perguntaTxtMobile]}>
-            {parte.texto}
-          </Text>
-        ),
-      )}
-    </View>
-  );
-}
-
-function ParticulasEtapa1({
-  tipo,
-  anims,
-}: {
-  tipo: ResultadoOpcao | null;
-  anims: Animated.Value[];
-}) {
-  if (!tipo) return null;
-  const specs = PARTICULAS_RESULTADO[tipo];
-
-  return (
-    <View pointerEvents="none" style={styles.particulasOverlay}>
-      {specs.map((spec, idx) => {
-        const a = anims[idx];
-        return (
-          <Animated.View
-            key={`${tipo}-${idx}`}
-            style={[
-              styles.particulaItem,
-              {
-                opacity: a.interpolate({
-                  inputRange: [0, 0.16, 0.72, 1],
-                  outputRange: [0, 1, 1, 0],
-                }),
-                transform: [
-                  {
-                    translateX: a.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0, spec.dx],
-                    }),
-                  },
-                  {
-                    translateY: a.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0, spec.dy],
-                    }),
-                  },
-                  {
-                    rotate: a.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: ['0deg', spec.rot],
-                    }),
-                  },
-                  {
-                    scale: a.interpolate({
-                      inputRange: [0, 0.2, 0.75, 1],
-                      outputRange: [0.3, 1.25, 1.05, 0.6],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            <Text style={styles.particulaEmoji}>{spec.simbolo}</Text>
-          </Animated.View>
-        );
-      })}
-    </View>
+    <Text
+      style={[styles.perguntaTxt, isMobile && styles.perguntaTxtMobile]}
+      accessibilityRole="header"
+    >
+      {formatarPerguntaLimpa(partes)}
+    </Text>
   );
 }
 
@@ -570,6 +444,7 @@ export function ModalAvaliacaoTurma({
   visible,
   codigoMateria,
   nomeProfessor,
+  semestreInicial,
   onClose,
   onSubmit,
 }: ModalAvaliacaoTurmaProps) {
@@ -580,13 +455,8 @@ export function ModalAvaliacaoTurma({
 
   const [etapa, setEtapa] = useState(1);
   const [maxEtapaVisitada, setMaxEtapaVisitada] = useState(1);
-  const [direcao, setDirecao] = useState<1 | -1>(1);
   const [stepAnim] = useState(() => new Animated.Value(1));
   const [vibeBgAnim] = useState(() => new Animated.Value(0));
-  const [particulaTipo, setParticulaTipo] = useState<ResultadoOpcao | null>(null);
-  const [particulaAnims] = useState(() =>
-    Array.from({ length: 10 }, () => new Animated.Value(0)),
-  );
   const [mostrarAjuda, setMostrarAjuda] = useState(false);
   const [pontosGanhos, setPontosGanhos] = useState(25);
 
@@ -602,7 +472,7 @@ export function ModalAvaliacaoTurma({
   const [obstaculoReprovacao, setObstaculoReprovacao] = useState<string | null>(null);
 
   const [palavraPercepcao, setPalavraPercepcao] = useState('');
-  const [semestre, setSemestre] = useState('');
+  const [semestre, setSemestre] = useState(() => semestreInicial?.trim() || '');
   const [nota, setNota] = useState<number | null>(null);
   const [comentario, setComentario] = useState('');
 
@@ -615,57 +485,25 @@ export function ModalAvaliacaoTurma({
     stepAnim.setValue(0);
     Animated.timing(stepAnim, {
       toValue: 1,
-      duration: 280,
+      duration: 220,
       easing: curva.saida,
       useNativeDriver: useNative,
     }).start();
   }, [etapa, visible, stepAnim, useNative, reducedMotion]);
 
-  const dispararParticulas = useCallback(
-    (tipo: ResultadoOpcao) => {
-      if (reducedMotion) return;
-      setParticulaTipo(tipo);
-      particulaAnims.forEach((a) => a.setValue(0));
-      const specs = PARTICULAS_RESULTADO[tipo];
-      Animated.parallel(
-        particulaAnims.map((anim, idx) =>
-          Animated.timing(anim, {
-            toValue: 1,
-            duration: 950,
-            delay: specs[idx]?.delay ?? 0,
-            easing: curva.saida,
-            useNativeDriver: useNative,
-          }),
-        ),
-      ).start();
-    },
-    [particulaAnims, reducedMotion, useNative],
-  );
-
   const selecionarResultado = (opcao: ResultadoOpcao) => {
-    if (resultado === opcao) {
-      setResultado(null);
-      setParticulaTipo(null);
-      return;
-    }
-    setResultado(opcao);
-    dispararParticulas(opcao);
+    setResultado((prev) => (prev === opcao ? null : opcao));
   };
 
-  const irParaEtapa = useCallback(
-    (destino: number) => {
-      setDirecao(destino >= etapa ? 1 : -1);
-      setEtapa(destino);
-      setMaxEtapaVisitada((prev) => Math.max(prev, destino));
-    },
-    [etapa],
-  );
+  const irParaEtapa = useCallback((destino: number) => {
+    setEtapa(destino);
+    setMaxEtapaVisitada((prev) => Math.max(prev, destino));
+  }, []);
 
   const resetarEFechar = useCallback(() => {
     setEtapa(1);
     setMaxEtapaVisitada(1);
     setMostrarAjuda(false);
-    setParticulaTipo(null);
     setResultado(null);
     setEmojiIdx(null);
     setProvasCondizentes(null);
@@ -676,11 +514,11 @@ export function ModalAvaliacaoTurma({
     setTentariaNovamente(null);
     setObstaculoReprovacao(null);
     setPalavraPercepcao('');
-    setSemestre('');
+    setSemestre(semestreInicial?.trim() || '');
     setNota(null);
     setComentario('');
     onClose();
-  }, [onClose]);
+  }, [onClose, semestreInicial]);
 
   const finalizar = useCallback(
     (comDetalhes: boolean) => {
@@ -829,63 +667,40 @@ export function ModalAvaliacaoTurma({
     (resultado === 'tranquei' && etapa === 4) ||
     (resultado !== 'tranquei' && etapa === 3);
   const vibeEscolhida = emojiIdx !== null ? OPCOES_EMOJI[emojiIdx] : null;
-  const fundoCorpoEtapa = ehEtapaEmoji && vibeEscolhida ? vibeEscolhida.bg : '#FAF9F5';
   const ehTrilhaPadrao = resultado === 'passei' || resultado === 'cursando';
+  const temaFundo = resultado ? TEMA_FUNDO_RESULTADO[resultado] : TEMA_FUNDO_RESULTADO.padrao;
 
   return (
     <CircularRevealModal
       visible={visible}
-      color={theme.colors.primary}
-      patternColor="#08247A"
-      contentMaxWidth={980}
+      color={temaFundo.color}
+      patternColor={temaFundo.patternColor}
+      contentAnimation="fade"
+      contentMaxWidth={960}
       headerLabel="AVALIAÇÃO DA OFERTA"
-      onClose={resetarEFechar}
-    >
-      <View
-        style={[
-          styles.janela,
-          isMobile && styles.janelaMobile,
-          { backgroundColor: fundoCorpoEtapa },
-        ]}
-      >
-        <View style={styles.barraTitulo}>
-          <View style={styles.barraTituloEsq}>
-            <Text style={styles.barraTituloTexto}>Avaliação</Text>
-            <View style={styles.codigoPill}>
-              <Text style={styles.codigoPillTxt}>
-                {etapa === 12
-                  ? 'CONCLUÍDO'
-                  : mostrarContadorTotal
-                    ? `ETAPA ${etapa} DE ${totalEtapasTrilha}`
-                    : `ETAPA ${etapa}`}{' '}
-                • {codigoMateria}
-              </Text>
-            </View>
+      topLeftSlot={
+        <View style={[styles.topLeftGroup, isMobile && styles.topLeftGroupMobile]}>
+          <View style={[styles.codigoPill, isMobile && styles.headerPillMobile]}>
+            <Text style={[styles.codigoPillTxt, isMobile && styles.headerPillTxtMobile]}>
+              {codigoMateria}
+            </Text>
           </View>
-
-          <View style={styles.barraBotoes}>
-            <Pressable
-              onPress={() => setMostrarAjuda((v) => !v)}
-              style={({ pressed }) => [styles.janelaBtn, pressed && styles.btnPress]}
-              accessibilityLabel="Ajuda e atalhos da avaliação"
-            >
-              <Text style={styles.janelaBtnTxt}>?</Text>
-            </Pressable>
-            <Pressable
-              onPress={resetarEFechar}
-              style={({ pressed }) => [styles.janelaBtn, pressed && styles.btnPress]}
-              accessibilityLabel="Fechar avaliação"
-            >
-              <Text style={styles.janelaBtnTxt}>✕</Text>
-            </Pressable>
+          <View style={[styles.codigoDarkPill, isMobile && styles.headerPillMobile]}>
+            <Text style={[styles.codigoDarkPillTxt, isMobile && styles.headerPillTxtMobile]}>
+              {etapa === 12
+                ? 'CONCLUÍDO'
+                : mostrarContadorTotal
+                  ? `ETAPA ${etapa} DE ${totalEtapasTrilha}`
+                  : `ETAPA ${etapa}`}
+            </Text>
           </View>
         </View>
-
-        <View style={styles.progressoHeader}>
+      }
+      topCenterSlot={
+        <View style={styles.headerProgressWrap}>
           <View style={styles.segmentosRow}>
             {Array.from({ length: etapa === 1 ? 8 : totalEtapasTrilha }).map((_, idx) => {
               const etapaAlvo = idx + 1;
-              const cor = CORES_SEGMENTOS[idx % CORES_SEGMENTOS.length];
               const visitada = etapaAlvo <= maxEtapaVisitada && etapa !== 12 && etapaAlvo <= 8;
               const concluida = etapa === 12 || etapa > etapaAlvo;
               const atual = etapa !== 12 && etapa === etapaAlvo;
@@ -897,10 +712,7 @@ export function ModalAvaliacaoTurma({
                   accessibilityLabel={`Ir para etapa ${etapaAlvo}`}
                   style={[
                     styles.segmentoItem,
-                    {
-                      backgroundColor: concluida || atual ? cor : '#E5E7EB',
-                      opacity: atual ? 1 : concluida ? 0.9 : 0.45,
-                    },
+                    (concluida || atual) && styles.segmentoItemAtivo,
                     visitada && styles.segmentoClicavel,
                   ]}
                 />
@@ -908,7 +720,19 @@ export function ModalAvaliacaoTurma({
             })}
           </View>
         </View>
-
+      }
+      topRightExtra={
+        <Pressable
+          onPress={() => setMostrarAjuda((v) => !v)}
+          style={({ pressed }) => [styles.janelaBtn, pressed && styles.btnPress]}
+          accessibilityLabel="Ajuda e atalhos da avaliação"
+        >
+          <Text style={styles.janelaBtnTxt}>?</Text>
+        </Pressable>
+      }
+      onClose={resetarEFechar}
+    >
+      <View style={[styles.janela, isMobile && styles.janelaMobile]}>
         {mostrarAjuda ? (
           <View style={styles.ajudaBanner}>
             <Text style={styles.ajudaTitulo}>Atalhos &amp; Dicas de Avaliação</Text>
@@ -959,15 +783,9 @@ export function ModalAvaliacaoTurma({
               opacity: stepAnim,
               transform: [
                 {
-                  translateX: stepAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [reducedMotion ? 0 : direcao * 28, 0],
-                  }),
-                },
-                {
                   scale: stepAnim.interpolate({
                     inputRange: [0, 1],
-                    outputRange: [reducedMotion ? 1 : 0.97, 1],
+                    outputRange: [reducedMotion ? 1 : 0.985, 1],
                   }),
                 },
               ],
@@ -978,9 +796,7 @@ export function ModalAvaliacaoTurma({
           {etapa === 1 && (
             <View style={styles.etapaLayout}>
               <View style={styles.etapaCentro}>
-                <Text style={[styles.tituloGrande, isMobile && styles.tituloGrandeMobile]}>
-                  Antes de tudo
-                </Text>
+                <Text style={styles.subetapaTag}>DESFECHO</Text>
                 <PerguntaDestacada
                   isMobile={isMobile}
                   partes={[
@@ -990,54 +806,55 @@ export function ModalAvaliacaoTurma({
                   ]}
                 />
 
-                <View style={styles.opcoesComParticulas}>
-                  <ParticulasEtapa1 tipo={particulaTipo} anims={particulaAnims} />
-                  <View style={[styles.grid2x2, isMobile && styles.grid2x2Mobile]}>
-                    <BotaoOpcao
-                      label="PASSEI"
-                      bg="#6EE7B7"
-                      icone={<Trophy size={20} color={theme.colors.dark} strokeWidth={2.4} />}
-                      selecionado={resultado === 'passei'}
-                      esmaecido={resultado !== null && resultado !== 'passei'}
-                      grid2x2={!isMobile}
-                      animIndex={0}
-                      reducedMotion={reducedMotion}
-                      onPress={() => selecionarResultado('passei')}
-                    />
-                    <BotaoOpcao
-                      label="TRANQUEI"
-                      bg="#FDE047"
-                      icone={<Lock size={20} color={theme.colors.dark} strokeWidth={2.4} />}
-                      selecionado={resultado === 'tranquei'}
-                      esmaecido={resultado !== null && resultado !== 'tranquei'}
-                      grid2x2={!isMobile}
-                      animIndex={1}
-                      reducedMotion={reducedMotion}
-                      onPress={() => selecionarResultado('tranquei')}
-                    />
-                    <BotaoOpcao
-                      label="REPROVEI"
-                      bg="#F4AAAA"
-                      icone={<XCircle size={20} color={theme.colors.dark} strokeWidth={2.4} />}
-                      selecionado={resultado === 'reprovei'}
-                      esmaecido={resultado !== null && resultado !== 'reprovei'}
-                      grid2x2={!isMobile}
-                      animIndex={2}
-                      reducedMotion={reducedMotion}
-                      onPress={() => selecionarResultado('reprovei')}
-                    />
-                    <BotaoOpcao
-                      label="AINDA CURSANDO"
-                      bg="#E5E7EB"
-                      icone={<Clock size={20} color={theme.colors.dark} strokeWidth={2.4} />}
-                      selecionado={resultado === 'cursando'}
-                      esmaecido={resultado !== null && resultado !== 'cursando'}
-                      grid2x2={!isMobile}
-                      animIndex={3}
-                      reducedMotion={reducedMotion}
-                      onPress={() => selecionarResultado('cursando')}
-                    />
-                  </View>
+                <View style={[styles.grid2x2, isMobile && styles.grid2x2Mobile]}>
+                  <BotaoOpcao
+                    label="PASSEI"
+                    subtitulo="Concluí e fui aprovado(a)"
+                    bg="#6EE7B7"
+                    icone={<Trophy size={20} color={theme.colors.dark} strokeWidth={2.4} />}
+                    selecionado={resultado === 'passei'}
+                    esmaecido={resultado !== null && resultado !== 'passei'}
+                    grid2x2={!isMobile}
+                    animIndex={0}
+                    reducedMotion={reducedMotion}
+                    onPress={() => selecionarResultado('passei')}
+                  />
+                  <BotaoOpcao
+                    label="TRANQUEI"
+                    subtitulo="Tranquei antes do fim"
+                    bg="#FDE047"
+                    icone={<Lock size={20} color={theme.colors.dark} strokeWidth={2.4} />}
+                    selecionado={resultado === 'tranquei'}
+                    esmaecido={resultado !== null && resultado !== 'tranquei'}
+                    grid2x2={!isMobile}
+                    animIndex={1}
+                    reducedMotion={reducedMotion}
+                    onPress={() => selecionarResultado('tranquei')}
+                  />
+                  <BotaoOpcao
+                    label="REPROVEI"
+                    subtitulo="Não consegui aprovação"
+                    bg="#F4AAAA"
+                    icone={<XCircle size={20} color={theme.colors.dark} strokeWidth={2.4} />}
+                    selecionado={resultado === 'reprovei'}
+                    esmaecido={resultado !== null && resultado !== 'reprovei'}
+                    grid2x2={!isMobile}
+                    animIndex={2}
+                    reducedMotion={reducedMotion}
+                    onPress={() => selecionarResultado('reprovei')}
+                  />
+                  <BotaoOpcao
+                    label="AINDA CURSANDO"
+                    subtitulo="Estou fazendo neste semestre"
+                    bg="#E5E7EB"
+                    icone={<Clock size={20} color={theme.colors.dark} strokeWidth={2.4} />}
+                    selecionado={resultado === 'cursando'}
+                    esmaecido={resultado !== null && resultado !== 'cursando'}
+                    grid2x2={!isMobile}
+                    animIndex={3}
+                    reducedMotion={reducedMotion}
+                    onPress={() => selecionarResultado('cursando')}
+                  />
                 </View>
 
                 {resultado !== null ? (
@@ -1049,11 +866,12 @@ export function ModalAvaliacaoTurma({
 
               <View style={styles.rodapeFixo}>
                 <View style={styles.divisor} />
-                <View style={styles.rodapeUnico}>
+                <View style={styles.rodapeDireita}>
                   <BotaoNavegacao
                     label="PROSSEGUIR ›"
                     variant="primary"
                     disabled={!podeProsseguir}
+                    fullWidthMobile
                     onPress={() => irParaEtapa(2)}
                   />
                 </View>
@@ -1098,7 +916,7 @@ export function ModalAvaliacaoTurma({
                   placeholderTextColor={theme.colors.gray}
                   keyboardType="number-pad"
                   maxLength={6}
-                  style={styles.inputSolo}
+                  style={[styles.inputSolo, isMobile && styles.inputSoloMobile]}
                 />
 
                 {semestre !== '' ? (
@@ -1525,9 +1343,7 @@ export function ModalAvaliacaoTurma({
           {etapa === 8 && (
             <View style={styles.etapaLayout}>
               <View style={styles.etapaCentro}>
-                <Text style={[styles.tituloGrande, isMobile && styles.tituloGrandeMobile]}>
-                  Quase lá!
-                </Text>
+                <Text style={styles.subetapaTag}>FINALIZAR</Text>
                 <PerguntaDestacada
                   isMobile={isMobile}
                   partes={[
@@ -1537,19 +1353,25 @@ export function ModalAvaliacaoTurma({
                   ]}
                 />
 
-                <View style={styles.escolhaFinalGrid}>
+                <View style={[styles.escolhaFinalGrid, isMobile && styles.escolhaFinalGridMobile]}>
                   <Pressable
                     onPress={() => finalizar(false)}
                     style={({ pressed }) => [
                       styles.escolhaCard,
-                      styles.escolhaCardAmarelo,
+                      !isMobile && styles.escolhaCardDesktop,
+                      isMobile && styles.escolhaCardMobile,
+                      styles.escolhaCardBranco,
                       pressed && styles.btnPress,
                     ]}
                   >
-                    <Text style={styles.escolhaCardTitulo}>FINALIZAR AGORA</Text>
-                    <Text style={styles.escolhaCardSub}>Enviar respostas rápidas</Text>
-                    <View style={styles.escolhaPremioPill}>
-                      <Text style={styles.escolhaPremioTxt}>+25 UNBOOKINS</Text>
+                    <Text style={[styles.escolhaCardTitulo, isMobile && styles.escolhaCardTituloMobile]}>
+                      FINALIZAR AGORA
+                    </Text>
+                    <Text style={[styles.escolhaCardSub, isMobile && styles.escolhaCardSubMobile]}>
+                      Enviar respostas rápidas
+                    </Text>
+                    <View style={styles.escolhaPremioPillMint}>
+                      <Text style={styles.escolhaPremioTxtMint}>+25 UNBOOKINS</Text>
                     </View>
                   </Pressable>
 
@@ -1557,15 +1379,19 @@ export function ModalAvaliacaoTurma({
                     onPress={() => irParaEtapa(9)}
                     style={({ pressed }) => [
                       styles.escolhaCard,
-                      styles.escolhaCardVerde,
+                      !isMobile && styles.escolhaCardDesktop,
+                      isMobile && styles.escolhaCardMobile,
+                      styles.escolhaCardEscuro,
                       pressed && styles.btnPress,
                     ]}
                   >
-                    <Text style={styles.escolhaCardTituloBranco}>DETALHAR AVALIAÇÃO</Text>
-                    <Text style={styles.escolhaCardSubBranco}>
+                    <Text style={[styles.escolhaCardTituloBranco, isMobile && styles.escolhaCardTituloMobile]}>
+                      DETALHAR AVALIAÇÃO
+                    </Text>
+                    <Text style={[styles.escolhaCardSubBranco, isMobile && styles.escolhaCardSubMobile]}>
                       1 palavra, nota e relato
                     </Text>
-                    <View style={styles.escolhaPremioPill}>
+                    <View style={styles.escolhaPremioPillYellow}>
                       <Text style={styles.escolhaPremioTxt}>+40 UNBOOKINS</Text>
                     </View>
                   </Pressable>
@@ -1574,10 +1400,11 @@ export function ModalAvaliacaoTurma({
 
               <View style={styles.rodapeFixo}>
                 <View style={styles.divisor} />
-                <View style={styles.rodapeUnico}>
+                <View style={styles.rodapeEsquerda}>
                   <BotaoNavegacao
                     label="‹ VOLTAR"
                     variant="neutral"
+                    fullWidthMobile
                     onPress={() => irParaEtapa(7)}
                   />
                 </View>
@@ -1604,7 +1431,7 @@ export function ModalAvaliacaoTurma({
                   onChangeText={setPalavraPercepcao}
                   placeholder="Ex.: justa, didática, puxada, tranquila"
                   placeholderTextColor={theme.colors.gray}
-                  style={styles.inputSolo}
+                  style={[styles.inputSolo, isMobile && styles.inputSoloMobile]}
                 />
               </View>
 
@@ -1679,7 +1506,7 @@ export function ModalAvaliacaoTurma({
                   placeholder="Dicas de provas, listas, cobrança do professor..."
                   placeholderTextColor={theme.colors.gray}
                   multiline
-                  style={styles.inputRelatoSolo}
+                  style={[styles.inputRelatoSolo, isMobile && styles.inputRelatoSoloMobile]}
                 />
               </View>
 
@@ -1714,10 +1541,11 @@ export function ModalAvaliacaoTurma({
               </View>
 
               <View style={styles.rodapeFixo}>
-                <View style={styles.rodapeUnico}>
+                <View style={styles.rodapeCentro}>
                   <BotaoNavegacao
                     label="CONCLUIR E VER RESULTADO →"
                     variant="secondary"
+                    fullWidthMobile
                     onPress={resetarEFechar}
                   />
                 </View>
@@ -1759,7 +1587,7 @@ function BlocoEtapaEmoji({
           ]}
         />
 
-        <View style={styles.emojisGrid}>
+        <View style={[styles.emojisGrid, isMobile && styles.emojisGridMobile]}>
           {OPCOES_EMOJI.map((item, idx) => (
             <BotaoEmoji
               key={item.badge}
@@ -2158,6 +1986,7 @@ function BlocoEtapaMonitoria({
 
 function BotaoOpcao({
   label,
+  subtitulo,
   bg,
   icone,
   selecionado,
@@ -2169,6 +1998,7 @@ function BotaoOpcao({
   onPress,
 }: {
   label: string;
+  subtitulo?: string;
   bg: string;
   icone?: React.ReactNode;
   selecionado: boolean;
@@ -2179,6 +2009,8 @@ function BotaoOpcao({
   reducedMotion?: boolean;
   onPress: () => void;
 }) {
+  const { width } = useWindowDimensions();
+  const isMobile = width < 640;
   const [hover, setHover] = useState(false);
   const [entrada] = useState(() => new Animated.Value(reducedMotion ? 1 : 0));
 
@@ -2221,9 +2053,10 @@ function BotaoOpcao({
         accessibilityState={{ selected: selecionado }}
         style={({ pressed }) => [
           styles.btnOpcao,
-          compacto && styles.btnOpcaoCompacto,
+          isMobile && styles.btnOpcaoMobile,
+          compacto && (isMobile ? styles.btnOpcaoCompactoMobile : styles.btnOpcaoCompacto),
           grid2x2 && styles.btnOpcaoGrid2x2,
-          { backgroundColor: bg },
+          { backgroundColor: selecionado ? bg : theme.colors.white },
           esmaecido && !hover && styles.btnEsmaecido,
           hover && !selecionado && styles.btnHover,
           selecionado && styles.btnSelecionado,
@@ -2237,10 +2070,47 @@ function BotaoOpcao({
           </View>
         ) : null}
 
-        {icone ? <View style={styles.opcaoIconBadge}>{icone}</View> : null}
-        <Text style={[styles.btnOpcaoTxt, icone ? styles.btnOpcaoTxtComIcone : null]}>
-          {label}
-        </Text>
+        {icone ? (
+          <View
+            style={[
+              styles.opcaoIconBadge,
+              isMobile && styles.opcaoIconBadgeMobile,
+              {
+                backgroundColor: selecionado ? theme.colors.white : bg,
+              },
+            ]}
+          >
+            {icone}
+          </View>
+        ) : null}
+        {icone || subtitulo ? (
+          <View style={styles.btnOpcaoTextCol}>
+            <Text
+              style={[
+                styles.btnOpcaoTxt,
+                isMobile && styles.btnOpcaoTxtMobile,
+                icone ? styles.btnOpcaoTxtComIcone : null,
+              ]}
+            >
+              {label}
+            </Text>
+            {subtitulo ? (
+              <Text
+                style={[
+                  styles.btnOpcaoSub,
+                  isMobile && styles.btnOpcaoSubMobile,
+                  selecionado && styles.btnOpcaoSubSelecionado,
+                ]}
+              >
+                {subtitulo}
+              </Text>
+            ) : null}
+          </View>
+        ) : (
+          <Text style={[styles.btnOpcaoTxt, isMobile && styles.btnOpcaoTxtMobile]}>
+            {label}
+          </Text>
+        )}
       </Pressable>
     </Animated.View>
   );
@@ -2261,6 +2131,8 @@ function BotaoEmoji({
   esmaecido?: boolean;
   onPress: () => void;
 }) {
+  const { width } = useWindowDimensions();
+  const isMobile = width < 640;
   const [hover, setHover] = useState(false);
 
   return (
@@ -2272,6 +2144,7 @@ function BotaoEmoji({
       accessibilityState={{ selected: ativo }}
       style={({ pressed }) => [
         styles.emojiSquare,
+        isMobile && styles.emojiSquareMobile,
         { backgroundColor: bg },
         esmaecido && !hover && styles.btnEsmaecido,
         hover && styles.emojiSquareHover,
@@ -2299,7 +2172,7 @@ function BotaoEmoji({
             } as object),
         ]}
       >
-        <AnimatedEmoji emoji={emoji} size={46} />
+        <AnimatedEmoji emoji={emoji} size={isMobile ? 36 : 46} />
       </View>
     </Pressable>
   );
@@ -2309,40 +2182,34 @@ function BotaoNavegacao({
   label,
   variant,
   disabled = false,
+  fullWidthMobile = false,
   onPress,
 }: {
   label: string;
   variant: 'primary' | 'secondary' | 'neutral';
   disabled?: boolean;
+  fullWidthMobile?: boolean;
   onPress: () => void;
 }) {
-  const [hover, setHover] = useState(false);
+  const { width } = useWindowDimensions();
+  const isMobile = width < 640;
 
-  const bgStyle =
-    variant === 'primary'
-      ? styles.navPrimary
-      : variant === 'secondary'
-        ? styles.navSecondary
-        : styles.navNeutral;
+  const buttonVariant =
+    variant === 'neutral' ? 'white' : 'dark';
 
   return (
-    <Pressable
+    <CartoonButton
+      variant={buttonVariant}
+      appearance="solid"
+      size={isMobile ? 'md' : 'lg'}
+      height={isMobile ? 46 : undefined}
+      fullWidth={isMobile && fullWidthMobile}
       disabled={disabled}
       onPress={onPress}
-      onHoverIn={() => setHover(true)}
-      onHoverOut={() => setHover(false)}
-      style={({ pressed }) => [
-        styles.navBtnBase,
-        bgStyle,
-        disabled && styles.navDisabled,
-        !disabled && hover && styles.btnHover,
-        !disabled && pressed && styles.btnPress,
-      ]}
+      style={!isMobile ? styles.navBtnCorner : undefined}
     >
-      <Text style={[styles.navBtnTxt, variant === 'neutral' && styles.navBtnTxtEscuro]}>
-        {label}
-      </Text>
-    </Pressable>
+      {label}
+    </CartoonButton>
   );
 }
 
@@ -2357,17 +2224,30 @@ function RodapeDuplo({
   onVoltar: () => void;
   onProsseguir: () => void;
 }) {
+  const { width } = useWindowDimensions();
+  const isMobile = width < 640;
+
   return (
     <View style={styles.rodapeFixo}>
       <View style={styles.divisor} />
-      <View style={styles.rodapeDuplo}>
-        <BotaoNavegacao label="‹ VOLTAR" variant="neutral" onPress={onVoltar} />
-        <BotaoNavegacao
-          label={prosseguirLabel}
-          variant="primary"
-          disabled={!podeProsseguir}
-          onPress={onProsseguir}
-        />
+      <View style={[styles.rodapeDuplo, isMobile && styles.rodapeDuploMobile]}>
+        <View style={isMobile ? styles.navBtnFlex : undefined}>
+          <BotaoNavegacao
+            label="‹ VOLTAR"
+            variant="neutral"
+            fullWidthMobile
+            onPress={onVoltar}
+          />
+        </View>
+        <View style={isMobile ? styles.navBtnFlex : undefined}>
+          <BotaoNavegacao
+            label={prosseguirLabel}
+            variant="primary"
+            disabled={!podeProsseguir}
+            fullWidthMobile
+            onPress={onProsseguir}
+          />
+        </View>
       </View>
     </View>
   );
@@ -2376,26 +2256,41 @@ function RodapeDuplo({
 const styles = StyleSheet.create({
   janela: {
     width: '100%',
-    height: 700,
     alignSelf: 'center',
-    backgroundColor: '#FAF9F5',
-    borderWidth: 2.5,
-    borderColor: theme.colors.dark,
-    borderRadius: 8,
-    overflow: 'hidden',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderRadius: 0,
+    overflow: 'visible',
     position: 'relative',
-    ...sombra(8),
+    gap: 18,
   },
   janelaMobile: {
-    height: 'auto',
-    minHeight: 580,
+    gap: 14,
+  },
+  headerProgressWrap: {
+    width: '100%',
+    maxWidth: 260,
+  },
+  topLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  topLeftGroupMobile: {
+    gap: 5,
+  },
+  headerPillMobile: {
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  headerPillTxtMobile: {
+    fontSize: 10.5,
   },
   barraTitulo: {
-    backgroundColor: theme.colors.primary,
-    paddingHorizontal: 22,
-    paddingVertical: 14,
-    borderBottomWidth: 2.5,
-    borderBottomColor: theme.colors.dark,
+    backgroundColor: 'transparent',
+    paddingHorizontal: 0,
+    paddingVertical: 4,
+    borderBottomWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -2404,23 +2299,35 @@ const styles = StyleSheet.create({
   barraTituloEsq: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 8,
   },
-  barraTituloTexto: {
-    fontSize: 20,
+  codigoDarkPill: {
+    backgroundColor: theme.colors.dark,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  codigoDarkPillTxt: {
+    fontSize: 11.5,
     fontWeight: '900',
     color: theme.colors.white,
+    letterSpacing: 0.5,
   },
   codigoPill: {
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
-    borderRadius: 4,
+    backgroundColor: theme.colors.white,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 3,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
   codigoPillTxt: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: theme.colors.white,
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    letterSpacing: 0.4,
   },
   barraBotoes: {
     flexDirection: 'row',
@@ -2429,12 +2336,13 @@ const styles = StyleSheet.create({
   janelaBtn: {
     width: 34,
     height: 34,
-    backgroundColor: '#E5E7EB',
+    backgroundColor: theme.colors.white,
     borderWidth: 2,
     borderColor: theme.colors.dark,
-    borderRadius: 5,
+    borderRadius: 4,
     alignItems: 'center',
     justifyContent: 'center',
+    ...sombra(2),
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
   janelaBtnTxt: {
@@ -2443,27 +2351,31 @@ const styles = StyleSheet.create({
     color: theme.colors.dark,
   },
   progressoHeader: {
-    paddingHorizontal: 24,
-    paddingTop: 14,
+    paddingHorizontal: 0,
+    paddingTop: 8,
     zIndex: 4,
   },
   segmentosRow: {
     flexDirection: 'row',
-    gap: 6,
+    gap: 5,
+    width: '100%',
   },
   segmentoItem: {
     flex: 1,
-    height: 10,
-    borderRadius: 3,
-    borderWidth: 1.5,
-    borderColor: theme.colors.dark,
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
+  },
+  segmentoItemAtivo: {
+    backgroundColor: theme.colors.white,
   },
   segmentoClicavel: {
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
   ajudaBanner: {
-    marginHorizontal: 24,
-    marginTop: 10,
+    width: '100%',
+    maxWidth: 780,
+    alignSelf: 'center',
     backgroundColor: '#FEF9C3',
     borderWidth: 2,
     borderColor: theme.colors.dark,
@@ -2502,28 +2414,28 @@ const styles = StyleSheet.create({
     fontSize: 220,
   },
   corpo: {
-    flex: 1,
-    paddingHorizontal: 36,
-    paddingVertical: 22,
+    width: '100%',
+    paddingHorizontal: 0,
+    paddingVertical: 4,
     zIndex: 3,
   },
   etapaLayout: {
-    flex: 1,
-    justifyContent: 'space-between',
-    gap: 18,
+    width: '100%',
+    alignItems: 'center',
+    gap: 22,
   },
   etapaCentro: {
-    flex: 1,
+    width: '100%',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 20,
+    gap: 18,
   },
   subetapaTag: {
     fontSize: 11.5,
     fontWeight: '900',
-    color: theme.colors.primary,
+    color: theme.colors.dark,
     letterSpacing: 0.9,
-    backgroundColor: '#DBEAFE',
+    backgroundColor: theme.colors.white,
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
     borderRadius: 4,
@@ -2533,68 +2445,25 @@ const styles = StyleSheet.create({
   tituloGrande: {
     fontSize: 38,
     fontWeight: '900',
-    color: theme.colors.dark,
+    color: theme.colors.white,
     textAlign: 'center',
     letterSpacing: -0.6,
   },
   tituloGrandeMobile: {
     fontSize: 30,
   },
-  perguntaWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    maxWidth: 680,
-  },
   perguntaTxt: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: theme.colors.dark,
+    fontSize: 36,
+    fontWeight: '900',
+    color: theme.colors.white,
     textAlign: 'center',
-    lineHeight: 33,
+    lineHeight: 44,
+    letterSpacing: -0.4,
+    maxWidth: 820,
   },
   perguntaTxtMobile: {
-    fontSize: 20,
+    fontSize: 22,
     lineHeight: 28,
-  },
-  palavraMarcada: {
-    borderWidth: 2,
-    borderColor: theme.colors.dark,
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 2,
-    transform: [{ rotate: '-1deg' }],
-    ...sombra(2),
-  },
-  palavraMarcadaTxt: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: theme.colors.dark,
-    lineHeight: 30,
-  },
-  opcoesComParticulas: {
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  particulasOverlay: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 20,
-  },
-  particulaItem: {
-    position: 'absolute',
-  },
-  particulaEmoji: {
-    fontSize: 28,
   },
   opcoesLinha: {
     flexDirection: 'row',
@@ -2605,17 +2474,17 @@ const styles = StyleSheet.create({
   },
   grid2x2: {
     width: '100%',
-    maxWidth: 680,
+    maxWidth: 780,
     ...(Platform.OS === 'web'
       ? ({
           display: 'grid',
           gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-          gap: '16px',
+          gap: '18px',
         } as object)
       : {
           flexDirection: 'row',
           flexWrap: 'wrap',
-          gap: 14,
+          gap: 16,
         }),
   },
   grid2x2Mobile: {
@@ -2643,28 +2512,41 @@ const styles = StyleSheet.create({
     minWidth: 140,
   },
   btnOpcao: {
-    minWidth: 140,
-    minHeight: 68,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
+    minWidth: 150,
+    minHeight: 84,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
     borderWidth: 2,
     borderColor: theme.colors.dark,
-    borderRadius: 10,
+    borderRadius: 6,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
+    gap: 14,
     position: 'relative',
-    opacity: 0.88,
-    ...sombra(3),
+    opacity: 0.98,
+    ...sombra(4),
     ...transitionOpcaoStyle,
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
-  btnOpcaoCompacto: {
-    minWidth: 104,
-    minHeight: 54,
-    paddingHorizontal: 20,
+  btnOpcaoMobile: {
+    minWidth: 0,
+    minHeight: 60,
+    paddingHorizontal: 14,
     paddingVertical: 12,
+    gap: 12,
+  },
+  btnOpcaoCompacto: {
+    minWidth: 122,
+    minHeight: 62,
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+  },
+  btnOpcaoCompactoMobile: {
+    minWidth: 62,
+    minHeight: 46,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   btnOpcaoGrid2x2: {
     width: '100%',
@@ -2672,18 +2554,18 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   btnEsmaecido: {
-    opacity: 0.56,
+    opacity: 0.6,
   },
   btnHover: {
     opacity: 1,
     transform: [{ translateY: -3 }],
-    ...sombra(5),
+    ...sombra(6),
   },
   btnSelecionado: {
     opacity: 1,
-    borderWidth: 3.5,
+    borderWidth: 2.5,
     borderColor: theme.colors.dark,
-    transform: [{ translateY: -4 }, { scale: 1.02 }],
+    transform: [{ translateY: -4 }, { scale: 1.015 }],
     zIndex: 8,
     ...sombra(6),
   },
@@ -2691,14 +2573,18 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.97 }],
   },
   opcaoIconBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    width: 46,
+    height: 46,
+    borderRadius: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.85)',
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  opcaoIconBadgeMobile: {
+    width: 38,
+    height: 38,
   },
   checkBadgeCanto: {
     position: 'absolute',
@@ -2707,27 +2593,45 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: '#1349EB',
+    backgroundColor: theme.colors.dark,
     borderWidth: 2,
-    borderColor: theme.colors.dark,
+    borderColor: theme.colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 12,
   },
+  btnOpcaoTextCol: {
+    flex: 1,
+    gap: 2,
+  },
   btnOpcaoTxt: {
-    fontSize: 15.5,
+    fontSize: 16.5,
     fontWeight: '900',
     color: theme.colors.dark,
     textAlign: 'center',
   },
+  btnOpcaoTxtMobile: {
+    fontSize: 14.5,
+  },
   btnOpcaoTxtComIcone: {
-    flex: 1,
     textAlign: 'left',
+  },
+  btnOpcaoSub: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#4B5563',
+    textAlign: 'left',
+  },
+  btnOpcaoSubMobile: {
+    fontSize: 12,
+  },
+  btnOpcaoSubSelecionado: {
+    color: theme.colors.darkCharcoal,
   },
   dicaDesmarcar: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: theme.colors.gray,
+    color: 'rgba(255, 255, 255, 0.88)',
     textAlign: 'center',
   },
   emojisGrid: {
@@ -2737,9 +2641,12 @@ const styles = StyleSheet.create({
     gap: 16,
     paddingVertical: 12,
   },
+  emojisGridMobile: {
+    gap: 10,
+  },
   emojiSquare: {
-    width: 84,
-    height: 84,
+    width: 98,
+    height: 98,
     borderWidth: 2,
     borderColor: theme.colors.dark,
     borderRadius: 12,
@@ -2751,6 +2658,11 @@ const styles = StyleSheet.create({
     ...sombra(3),
     ...transitionOpcaoStyle,
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  emojiSquareMobile: {
+    width: 78,
+    height: 78,
+    borderRadius: 10,
   },
   emojiSquareHover: {
     opacity: 1,
@@ -2765,66 +2677,98 @@ const styles = StyleSheet.create({
     ...sombra(6),
   },
   emojiChar: {
-    fontSize: 40,
+    fontSize: 46,
     ...transitionOpcaoStyle,
   },
   emojiLegenda: {
-    fontSize: 14.5,
+    fontSize: 16,
     fontWeight: '900',
-    color: theme.colors.dark,
+    color: theme.colors.white,
     textAlign: 'center',
   },
   escolhaFinalGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 16,
+    gap: 18,
     width: '100%',
-    maxWidth: 680,
+    maxWidth: 780,
+  },
+  escolhaFinalGridMobile: {
+    flexDirection: 'column',
+    gap: 12,
   },
   escolhaCard: {
-    flex: 1,
-    minWidth: 240,
     borderWidth: 2.5,
     borderColor: theme.colors.dark,
     borderRadius: 10,
-    padding: 22,
-    gap: 8,
+    padding: 28,
+    gap: 10,
     alignItems: 'center',
     ...sombra(4),
     ...transitionOpcaoStyle,
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
-  escolhaCardAmarelo: {
-    backgroundColor: '#FDE047',
+  escolhaCardDesktop: {
+    flex: 1,
+    minWidth: 260,
   },
-  escolhaCardVerde: {
-    backgroundColor: theme.colors.secondary,
+  escolhaCardMobile: {
+    width: '100%',
+    padding: 18,
+    gap: 8,
+  },
+  escolhaCardBranco: {
+    backgroundColor: theme.colors.white,
+  },
+  escolhaCardEscuro: {
+    backgroundColor: theme.colors.dark,
+    borderColor: theme.colors.white,
   },
   escolhaCardTitulo: {
-    fontSize: 17,
+    fontSize: 20,
     fontWeight: '900',
     color: theme.colors.dark,
   },
   escolhaCardTituloBranco: {
-    fontSize: 17,
+    fontSize: 20,
     fontWeight: '900',
     color: theme.colors.white,
   },
+  escolhaCardTituloMobile: {
+    fontSize: 17,
+  },
   escolhaCardSub: {
-    fontSize: 13.5,
+    fontSize: 15,
     fontWeight: '700',
     color: theme.colors.darkCharcoal,
     textAlign: 'center',
   },
   escolhaCardSubBranco: {
-    fontSize: 13.5,
+    fontSize: 15,
     fontWeight: '700',
-    color: 'rgba(255, 255, 255, 0.92)',
+    color: 'rgba(255, 255, 255, 0.88)',
     textAlign: 'center',
   },
-  escolhaPremioPill: {
+  escolhaCardSubMobile: {
+    fontSize: 13.5,
+  },
+  escolhaPremioPillMint: {
     marginTop: 4,
-    backgroundColor: theme.colors.white,
+    backgroundColor: '#EAF7F0',
+    borderWidth: 1.5,
+    borderColor: theme.colors.secondary,
+    borderRadius: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  escolhaPremioTxtMint: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: '#065F46',
+  },
+  escolhaPremioPillYellow: {
+    marginTop: 4,
+    backgroundColor: theme.colors.warning,
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
     borderRadius: 4,
@@ -2838,41 +2782,73 @@ const styles = StyleSheet.create({
   },
   inputSolo: {
     width: '100%',
-    maxWidth: 560,
+    maxWidth: 640,
     backgroundColor: theme.colors.white,
     borderWidth: 2.5,
     borderColor: theme.colors.dark,
     borderRadius: 8,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    fontSize: 18,
+    paddingHorizontal: 22,
+    paddingVertical: 18,
+    fontSize: 20,
     fontWeight: '800',
     color: theme.colors.dark,
     textAlign: 'center',
   },
+  inputSoloMobile: {
+    fontSize: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
   inputRelatoSolo: {
     width: '100%',
-    maxWidth: 680,
-    height: 170,
+    maxWidth: 780,
+    height: 190,
     backgroundColor: theme.colors.white,
     borderWidth: 2.5,
     borderColor: theme.colors.dark,
     borderRadius: 8,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    fontSize: 17,
-    lineHeight: 26,
+    paddingHorizontal: 22,
+    paddingVertical: 18,
+    fontSize: 18,
+    lineHeight: 27,
     color: theme.colors.dark,
     textAlignVertical: 'top',
   },
+  inputRelatoSoloMobile: {
+    height: 140,
+    fontSize: 15,
+    lineHeight: 22,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
   rodapeFixo: {
     width: '100%',
+    maxWidth: 780,
+    alignSelf: 'center',
     gap: 14,
   },
   divisor: {
     width: '100%',
     height: 1.5,
-    backgroundColor: 'rgba(31, 31, 31, 0.16)',
+    backgroundColor: 'rgba(255, 255, 255, 0.26)',
+  },
+  rodapeDireita: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    width: '100%',
+  },
+  rodapeEsquerda: {
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    alignItems: 'center',
+    width: '100%',
+  },
+  rodapeCentro: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    width: '100%',
   },
   rodapeUnico: {
     flexDirection: 'row',
@@ -2880,8 +2856,13 @@ const styles = StyleSheet.create({
   },
   rodapeDuplo: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     gap: 14,
     width: '100%',
+  },
+  rodapeDuploMobile: {
+    gap: 10,
   },
   navBtnBase: {
     flex: 1,
@@ -2941,14 +2922,14 @@ const styles = StyleSheet.create({
   agradecimentoTitulo: {
     fontSize: 34,
     fontWeight: '900',
-    color: theme.colors.dark,
+    color: theme.colors.white,
     textAlign: 'center',
     letterSpacing: -0.5,
   },
   agradecimentoSub: {
     fontSize: 16,
     fontWeight: '600',
-    color: theme.colors.darkCharcoal,
+    color: 'rgba(255, 255, 255, 0.92)',
     textAlign: 'center',
     lineHeight: 24,
     maxWidth: 500,
@@ -2968,5 +2949,12 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '900',
     color: '#065F46',
+  },
+  navBtnCorner: {
+    minWidth: 190,
+  },
+  navBtnFlex: {
+    flex: 1,
+    minWidth: 0,
   },
 });

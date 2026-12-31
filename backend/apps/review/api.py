@@ -7,6 +7,7 @@ from apps.review.schemas import (
     AvaliacaoComentarioOut,
     CriarAvaliacaoIn,
     CriarAvaliacaoOut,
+    CriarComentarioIn,
     CriarRespostaIn,
     DenunciaOut,
     DenunciarComentarioIn,
@@ -19,6 +20,7 @@ from apps.review.schemas import (
     ResumoTurmaAvaliacoesOut,
 )
 from apps.review.services import (
+    criar_comentario_turma,
     criar_ou_atualizar_avaliacao,
     criar_resposta_avaliacao,
     deletar_comentario_avaliacao,
@@ -74,6 +76,16 @@ def get_resumo_turma(request, materia_id: UUID, professor_slug: str | None = Non
 )
 def post_avaliacao(request, payload: CriarAvaliacaoIn):
     return criar_ou_atualizar_avaliacao(request.auth, payload)
+
+
+@router.post(
+    "/comentarios",
+    response=AvaliacaoComentarioOut,
+    auth=BearerAuth(),
+    summary="Publica um novo comentário livre na turma (permite múltiplos comentários)",
+)
+def post_comentario(request, payload: CriarComentarioIn):
+    return criar_comentario_turma(request.auth, payload)
 
 
 @router.patch(

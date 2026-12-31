@@ -3,8 +3,11 @@ from ninja import Router
 from apps.perfil.auth import BearerAuth
 from apps.perfil.schemas import (
     AtividadePerfilOut,
+    AtualizarMateriaStatusIn,
+    AtualizarMateriaStatusOut,
     AtualizarPerfilIn,
     AuthResponseOut,
+    ContextoAcademicoOut,
     LoginIn,
     LogoutOut,
     PerfilUsuarioOut,
@@ -12,8 +15,10 @@ from apps.perfil.schemas import (
 )
 from apps.perfil.services import (
     atualizar_perfil_usuario,
+    atualizar_status_materia_usuario,
     autenticar_estudante,
     obter_atividade_usuario,
+    obter_contexto_academico_usuario,
     obter_perfil_usuario,
     registrar_estudante,
 )
@@ -55,3 +60,13 @@ def patch_me(request, payload: AtualizarPerfilIn):
 @router.get("/me/atividade", response=AtividadePerfilOut, auth=BearerAuth(), summary="Extrato de UnBookins e avaliações do estudante")
 def get_me_atividade(request):
     return obter_atividade_usuario(request.auth)
+
+
+@router.get("/me/contexto-academico", response=ContextoAcademicoOut, auth=BearerAuth(), summary="Contexto acadêmico do estudante (avaliações, cursadas e natureza do curso)")
+def get_me_contexto_academico(request):
+    return obter_contexto_academico_usuario(request.auth)
+
+
+@router.post("/me/materias-status", response=AtualizarMateriaStatusOut, auth=BearerAuth(), summary="Declarar ou remover status de disciplina cursada pelo estudante")
+def post_me_materias_status(request, payload: AtualizarMateriaStatusIn):
+    return atualizar_status_materia_usuario(request.auth, payload)

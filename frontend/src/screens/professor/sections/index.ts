@@ -4,4 +4,5 @@ export * from './SidebarCardsSection';
 export * from './TurmasDocenteSection';
 export * from './ComentariosSection';
 export * from './MateriasLecionandoSection';
+export * from './PreviewMateriaDocenteModal';
 

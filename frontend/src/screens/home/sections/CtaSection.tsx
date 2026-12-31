@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { CartoonButton } from '../../../components/CartoonButton';
 import { theme } from '../../../constants/theme';
 
 export function CtaSection() {
@@ -13,12 +14,12 @@ export function CtaSection() {
         </Text>
 
         <View style={styles.buttonGroup}>
-          <TouchableOpacity style={styles.primaryButton}>
-            <Text style={styles.primaryButtonText}>Explorar Catálogo</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.secondaryButton}>
-            <Text style={styles.secondaryButtonText}>Simular Grade</Text>
-          </TouchableOpacity>
+          <CartoonButton variant="primary" size="md">
+            Explorar Catálogo
+          </CartoonButton>
+          <CartoonButton variant="white" appearance="outline" size="md">
+            Simular Grade
+          </CartoonButton>
         </View>
       </View>
     </View>

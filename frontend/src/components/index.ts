@@ -8,6 +8,7 @@ export * from './ShineSweep';
 export * from './AnimatedCounter';
 export * from './NewsBanner';
 export * from './Navbar';
+export * from './AccessibilityMenu';
 export * from './HeroTornPaper';
 export * from './FeaturesTornPaper';
 export * from './FloatingQuickNav';

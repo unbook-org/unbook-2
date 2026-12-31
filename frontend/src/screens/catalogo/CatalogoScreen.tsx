@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import {
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   Calendar,
@@ -19,6 +20,7 @@ import {
   X,
 } from 'lucide-react-native';
 import { CartoonAnimationStyles } from '../../components/CartoonAnimationStyles';
+import { CartoonButton } from '../../components/CartoonButton';
 import { Footer } from '../../components/Footer';
 import { GraphPaperBackground } from '../../components/GraphPaperBackground';
 import { Navbar } from '../../components/Navbar';
@@ -31,6 +33,7 @@ import {
   SEMESTRE_BUSCA_ATUAL,
 } from '../../constants/filtrosBusca';
 import { theme } from '../../constants/theme';
+import { useScrollToPendingSection } from '../../hooks/useScrollToPendingSection';
 import { useConsulta } from '../../hooks/useConsulta';
 import { buscarGeral, listarDepartamentos } from '../../services/api';
 import {
@@ -82,6 +85,8 @@ export function CatalogoScreen({
   const [mostrarFiltrosExtras, setMostrarFiltrosExtras] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
+
+  useScrollToPendingSection();
 
   const departamentos = useConsulta((sinal) => listarDepartamentos(sinal), []);
 
@@ -205,7 +210,7 @@ export function CatalogoScreen({
             </ScrollRevealView>
 
             {/* Barra de busca + filtros */}
-            <View style={styles.searchPanel}>
+            <View nativeID="catalogo-busca" style={styles.searchPanel}>
               <View style={styles.searchInputRow}>
                 <Search size={18} color={theme.colors.dark} strokeWidth={2.4} />
                 <TextInput
@@ -347,16 +352,25 @@ export function CatalogoScreen({
                   </View>
 
                   {filtrosAtivosCount > 0 ? (
-                    <Pressable onPress={limparFiltros} style={styles.limparBtn}>
-                      <X size={13} color="#DC2626" strokeWidth={2.5} />
-                      <Text style={styles.limparBtnText}>Limpar todos os filtros</Text>
-                    </Pressable>
+                    <View style={styles.limparBtnWrap}>
+                      <CartoonButton
+                        variant="danger"
+                        appearance="soft"
+                        size="sm"
+                        uppercase={false}
+                        leftIcon={<X size={13} color="#991B1B" strokeWidth={2.5} />}
+                        onPress={limparFiltros}
+                      >
+                        Limpar todos os filtros
+                      </CartoonButton>
+                    </View>
                   ) : null}
                 </View>
               ) : null}
             </View>
 
             {/* Listagem de disciplinas */}
+            <View nativeID="catalogo-lista">
             {resultado.carregando && !dados ? (
               <View style={[styles.grid, isDesktop && styles.gridDesktop]}>
                 {[0, 1, 2, 3, 4, 5].map((idx) => (
@@ -375,12 +389,13 @@ export function CatalogoScreen({
               <View style={styles.feedbackCard}>
                 <Text style={styles.feedbackTitle}>Erro ao carregar o catálogo</Text>
                 <Text style={styles.feedbackDesc}>{resultado.erro}</Text>
-                <Pressable
+                <CartoonButton
+                  variant="primary"
+                  size="md"
                   onPress={() => setRetryKey((k) => k + 1)}
-                  style={({ pressed }) => [styles.actionBtn, pressed && styles.btnPress]}
                 >
-                  <Text style={styles.actionBtnText}>Tentar novamente</Text>
-                </Pressable>
+                  Tentar novamente
+                </CartoonButton>
               </View>
             ) : disciplinas.length === 0 ? (
               <View style={styles.feedbackCard}>
@@ -388,12 +403,13 @@ export function CatalogoScreen({
                 <Text style={styles.feedbackDesc}>
                   Tente ajustar o texto da busca ou remover alguns filtros ativos.
                 </Text>
-                <Pressable
+                <CartoonButton
+                  variant="primary"
+                  size="md"
                   onPress={limparFiltros}
-                  style={({ pressed }) => [styles.actionBtn, pressed && styles.btnPress]}
                 >
-                  <Text style={styles.actionBtnText}>Limpar filtros</Text>
-                </Pressable>
+                  Limpar filtros
+                </CartoonButton>
               </View>
             ) : (
               <>
@@ -499,34 +515,36 @@ export function CatalogoScreen({
 
                 {dados && dados.meta.total_pages > 1 ? (
                   <View style={styles.paginacaoRow}>
-                    <Pressable
+                    <CartoonButton
+                      variant="white"
+                      appearance="outline"
+                      size="sm"
+                      uppercase={false}
                       disabled={dados.meta.page <= 1}
+                      leftIcon={<ArrowLeft size={14} color={theme.colors.dark} strokeWidth={2.4} />}
                       onPress={() => mudarPagina(dados.meta.page - 1)}
-                      style={[
-                        styles.paginacaoBtn,
-                        dados.meta.page <= 1 && styles.paginacaoBtnDisabled,
-                      ]}
                     >
-                      <Text style={styles.paginacaoBtnText}>← Anterior</Text>
-                    </Pressable>
+                      Anterior
+                    </CartoonButton>
                     <Text style={styles.paginacaoInfo}>
                       {`Página ${dados.meta.page} de ${dados.meta.total_pages}`}
                     </Text>
-                    <Pressable
+                    <CartoonButton
+                      variant="white"
+                      appearance="outline"
+                      size="sm"
+                      uppercase={false}
                       disabled={dados.meta.page >= dados.meta.total_pages}
+                      rightIcon={<ArrowRight size={14} color={theme.colors.dark} strokeWidth={2.4} />}
                       onPress={() => mudarPagina(dados.meta.page + 1)}
-                      style={[
-                        styles.paginacaoBtn,
-                        dados.meta.page >= dados.meta.total_pages &&
-                          styles.paginacaoBtnDisabled,
-                      ]}
                     >
-                      <Text style={styles.paginacaoBtnText}>Próxima →</Text>
-                    </Pressable>
+                      Próxima
+                    </CartoonButton>
                   </View>
                 ) : null}
               </>
             )}
+            </View>
           </View>
         </View>
 
@@ -973,5 +991,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '800',
     color: '#374151',
+  },
+  limparBtnWrap: {
+    alignSelf: 'flex-start',
   },
 });

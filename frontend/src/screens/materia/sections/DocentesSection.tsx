@@ -10,8 +10,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { CalendarDays, ChevronLeft, ChevronRight, User } from 'lucide-react-native';
 import { CartoonButton } from '../../../components/CartoonButton';
-import { CartaoTurmaUnificado } from '../../../components/CartaoTurmaUnificado';
 import { CircularRevealModal } from '../../../components/CircularRevealModal';
 import { SkeletonBlock } from '../../../components/SkeletonLoader';
 import { theme } from '../../../constants/theme';
@@ -78,7 +78,6 @@ export function DocentesSection({
   // Preview inline do docente clicado
   const [docenteSelecionadoSlug, setDocenteSelecionadoSlug] = useState<string | null>(null);
   const [docenteSelecionadoIndice, setDocenteSelecionadoIndice] = useState(0);
-  const [modoModalDocente, setModoModalDocente] = useState<'cracha' | 'turmas'>('cracha');
   const [perfisCache, setPerfisCache] = useState<Record<string, ProfessorProfile>>({});
   const [carregandoPerfil, setCarregandoPerfil] = useState(false);
   const [erroPerfil, setErroPerfil] = useState<string | null>(null);
@@ -195,11 +194,9 @@ export function DocentesSection({
   const abrirOuFecharPreview = (slug: string, indiceDocente = 0) => {
     if (docenteSelecionadoSlug === slug) {
       setDocenteSelecionadoSlug(null);
-      setModoModalDocente('cracha');
       return;
     }
 
-    setModoModalDocente('cracha');
     setDocenteSelecionadoIndice(indiceDocente);
     setDocenteSelecionadoSlug(slug);
     setErroPerfil(null);
@@ -296,7 +293,7 @@ export function DocentesSection({
                   accessibilityRole="button"
                   accessibilityLabel="Docentes anteriores"
                 >
-                  <Text style={styles.textoBotaoSeta}>←</Text>
+                  <ChevronLeft size={20} color={theme.colors.dark} strokeWidth={2.6} />
                 </Pressable>
               ) : null}
 
@@ -352,7 +349,7 @@ export function DocentesSection({
                   accessibilityRole="button"
                   accessibilityLabel="Próximos docentes"
                 >
-                  <Text style={styles.textoBotaoSeta}>→</Text>
+                  <ChevronRight size={20} color={theme.colors.dark} strokeWidth={2.6} />
                 </Pressable>
               ) : null}
             </View>
@@ -374,68 +371,49 @@ export function DocentesSection({
         ) : null}
       </View>
 
-      {/* Overlay circular expansivo (amarelo para o Crachá, verde ao abrir Turmas do docente) */}
+      {/* Overlay circular expansivo com transição suave */}
       <CircularRevealModal
         visible={Boolean(docenteSelecionado)}
-        color={modoModalDocente === 'turmas' ? theme.colors.secondary : theme.colors.warning}
-        patternColor={modoModalDocente === 'turmas' ? '#006840' : '#BA8E00'}
-        contentAnimation={modoModalDocente === 'turmas' ? 'slide' : 'flip'}
-        contentMaxWidth={modoModalDocente === 'turmas' ? 1160 : 980}
-        headerLabel="PRÉVIA DO CATÁLOGO"
+        color={theme.colors.warning}
+        patternColor="#BA8E00"
+        contentAnimation="fade"
+        contentMaxWidth={980}
+        headerLabel="PRÉVIA DO DOCENTE"
         onClose={() => {
           setDocenteSelecionadoSlug(null);
-          setModoModalDocente('cracha');
         }}
       >
         {docenteSelecionado ? (
-          modoModalDocente === 'turmas' ? (
-            <TurmasDoDocenteModalCard
-              docente={docenteSelecionado}
-              indice={docenteSelecionadoIndice}
-              perfil={perfisCache[docenteSelecionado.slug]}
-              semestre={semestre}
-              turmas={turmasDoDocenteSelecionado}
-              isMobile={isMobile}
-              onVoltarCracha={() => setModoModalDocente('cracha')}
-              onFechar={() => {
-                setDocenteSelecionadoSlug(null);
-                setModoModalDocente('cracha');
-              }}
-              onAbrirTurma={(turma) => {
-                setDocenteSelecionadoSlug(null);
-                setModoModalDocente('cracha');
-                if (onAcessarTurma) {
-                  onAcessarTurma(turma);
-                } else {
-                  onSelecionarTurmasDocente?.(docenteSelecionado.nome);
-                }
-              }}
-            />
-          ) : (
-            <PreviewDocenteCard
-              docente={docenteSelecionado}
-              indice={docenteSelecionadoIndice}
-              perfil={perfisCache[docenteSelecionado.slug]}
-              carregando={carregandoPerfil && !perfisCache[docenteSelecionado.slug]}
-              erro={erroPerfil}
-              isMobile={isMobile}
-              onFechar={() => {
-                setDocenteSelecionadoSlug(null);
-                setModoModalDocente('cracha');
-              }}
-              onVerTurmas={() => setModoModalDocente('turmas')}
-              onAbrirPerfil={
-                onAcessarProfessor
-                  ? () => {
-                      const slugDoc = docenteSelecionado.slug;
-                      setDocenteSelecionadoSlug(null);
-                      setModoModalDocente('cracha');
-                      onAcessarProfessor(slugDoc);
-                    }
-                  : undefined
+          <PreviewDocenteCard
+            docente={docenteSelecionado}
+            indice={docenteSelecionadoIndice}
+            perfil={perfisCache[docenteSelecionado.slug]}
+            turmasDoDocente={turmasDoDocenteSelecionado}
+            carregando={carregandoPerfil && !perfisCache[docenteSelecionado.slug]}
+            erro={erroPerfil}
+            isMobile={isMobile}
+            onFechar={() => {
+              setDocenteSelecionadoSlug(null);
+            }}
+            onAbrirTurma={(turmaAlvo) => {
+              const nomeDoc = docenteSelecionado.nome;
+              setDocenteSelecionadoSlug(null);
+              if (turmaAlvo && onAcessarTurma) {
+                onAcessarTurma(turmaAlvo);
+              } else {
+                onSelecionarTurmasDocente?.(nomeDoc);
               }
-            />
-          )
+            }}
+            onAbrirPerfil={
+              onAcessarProfessor
+                ? () => {
+                    const slugDoc = docenteSelecionado.slug;
+                    setDocenteSelecionadoSlug(null);
+                    onAcessarProfessor(slugDoc);
+                  }
+                : undefined
+            }
+          />
         ) : null}
       </CircularRevealModal>
     </View>
@@ -446,21 +424,23 @@ function PreviewDocenteCard({
   docente,
   indice,
   perfil,
+  turmasDoDocente,
   carregando,
   erro,
   isMobile,
   onFechar: _onFechar,
-  onVerTurmas,
+  onAbrirTurma,
   onAbrirPerfil,
 }: {
   docente: DocenteAgregado;
   indice: number;
   perfil?: ProfessorProfile;
+  turmasDoDocente: Turma[];
   carregando: boolean;
   erro: string | null;
   isMobile: boolean;
   onFechar: () => void;
-  onVerTurmas?: () => void;
+  onAbrirTurma?: (turma?: Turma) => void;
   onAbrirPerfil?: () => void;
 }) {
   const turnoPrincipal = docente.turnos.find((t) => t !== 'OUTRO') ?? 'OUTRO';
@@ -511,50 +491,100 @@ function PreviewDocenteCard({
             <View style={styles.crachaFuroLaranja} />
           </View>
 
-          {/* Corpo 2 colunas */}
+          {/* Corpo: no mobile foto à esquerda + nome/depto à direita e demais blocos abaixo; no desktop 2 colunas compactas */}
           <View style={[styles.crachaCorpo, isMobile && styles.crachaCorpoMobile]}>
-            {/* Coluna Esquerda: Foto quadrada + Caixa SIAPE */}
-            <View style={[styles.crachaColunaEsquerda, isMobile && styles.crachaColunaEsquerdaMobile]}>
-              <View style={[styles.crachaColunaFoto, isMobile && styles.crachaColunaFotoMobile]}>
+            {isMobile ? (
+              <View style={styles.crachaMobileTopoRow}>
                 <FotoQuadradaCracha
                   nome={docente.nome}
                   urlFoto={perfil?.url_foto ?? docente.urlFoto}
                   indice={indice}
-                  preencherPai={!isMobile}
-                  tamanho={isMobile ? 118 : 220}
+                  tamanho={86}
                 />
+                <View style={styles.crachaMobileTopoInfo}>
+                  <Text style={styles.crachaLabel}>DOCENTE</Text>
+                  <Text style={[styles.previewNome, styles.previewNomeMobile]} numberOfLines={2}>
+                    {docente.nome}
+                  </Text>
+                  <Text style={styles.previewDepto} numberOfLines={2}>
+                    {perfil?.departamento
+                      ? `${perfil.departamento.codigo}${deptoNome ? ` · ${deptoNome}` : ''}`
+                      : 'Universidade de Brasília'}
+                  </Text>
+                  <View style={styles.crachaSiapeInline}>
+                    <Text style={styles.crachaSiapeLabel}>SIAPE</Text>
+                    <Text style={styles.crachaSiapeValor}>
+                      {perfil?.siape || '—'}
+                    </Text>
+                  </View>
+                </View>
               </View>
-              <View style={styles.crachaSiapeBox}>
-                <Text style={styles.crachaSiapeLabel}>SIAPE</Text>
-                <Text style={styles.crachaSiapeValor}>
-                  {perfil?.siape || '—'}
-                </Text>
+            ) : (
+              <View style={styles.crachaColunaEsquerda}>
+                <View style={styles.crachaColunaFoto}>
+                  <FotoQuadradaCracha
+                    nome={docente.nome}
+                    urlFoto={perfil?.url_foto ?? docente.urlFoto}
+                    indice={indice}
+                    preencherPai
+                    tamanho={210}
+                  />
+                </View>
+                <View style={styles.crachaSiapeBox}>
+                  <Text style={styles.crachaSiapeLabel}>SIAPE</Text>
+                  <Text style={styles.crachaSiapeValor}>
+                    {perfil?.siape || '—'}
+                  </Text>
+                </View>
               </View>
-            </View>
+            )}
 
-            {/* Coluna Direita: Docente, Departamento, Turmas nesta disciplina, Avaliações */}
+            {/* Coluna Direita (ou bloco abaixo da foto no mobile) */}
             <View style={[styles.crachaColunaDados, isMobile && styles.crachaColunaDadosMobile]}>
-              <View style={styles.crachaCampo}>
-                <Text style={styles.crachaLabel}>DOCENTE</Text>
-                <Text style={[styles.previewNome, isMobile && styles.previewNomeMobile]}>
-                  {docente.nome}
-                </Text>
-                <Text style={styles.previewDepto}>
-                  {perfil?.departamento
-                    ? `${perfil.departamento.codigo}${deptoNome ? ` · ${deptoNome}` : ''}`
-                    : 'Universidade de Brasília'}
-                </Text>
-              </View>
+              {!isMobile ? (
+                <View style={styles.crachaCampo}>
+                  <Text style={styles.crachaLabel}>DOCENTE</Text>
+                  <Text style={styles.previewNome}>
+                    {docente.nome}
+                  </Text>
+                  <Text style={styles.previewDepto}>
+                    {perfil?.departamento
+                      ? `${perfil.departamento.codigo}${deptoNome ? ` · ${deptoNome}` : ''}`
+                      : 'Universidade de Brasília'}
+                  </Text>
+                </View>
+              ) : null}
 
               {/* Faixa bege: Turmas nesta disciplina */}
               <View style={styles.crachaTurmasStrip}>
-                <Text style={styles.crachaTurmasStripLabel}>Turmas nesta disciplina</Text>
+                <Text style={styles.crachaTurmasStripLabel}>
+                  Turmas nesta disciplina (clique para abrir avaliações)
+                </Text>
                 <View style={styles.crachaTurmasPills}>
-                  {docente.turmas.map((cod) => (
-                    <View key={cod} style={styles.crachaTurmaPill}>
-                      <Text style={styles.crachaTurmaPillTxt}>TURMA {cod}</Text>
-                    </View>
-                  ))}
+                  {turmasDoDocente.length > 0
+                    ? turmasDoDocente.map((turmaItem) => (
+                        <Pressable
+                          key={turmaItem.id}
+                          onPress={() => onAbrirTurma?.(turmaItem)}
+                          accessibilityRole="button"
+                          style={({ pressed }) => [
+                            styles.crachaTurmaPill,
+                            Platform.OS === 'web'
+                              ? ({ cursor: 'pointer' } as object)
+                              : null,
+                            pressed && { transform: [{ scale: 0.96 }] },
+                          ]}
+                        >
+                          <Text style={styles.crachaTurmaPillTxt}>
+                            TURMA {turmaItem.codigo_turma} ↗
+                          </Text>
+                        </Pressable>
+                      ))
+                    : docente.turmas.map((cod) => (
+                        <View key={cod} style={styles.crachaTurmaPill}>
+                          <Text style={styles.crachaTurmaPillTxt}>TURMA {cod}</Text>
+                        </View>
+                      ))}
                 </View>
               </View>
 
@@ -565,7 +595,7 @@ function PreviewDocenteCard({
                   <SkeletonBlock width="70%" height={20} />
                 </View>
               ) : (
-                <View style={styles.previewCorpo}>
+                <View style={[styles.previewCorpo, isMobile && styles.previewCorpoMobile]}>
                   <View style={styles.avaliacoesHeaderRow}>
                     <Text style={styles.crachaLabel}>AVALIAÇÕES DOS ESTUDANTES</Text>
                     <Text style={styles.avaliacoesCountSub}>
@@ -575,27 +605,41 @@ function PreviewDocenteCard({
                     </Text>
                   </View>
 
-                  <View style={styles.previewMetricas}>
-                    <View style={styles.previewMetricaBox}>
-                      <Text style={styles.previewMetricaValor}>
+                  <View
+                    style={[
+                      styles.previewMetricas,
+                      isMobile &&
+                        (Platform.OS === 'web'
+                          ? ({
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                              gap: '8px',
+                            } as object)
+                          : styles.previewMetricasMobileNative),
+                    ]}
+                  >
+                    <View style={[styles.previewMetricaBox, isMobile && styles.previewMetricaBoxMobile, !isMobile && styles.previewMetricaBoxDesktop]}>
+                      <Text style={[styles.previewMetricaValor, isMobile && styles.previewMetricaValorMobile]}>
                         {didatica != null ? `${didatica.toFixed(1)}/5` : '—'}
                       </Text>
                       <Text style={styles.previewMetricaLabel}>Didática</Text>
                     </View>
-                    <View style={styles.previewMetricaBox}>
-                      <Text style={styles.previewMetricaValor}>
+                    <View style={[styles.previewMetricaBox, isMobile && styles.previewMetricaBoxMobile, !isMobile && styles.previewMetricaBoxDesktop]}>
+                      <Text style={[styles.previewMetricaValor, isMobile && styles.previewMetricaValorMobile]}>
                         {dificuldade != null ? `${dificuldade.toFixed(1)}/5` : '—'}
                       </Text>
                       <Text style={styles.previewMetricaLabel}>Dificuldade</Text>
                     </View>
-                    <View style={styles.previewMetricaBox}>
-                      <Text style={styles.previewMetricaValor}>
+                    <View style={[styles.previewMetricaBox, isMobile && styles.previewMetricaBoxMobile, !isMobile && styles.previewMetricaBoxDesktop]}>
+                      <Text style={[styles.previewMetricaValor, isMobile && styles.previewMetricaValorMobile]}>
                         {presenca != null ? `${Math.round(presenca)}%` : '—'}
                       </Text>
                       <Text style={styles.previewMetricaLabel}>Presença</Text>
                     </View>
-                    <View style={styles.previewMetricaBox}>
-                      <Text style={styles.previewMetricaValor}>{totalAvaliacoes}</Text>
+                    <View style={[styles.previewMetricaBox, isMobile && styles.previewMetricaBoxMobile, !isMobile && styles.previewMetricaBoxDesktop]}>
+                      <Text style={[styles.previewMetricaValor, isMobile && styles.previewMetricaValorMobile]}>
+                        {totalAvaliacoes}
+                      </Text>
                       <Text style={styles.previewMetricaLabel}>Avaliações</Text>
                     </View>
                   </View>
@@ -618,134 +662,35 @@ function PreviewDocenteCard({
           <View style={[styles.previewAcoes, isMobile && styles.previewAcoesMobile]}>
             <Text style={styles.crachaAcessoRapidoLabel}>ACESSO RÁPIDO</Text>
 
-            <View style={styles.previewBotoesGrupo}>
-              {onVerTurmas ? (
-                <CartoonButton variant="white" size="sm" onPress={onVerTurmas}>
-                  Ver turmas ↘
+            <View style={[styles.previewBotoesGrupo, isMobile && styles.previewBotoesGrupoMobile]}>
+              {onAbrirPerfil ? (
+                <CartoonButton
+                  variant="white"
+                  appearance="outline"
+                  size={isMobile ? 'md' : 'sm'}
+                  fullWidth={isMobile}
+                  leftIcon={<User size={14} color={theme.colors.dark} strokeWidth={2.4} />}
+                  onPress={onAbrirPerfil}
+                >
+                  Perfil completo
                 </CartoonButton>
               ) : null}
-              {onAbrirPerfil ? (
-                <CartoonButton variant="primary" size="sm" showSlideArrow onPress={onAbrirPerfil}>
-                  Perfil completo →
+              {onAbrirTurma ? (
+                <CartoonButton
+                  variant="secondary"
+                  size={isMobile ? 'md' : 'sm'}
+                  fullWidth={isMobile}
+                  leftIcon={<CalendarDays size={14} color={theme.colors.white} strokeWidth={2.4} />}
+                  showSlideArrow
+                  onPress={() => onAbrirTurma(turmasDoDocente[0])}
+                >
+                  Ver avaliações e turmas
                 </CartoonButton>
               ) : null}
             </View>
           </View>
         </View>
       </View>
-    </View>
-  );
-}
-
-function TurmasDoDocenteModalCard({
-  docente,
-  indice,
-  perfil,
-  semestre,
-  turmas,
-  isMobile,
-  onVoltarCracha,
-  onFechar: _onFechar,
-  onAbrirTurma,
-}: {
-  docente: DocenteAgregado;
-  indice: number;
-  perfil?: ProfessorProfile;
-  semestre: string;
-  turmas: Turma[];
-  isMobile: boolean;
-  onVoltarCracha: () => void;
-  onFechar: () => void;
-  onAbrirTurma: (turma: Turma) => void;
-}) {
-  const { width } = useWindowDimensions();
-  const colunas = width >= 820 ? 2 : 1;
-
-  return (
-    <View style={styles.modalPreviewContainer}>
-      {/* Cabeçalho centralizado sobre o fundo verde */}
-      <View style={styles.modalCenteredHeader}>
-        <View style={styles.modalHeaderPillsRow}>
-          <View style={styles.modalHeaderPillWhite}>
-            <Text style={styles.modalHeaderPillDarkTxt}>OFERTA ATUAL</Text>
-          </View>
-          <View style={styles.modalHeaderPillDark}>
-            <Text style={styles.modalHeaderPillWhiteTxt}>SEMESTRE {semestre}</Text>
-          </View>
-        </View>
-        <Text style={[styles.modalHeaderTitleLight, isMobile && styles.modalHeaderTitleMobile]}>
-          Matérias e turmas ofertadas
-        </Text>
-      </View>
-
-      {/* Faixa verde-escura do docente com seta/botão integrado para voltar ao crachá */}
-      <Pressable
-        onPress={onVoltarCracha}
-        style={({ pressed }) => [
-          styles.turmasDocenteBanner,
-          pressed && styles.turmasDocenteBannerPressed,
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel="Voltar para o crachá do docente"
-      >
-        <View style={styles.turmasDocenteBannerLeft}>
-          <View style={styles.turmasDocenteBackArrowBox}>
-            <Text style={styles.turmasDocenteBackArrowTxt}>←</Text>
-          </View>
-          <View style={styles.turmasDocenteMiniAvatar}>
-            <FotoQuadradaCracha
-              nome={docente.nome}
-              urlFoto={perfil?.url_foto ?? docente.urlFoto}
-              indice={indice}
-              tamanho={36}
-            />
-          </View>
-          <View>
-            <Text style={styles.turmasDocenteBannerLabel}>DOCENTE • VOLTAR AO CRACHÁ</Text>
-            <Text style={styles.turmasDocenteBannerNome}>{docente.nome}</Text>
-          </View>
-        </View>
-        <Text style={styles.turmasDocenteBannerCount}>
-          {turmas.length} {turmas.length === 1 ? 'TURMA OFERTADA' : 'TURMAS OFERTADAS'}
-        </Text>
-      </Pressable>
-
-      {/* Grade de cartões de turma no estilo do mockup */}
-      {turmas.length === 0 ? (
-        <View style={styles.turmasModalVazioBox}>
-          <Text style={styles.turmasModalVazioTxt}>
-            Nenhuma turma ativa encontrada para este docente no semestre {semestre}.
-          </Text>
-        </View>
-      ) : (
-        <View
-          style={[
-            styles.turmasModalCartoesGrid,
-            isMobile && styles.turmasModalCartoesGridMobile,
-            Platform.OS === 'web'
-              ? ({
-                  display: 'grid',
-                  gridTemplateColumns: `repeat(${colunas}, minmax(0, 1fr))`,
-                  gap: '20px',
-                } as object)
-              : null,
-          ]}
-        >
-          {turmas.map((turma) => (
-            <CartaoTurmaUnificado
-              key={turma.id}
-              codigoTurma={turma.codigo_turma}
-              horarioBruto={turma.horario_bruto}
-              localSala={turma.local_sala}
-              vagasOfertadas={turma.vagas_ofertadas}
-              vagasOcupadas={turma.vagas_ocupadas}
-              acaoLabel="Ver avaliações com o docente →"
-              onPressCard={() => onAbrirTurma(turma)}
-              onPressAcao={() => onAbrirTurma(turma)}
-            />
-          ))}
-        </View>
-      )}
     </View>
   );
 }
@@ -1213,18 +1158,19 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.white,
     borderWidth: 2,
     borderColor: theme.colors.dark,
-    borderRadius: 22,
+    borderRadius: 4,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
+    ...sombra(3),
     ...(Platform.OS === 'web'
       ? ({ cursor: 'pointer', transition: 'transform 0.15s ease, background-color 0.15s ease' } as object)
       : {}),
   },
   botaoSetaMobile: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 4,
   },
   botaoSetaPressed: {
     transform: [{ scale: 0.94 }],
@@ -1232,12 +1178,6 @@ const styles = StyleSheet.create({
   },
   botaoPaginaDesabilitado: {
     opacity: 0.35,
-  },
-  textoBotaoSeta: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: theme.colors.dark,
-    lineHeight: 20,
   },
   indicadorPagina: {
     marginTop: 12,
@@ -1373,18 +1313,44 @@ const styles = StyleSheet.create({
   },
   crachaCorpo: {
     flexDirection: 'row',
-    alignItems: 'stretch',
-    padding: 34,
-    gap: 30,
+    alignItems: 'flex-start',
+    padding: 26,
+    gap: 24,
   },
   crachaCorpoMobile: {
     flexDirection: 'column',
-    padding: 18,
-    gap: 16,
+    alignItems: 'stretch',
+    padding: 16,
+    gap: 14,
+  },
+  crachaMobileTopoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    width: '100%',
+  },
+  crachaMobileTopoInfo: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  crachaSiapeInline: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FAF9F5',
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    marginTop: 2,
   },
   crachaColunaFoto: {
-    width: 224,
-    minHeight: 236,
+    width: '100%',
+    height: 210,
+    minHeight: 210,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: theme.colors.white,
@@ -1447,14 +1413,13 @@ const styles = StyleSheet.create({
   },
   crachaColunaDados: {
     flex: 1,
+    minWidth: 0,
     gap: 14,
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
   },
   crachaColunaDadosMobile: {
-    flexGrow: 0,
-    flexShrink: 0,
-    flexBasis: 'auto',
     width: '100%',
+    gap: 12,
   },
   crachaCampo: {
     gap: 3,
@@ -1522,7 +1487,10 @@ const styles = StyleSheet.create({
     color: theme.colors.text.secondary,
   },
   previewCorpo: {
-    gap: 18,
+    gap: 12,
+  },
+  previewCorpoMobile: {
+    gap: 10,
   },
   previewResumo: {
     fontSize: 15,
@@ -1533,24 +1501,41 @@ const styles = StyleSheet.create({
   previewMetricas: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    gap: 10,
+  },
+  previewMetricasMobileNative: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   previewMetricaBox: {
-    flex: 1,
-    minWidth: 120,
-    minHeight: 74,
     justifyContent: 'center',
     backgroundColor: '#FAF9F5',
     borderWidth: 2,
     borderColor: theme.colors.dark,
     paddingHorizontal: 14,
-    paddingVertical: 14,
-    gap: 4,
+    paddingVertical: 12,
+    gap: 3,
+  },
+  previewMetricaBoxDesktop: {
+    flex: 1,
+    minWidth: 110,
+    minHeight: 68,
+  },
+  previewMetricaBoxMobile: {
+    minWidth: 0,
+    minHeight: 54,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    width: Platform.OS === 'web' ? '100%' : '47%',
   },
   previewMetricaValor: {
     fontSize: 20,
     fontWeight: '900',
     color: theme.colors.dark,
+  },
+  previewMetricaValorMobile: {
+    fontSize: 17,
   },
   previewMetricaLabel: {
     fontSize: 11,
@@ -1570,8 +1555,11 @@ const styles = StyleSheet.create({
     borderTopColor: theme.colors.lightGray,
   },
   previewAcoesMobile: {
-    justifyContent: 'flex-start',
-    paddingHorizontal: 16,
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   previewBotoesGrupo: {
     flexDirection: 'row',
@@ -1579,6 +1567,13 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 10,
     marginLeft: 'auto',
+  },
+  previewBotoesGrupoMobile: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    width: '100%',
+    marginLeft: 0,
+    gap: 8,
   },
   crachaBarcode: {
     flexDirection: 'row',
@@ -1964,8 +1959,8 @@ const styles = StyleSheet.create({
     color: theme.colors.dark,
   },
   previewNomeMobile: {
-    fontSize: 21,
-    lineHeight: 26,
+    fontSize: 19,
+    lineHeight: 23,
   },
   crachaTurmasStrip: {
     flexDirection: 'row',

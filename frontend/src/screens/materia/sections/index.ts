@@ -2,6 +2,7 @@ export * from './AvatarDocente';
 export * from './CabecalhoMateria';
 export * from './DocentesSection';
 export * from './FeedbacksSection';
+export * from './ModalJaFizMateria';
 export * from './PerguntasSection';
 export * from './RequisitosSection';
 export * from './SumarioFlutuante';

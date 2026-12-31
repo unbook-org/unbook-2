@@ -10,8 +10,10 @@ from django.utils import timezone
 from perfil.models import CarteiraUsuario, PerfilEstudante, TransacaoToken
 from review.models import (
     Avaliacao,
+    ComentarioTurma,
     DenunciaComentario,
     ReacaoAvaliacao,
+    ReacaoComentario,
     ReacaoResposta,
     RespostaAvaliacao,
 )
@@ -21,6 +23,7 @@ from apps.review.schemas import (
     AvaliacaoComentarioOut,
     CriarAvaliacaoIn,
     CriarAvaliacaoOut,
+    CriarComentarioIn,
     CriarRespostaIn,
     DenunciaOut,
     DenunciarComentarioIn,
@@ -130,7 +133,7 @@ def _serializar_resposta(
     autor = (resp.autor_exibicao or "").strip() or f"Anônimo #{resp.hash_anonimo[:4].upper()}"
     return RespostaComentarioOut(
         id=resp.id,
-        avaliacao_id=resp.avaliacao_id,
+        avaliacao_id=resp.avaliacao_id or resp.comentario_id,
         autor=autor,
         curso=(resp.curso_autor or "").strip() or "Estudante UnB",
         mencionado_autor=(resp.mencionado_autor or "").strip() or None,
@@ -189,6 +192,50 @@ def _serializar_comentario_avaliacao(
         denunciado_por_mim=denunciado_por_mim,
         respostas=respostas,
         timestamp=int(av.criado_em.timestamp() * 1000),
+    )
+
+
+def _serializar_comentario_turma(
+    com: ComentarioTurma, hash_usuario: str | None
+) -> AvaliacaoComentarioOut:
+    reacoes = list(com.reacoes.all())
+    likes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.UPVOTE)
+    dislikes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.DOWNVOTE)
+    minha_reacao = None
+    if hash_usuario:
+        for r in reacoes:
+            if r.hash_reator == hash_usuario:
+                if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.UPVOTE:
+                    minha_reacao = "like"
+                elif r.tipo_reacao == ReacaoAvaliacao.TipoReacao.DOWNVOTE:
+                    minha_reacao = "dislike"
+                break
+
+    denuncias = list(com.denuncias.all())
+    denunciado_por_mim = bool(
+        hash_usuario and any(d.hash_denunciante == hash_usuario for d in denuncias)
+    )
+    respostas = [
+        _serializar_resposta(resp, hash_usuario) for resp in com.respostas.all()
+    ]
+    autor = (com.autor_exibicao or "").strip() or f"Anônimo #{com.hash_anonimo[:4].upper()}"
+    return AvaliacaoComentarioOut(
+        id=com.id,
+        autor=autor,
+        curso=(com.curso_autor or "").strip() or "Estudante UnB",
+        semestre=(com.semestre_cursado or "").strip(),
+        nota=0.0,
+        palavra_chave=None,
+        texto=(com.texto or "").strip(),
+        gif_id=(com.gif_id or "").strip() or None,
+        likes=likes,
+        dislikes=dislikes,
+        minha_reacao=minha_reacao,
+        eh_meu=bool(hash_usuario and com.hash_anonimo == hash_usuario),
+        editado=bool(com.editado_em),
+        denunciado_por_mim=denunciado_por_mim,
+        respostas=respostas,
+        timestamp=int(com.criado_em.timestamp() * 1000),
     )
 
 
@@ -324,6 +371,25 @@ def obter_resumo_turma(
         if texto or gif_id:
             comentarios.append(_serializar_comentario_avaliacao(av, hash_usuario))
 
+    qs_comentarios_livres = (
+        ComentarioTurma.objects.filter(
+            materia_id=materia_id,
+            status_moderacao=Avaliacao.StatusModeracao.PUBLICADA,
+        )
+        .prefetch_related("reacoes", "denuncias", "respostas__reacoes", "respostas__denuncias")
+        .order_by("-criado_em")
+    )
+    if professor_slug and professor_slug.strip():
+        qs_comentarios_livres = qs_comentarios_livres.filter(
+            professor__slug=professor_slug.strip()
+        )
+
+    for com in qs_comentarios_livres:
+        if (com.texto or "").strip() or (com.gif_id or "").strip():
+            comentarios.append(_serializar_comentario_turma(com, hash_usuario))
+
+    comentarios.sort(key=lambda c: c.timestamp, reverse=True)
+
     total = len(avaliacoes)
     emoji_principal = (
         max(EMOJIS_SUPORTADOS, key=lambda e: emoji_contagens[e]) if total > 0 else "😎"
@@ -375,8 +441,12 @@ def criar_ou_atualizar_avaliacao(user, payload: CriarAvaliacaoIn) -> CriarAvalia
     professor = None
     if payload.professor_slug and payload.professor_slug.strip():
         professor = Professor.objects.filter(slug=payload.professor_slug.strip()).first()
-    if professor is None and turma is not None and turma.professor_id is not None:
-        professor = turma.professor
+    if professor is None and turma is not None:
+        professor = (
+            turma.professor
+            if turma.professor_id is not None
+            else turma.professores.first()
+        )
 
     resultado = (payload.resultado or "passei").strip().lower()
     if resultado not in RESULTADOS_VALIDOS:
@@ -472,22 +542,23 @@ def criar_ou_atualizar_avaliacao(user, payload: CriarAvaliacaoIn) -> CriarAvalia
 
             if turma is not None:
                 existente.turma = turma
-            existente.semestre_cursado = semestre
-            existente.nota_didatica = nota_didatica
-            existente.nota_dificuldade = nota_dificuldade
-            existente.status_aprovacao = resultado
-            existente.emoji_vibe = emoji
-            existente.cobra_presenca = cobra_presenca
-            if payload.provas_condizentes is not None:
-                existente.avaliacao_justa = payload.provas_condizentes
-            if payload.monitoria is not None:
-                existente.possui_monitoria = payload.monitoria
-            if payload.material_online is not None:
-                existente.material_online = payload.material_online
-            if chamada != "nao_sei":
-                existente.chamada_status = chamada
-            if palavra_limpa:
-                existente.palavra_percepcao = palavra_limpa
+            if not payload.apenas_comentario:
+                existente.semestre_cursado = semestre
+                existente.nota_didatica = nota_didatica
+                existente.nota_dificuldade = nota_dificuldade
+                existente.status_aprovacao = resultado
+                existente.emoji_vibe = emoji
+                existente.cobra_presenca = cobra_presenca
+                if payload.provas_condizentes is not None:
+                    existente.avaliacao_justa = payload.provas_condizentes
+                if payload.monitoria is not None:
+                    existente.possui_monitoria = payload.monitoria
+                if payload.material_online is not None:
+                    existente.material_online = payload.material_online
+                if chamada != "nao_sei":
+                    existente.chamada_status = chamada
+                if palavra_limpa:
+                    existente.palavra_percepcao = palavra_limpa
             existente.autor_exibicao = autor_exibicao
             existente.curso_autor = curso_autor
 
@@ -533,10 +604,91 @@ def criar_ou_atualizar_avaliacao(user, payload: CriarAvaliacaoIn) -> CriarAvalia
     )
 
 
+def criar_comentario_turma(
+    user, payload: CriarComentarioIn
+) -> AvaliacaoComentarioOut:
+    from apps.perfil.services import _garantir_perfil_e_carteira
+
+    materia = Materia.objects.filter(id=payload.materia_id).first()
+    if materia is None:
+        raise NotFoundException("Matéria não encontrada.")
+
+    turma = None
+    if payload.turma_id:
+        turma = Turma.objects.filter(id=payload.turma_id, materia=materia).first()
+
+    professor = None
+    if payload.professor_slug and payload.professor_slug.strip():
+        professor = Professor.objects.filter(slug=payload.professor_slug.strip()).first()
+    if professor is None and turma is not None:
+        professor = (
+            turma.professor
+            if turma.professor_id is not None
+            else turma.professores.first()
+        )
+
+    texto = (payload.texto or "").strip()
+    gif_id = _normalizar_gif_id(payload.gif_id)
+    if not texto and not gif_id:
+        raise UnBookException("Escreva um comentário ou escolha um GIF.", status_code=400)
+
+    perfil, _ = _garantir_perfil_e_carteira(user)
+    hash_anonimo = gerar_hash_estudante(perfil.usuario_id)
+    autor_exibicao, curso_autor = _identidade_publica(perfil, hash_anonimo)
+
+    com = ComentarioTurma.objects.create(
+        materia=materia,
+        professor=professor,
+        turma=turma,
+        semestre_cursado=(payload.semestre or "").strip()[:10],
+        hash_anonimo=hash_anonimo,
+        autor_exibicao=autor_exibicao,
+        curso_autor=curso_autor,
+        texto=texto,
+        gif_id=gif_id,
+        status_moderacao=Avaliacao.StatusModeracao.PUBLICADA,
+    )
+    com = (
+        ComentarioTurma.objects.filter(id=com.id)
+        .prefetch_related("reacoes", "denuncias", "respostas__reacoes", "respostas__denuncias")
+        .first()
+    )
+    return _serializar_comentario_turma(com, hash_anonimo)
+
+
 def editar_comentario_avaliacao(
     user, avaliacao_id: UUID, payload: EditarComentarioIn
 ) -> AvaliacaoComentarioOut:
     from apps.perfil.services import _garantir_perfil_e_carteira
+
+    perfil, _ = _garantir_perfil_e_carteira(user)
+    hash_usuario = gerar_hash_estudante(perfil.usuario_id)
+
+    comentario_livre = (
+        ComentarioTurma.objects.filter(id=avaliacao_id)
+        .prefetch_related("reacoes", "denuncias", "respostas__reacoes", "respostas__denuncias")
+        .first()
+    )
+    if comentario_livre is not None:
+        if comentario_livre.hash_anonimo != hash_usuario:
+            raise UnBookException("Você só pode editar seu próprio comentário.", status_code=403)
+        novo_texto = (
+            (payload.texto or "").strip()
+            if payload.texto is not None
+            else (comentario_livre.texto or "").strip()
+        )
+        novo_gif = (
+            _normalizar_gif_id(payload.gif_id)
+            if payload.gif_id is not None
+            else (comentario_livre.gif_id or "").strip()
+        )
+        if not novo_texto and not novo_gif:
+            raise UnBookException("Escreva um comentário ou escolha um GIF.", status_code=400)
+        comentario_livre.texto = novo_texto
+        comentario_livre.gif_id = novo_gif
+        comentario_livre.editado_em = timezone.now()
+        comentario_livre.save(update_fields=["texto", "gif_id", "editado_em"])
+        return _serializar_comentario_turma(comentario_livre, hash_usuario)
 
     avaliacao = (
         Avaliacao.objects.filter(id=avaliacao_id)
@@ -544,10 +696,8 @@ def editar_comentario_avaliacao(
         .first()
     )
     if avaliacao is None:
-        raise NotFoundException("Avaliação não encontrada.")
+        raise NotFoundException("Comentário não encontrado.")
 
-    perfil, _ = _garantir_perfil_e_carteira(user)
-    hash_usuario = gerar_hash_estudante(perfil.usuario_id)
     if avaliacao.hash_anonimo != hash_usuario:
         raise UnBookException("Você só pode editar seu próprio comentário.", status_code=403)
 
@@ -572,15 +722,23 @@ def editar_comentario_avaliacao(
 
 
 def deletar_comentario_avaliacao(user, avaliacao_id: UUID) -> OkOut:
-    """Opção 2A: apaga apenas o texto/GIF do comentário, mantendo votos no Raio-X e UnBookins."""
+    """Apaga comentário livre por completo ou limpa apenas texto/GIF de uma avaliação completa."""
     from apps.perfil.services import _garantir_perfil_e_carteira
-
-    avaliacao = Avaliacao.objects.filter(id=avaliacao_id).first()
-    if avaliacao is None:
-        raise NotFoundException("Avaliação não encontrada.")
 
     perfil, _ = _garantir_perfil_e_carteira(user)
     hash_usuario = gerar_hash_estudante(perfil.usuario_id)
+
+    comentario_livre = ComentarioTurma.objects.filter(id=avaliacao_id).first()
+    if comentario_livre is not None:
+        if comentario_livre.hash_anonimo != hash_usuario:
+            raise UnBookException("Você só pode excluir seu próprio comentário.", status_code=403)
+        comentario_livre.delete()
+        return OkOut(ok=True)
+
+    avaliacao = Avaliacao.objects.filter(id=avaliacao_id).first()
+    if avaliacao is None:
+        raise NotFoundException("Comentário não encontrado.")
+
     if avaliacao.hash_anonimo != hash_usuario:
         raise UnBookException("Você só pode excluir seu próprio comentário.", status_code=403)
 
@@ -594,10 +752,6 @@ def deletar_comentario_avaliacao(user, avaliacao_id: UUID) -> OkOut:
 def reagir_avaliacao(user, avaliacao_id: UUID, tipo: str) -> ReacaoOut:
     from apps.perfil.services import _garantir_perfil_e_carteira
 
-    avaliacao = Avaliacao.objects.filter(id=avaliacao_id).first()
-    if avaliacao is None:
-        raise NotFoundException("Avaliação não encontrada.")
-
     mapa_tipo = {
         "like": ReacaoAvaliacao.TipoReacao.UPVOTE,
         "upvote": ReacaoAvaliacao.TipoReacao.UPVOTE,
@@ -610,10 +764,37 @@ def reagir_avaliacao(user, avaliacao_id: UUID, tipo: str) -> ReacaoOut:
 
     perfil, _ = _garantir_perfil_e_carteira(user)
     hash_reator = gerar_hash_estudante(perfil.usuario_id)
-    if avaliacao.hash_anonimo == hash_reator:
-        raise UnBookException(
-            "Você não pode curtir ou descurtir seu próprio comentário.", status_code=400
-        )
+
+    comentario_livre = ComentarioTurma.objects.filter(id=avaliacao_id).first()
+    if comentario_livre is not None:
+        existente = ReacaoComentario.objects.filter(
+            comentario=comentario_livre, hash_reator=hash_reator
+        ).first()
+        if existente is not None:
+            if existente.tipo_reacao == tipo_normalizado:
+                existente.delete()
+            else:
+                existente.tipo_reacao = tipo_normalizado
+                existente.save(update_fields=["tipo_reacao"])
+        else:
+            ReacaoComentario.objects.create(
+                comentario=comentario_livre,
+                hash_reator=hash_reator,
+                tipo_reacao=tipo_normalizado,
+            )
+        reacoes = list(ReacaoComentario.objects.filter(comentario=comentario_livre))
+        likes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.UPVOTE)
+        dislikes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.DOWNVOTE)
+        minha = None
+        for r in reacoes:
+            if r.hash_reator == hash_reator:
+                minha = "like" if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.UPVOTE else "dislike"
+                break
+        return ReacaoOut(likes=likes, dislikes=dislikes, minha_reacao=minha)
+
+    avaliacao = Avaliacao.objects.filter(id=avaliacao_id).first()
+    if avaliacao is None:
+        raise NotFoundException("Comentário não encontrado.")
 
     existente = ReacaoAvaliacao.objects.filter(
         avaliacao=avaliacao, hash_reator=hash_reator
@@ -647,20 +828,35 @@ def denunciar_avaliacao(
 ) -> DenunciaOut:
     from apps.perfil.services import _garantir_perfil_e_carteira
 
-    avaliacao = Avaliacao.objects.filter(id=avaliacao_id).first()
-    if avaliacao is None:
-        raise NotFoundException("Avaliação não encontrada.")
-
     motivo = _validar_motivo_denuncia(payload.motivo)
     detalhe = (payload.detalhe or "").strip()[:500]
 
     perfil, _ = _garantir_perfil_e_carteira(user)
     hash_denunciante = gerar_hash_estudante(perfil.usuario_id)
+
+    comentario_livre = ComentarioTurma.objects.filter(id=avaliacao_id).first()
+    if comentario_livre is not None:
+        if comentario_livre.hash_anonimo == hash_denunciante:
+            raise UnBookException("Você não pode denunciar seu próprio comentário.", status_code=400)
+        DenunciaComentario.objects.update_or_create(
+            avaliacao=None,
+            comentario=comentario_livre,
+            resposta=None,
+            hash_denunciante=hash_denunciante,
+            defaults={"motivo": motivo, "detalhe": detalhe},
+        )
+        return DenunciaOut(ok=True, denunciado_por_mim=True)
+
+    avaliacao = Avaliacao.objects.filter(id=avaliacao_id).first()
+    if avaliacao is None:
+        raise NotFoundException("Comentário não encontrado.")
+
     if avaliacao.hash_anonimo == hash_denunciante:
         raise UnBookException("Você não pode denunciar seu próprio comentário.", status_code=400)
 
     DenunciaComentario.objects.update_or_create(
         avaliacao=avaliacao,
+        comentario=None,
         resposta=None,
         hash_denunciante=hash_denunciante,
         defaults={"motivo": motivo, "detalhe": detalhe},
@@ -673,9 +869,10 @@ def criar_resposta_avaliacao(
 ) -> RespostaComentarioOut:
     from apps.perfil.services import _garantir_perfil_e_carteira
 
-    avaliacao = Avaliacao.objects.filter(id=avaliacao_id).first()
-    if avaliacao is None:
-        raise NotFoundException("Avaliação não encontrada.")
+    comentario_livre = ComentarioTurma.objects.filter(id=avaliacao_id).first()
+    avaliacao = None if comentario_livre is not None else Avaliacao.objects.filter(id=avaliacao_id).first()
+    if comentario_livre is None and avaliacao is None:
+        raise NotFoundException("Comentário não encontrado.")
 
     texto = (payload.texto or "").strip()
     gif_id = _normalizar_gif_id(payload.gif_id)
@@ -689,6 +886,7 @@ def criar_resposta_avaliacao(
 
     resp = RespostaAvaliacao.objects.create(
         avaliacao=avaliacao,
+        comentario=comentario_livre,
         mencionado_autor=mencionado,
         hash_anonimo=hash_anonimo,
         autor_exibicao=autor_exibicao,
@@ -775,10 +973,6 @@ def reagir_resposta_avaliacao(user, resposta_id: UUID, tipo: str) -> ReacaoOut:
 
     perfil, _ = _garantir_perfil_e_carteira(user)
     hash_reator = gerar_hash_estudante(perfil.usuario_id)
-    if resp.hash_anonimo == hash_reator:
-        raise UnBookException(
-            "Você não pode curtir ou descurtir sua própria resposta.", status_code=400
-        )
 
     existente = ReacaoResposta.objects.filter(
         resposta=resp, hash_reator=hash_reator
@@ -826,6 +1020,7 @@ def denunciar_resposta_avaliacao(
 
     DenunciaComentario.objects.update_or_create(
         avaliacao=None,
+        comentario=None,
         resposta=resp,
         hash_denunciante=hash_denunciante,
         defaults={"motivo": motivo, "detalhe": detalhe},

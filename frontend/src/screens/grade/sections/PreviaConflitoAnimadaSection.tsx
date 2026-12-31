@@ -3,13 +3,14 @@ import {
   View,
   Text,
   StyleSheet,
-  Pressable,
   Animated,
   Easing,
   Platform,
   useWindowDimensions,
 } from 'react-native';
+import { RotateCcw } from 'lucide-react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
+import { CartoonButton } from '../../../components/CartoonButton';
 import { theme } from '../../../constants/theme';
 
 type FaseSimulacao = 'estavel' | 'inserindo' | 'conflito' | 'resolvido';
@@ -160,13 +161,14 @@ export function PreviaConflitoAnimadaSection() {
                 <Text style={styles.trayLabelText}>MOCHILA DE TURMAS</Text>
               </View>
 
-              <Pressable
-                accessibilityRole="button"
+              <CartoonButton
+                variant="warning"
+                size="xs"
+                leftIcon={<RotateCcw size={13} color={theme.colors.dark} strokeWidth={2.5} />}
                 onPress={forcarConflitoManual}
-                style={styles.replayBtn}
               >
-                <Text style={styles.replayBtnText}>TESTAR CHOQUE</Text>
-              </Pressable>
+                TESTAR CHOQUE
+              </CartoonButton>
             </View>
 
             {/* Ticket flutuante descendo da mochila durante a fase "inserindo" */}

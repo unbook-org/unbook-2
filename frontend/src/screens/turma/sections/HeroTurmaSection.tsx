@@ -8,6 +8,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { RotateCcw } from 'lucide-react-native';
 import { CartoonButton } from '../../../components/CartoonButton';
 import { theme } from '../../../constants/theme';
 import type { MateriaDetalhe, ProfessorResumo } from '../../../types/materia';
@@ -28,6 +29,7 @@ interface HeroTurmaSectionProps {
   semestreBadge: string;
   turmasCount: number;
   palavrasChave: string[];
+  jaAvaliou?: boolean;
   onVoltar?: () => void;
   onAcessarProfessor?: (slug: string) => void;
   onAbrirAvaliacao: () => void;
@@ -88,6 +90,7 @@ export function HeroTurmaSection({
   perfilProfessor,
   semestreBadge,
   turmasCount,
+  jaAvaliou = false,
   onVoltar,
   onAcessarProfessor,
   onAbrirAvaliacao,
@@ -262,14 +265,29 @@ export function HeroTurmaSection({
                 icone={<IconeCapelo tamanho={16} cor={theme.colors.white} />}
               />
 
-              <CartoonButton
-                variant="primary"
-                size="md"
-                style={styles.botaoAvaliarTopo}
-                onPress={onAbrirAvaliacao}
-              >
-                AVALIAR MATÉRIA →
-              </CartoonButton>
+              {jaAvaliou ? (
+                <CartoonButton
+                  variant="primary"
+                  size="md"
+                  leftIcon={
+                    <RotateCcw size={15} color={theme.colors.white} strokeWidth={2.6} />
+                  }
+                  style={styles.botaoAvaliarTopo}
+                  onPress={onAbrirAvaliacao}
+                >
+                  REFAZER AVALIAÇÃO
+                </CartoonButton>
+              ) : (
+                <CartoonButton
+                  variant="primary"
+                  size="md"
+                  showSlideArrow
+                  style={styles.botaoAvaliarTopo}
+                  onPress={onAbrirAvaliacao}
+                >
+                  AVALIAR MATÉRIA
+                </CartoonButton>
+              )}
             </View>
           </View>
         </View>

@@ -1,3 +1,5 @@
+import type { ArvoreRequisito, Requisito } from './materia';
+
 export interface CampusDocente {
   id: string;
   sigla: string;
@@ -18,6 +20,9 @@ export interface MateriaDocente {
   slug: string;
   creditos: number;
   carga_horaria: number;
+  nivel_de_ensino?: string | null;
+  pre_requisitos?: Requisito[];
+  pre_requisito_arvore?: ArvoreRequisito | ArvoreRequisito[] | null;
 }
 
 export interface TurmaDocente {

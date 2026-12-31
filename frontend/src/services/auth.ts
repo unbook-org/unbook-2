@@ -31,6 +31,7 @@ export interface TransacaoUnbookins {
 export interface MinhaAvaliacao {
   id: string;
   materia_id: string;
+  turma_id: string | null;
   codigo_materia: string;
   materia_nome: string;
   nivel_de_ensino: string | null;
@@ -49,6 +50,32 @@ export interface AtividadePerfil {
   unbookins: number;
   transacoes: TransacaoUnbookins[];
   avaliacoes: MinhaAvaliacao[];
+}
+
+export type StatusMateriaAluno = 'concluida' | 'cursando' | 'planejada' | 'remover';
+
+export interface ContextoAvaliacao {
+  id: string;
+  codigo_materia: string;
+  professor_slug: string | null;
+  turma_id: string | null;
+  status_aprovacao: string;
+  nota_didatica: number;
+  emoji_vibe: string;
+  semestre_cursado: string | null;
+}
+
+export interface MateriaStatusAluno {
+  codigo_materia: string;
+  status: string;
+  mencao_obtida: string | null;
+}
+
+export interface ContextoAcademico {
+  curso_nome: string;
+  avaliacoes: ContextoAvaliacao[];
+  materias_status: MateriaStatusAluno[];
+  naturezas_curso: Record<string, string>;
 }
 
 export interface AuthResposta {
@@ -210,6 +237,43 @@ export function buscarAtividadePerfilApi(
   return requisitarAuth<AtividadePerfil>(
     '/perfil/me/atividade',
     { method: 'GET', signal },
+    token,
+  );
+}
+
+export function buscarContextoAcademicoApi(
+  token: string,
+  signal?: AbortSignal,
+): Promise<ContextoAcademico> {
+  return requisitarAuth<ContextoAcademico>(
+    '/perfil/me/contexto-academico',
+    { method: 'GET', signal },
+    token,
+  );
+}
+
+export function atualizarStatusMateriaApi(
+  token: string,
+  payload: {
+    codigo_materia: string;
+    status: StatusMateriaAluno;
+    mencao_obtida?: string | null;
+  },
+): Promise<{
+  codigo_materia: string;
+  status: string | null;
+  mencao_obtida: string | null;
+}> {
+  return requisitarAuth<{
+    codigo_materia: string;
+    status: string | null;
+    mencao_obtida: string | null;
+  }>(
+    '/perfil/me/materias-status',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
     token,
   );
 }

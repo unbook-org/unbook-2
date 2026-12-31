@@ -8,6 +8,7 @@ import {
   Platform,
 } from 'react-native';
 import Svg, { Rect, Line } from 'react-native-svg';
+import { CartoonButton } from '../../../components/CartoonButton';
 import { IconeCheck, IconeEscudo } from '../../../components/UnbookIcons';
 
 interface PixModalProps {
@@ -140,17 +141,16 @@ export function PixModal({
               <Text style={styles.keyLabel}>CHAVE PIX (E-MAIL)</Text>
               <Text style={styles.keyValue}>{pixKey}</Text>
             </View>
-            <Pressable
-              accessibilityRole="button"
+            <CartoonButton
+              variant={copied ? 'secondary' : 'warning'}
+              size="md"
+              fullWidth
+              leftIcon={copied ? <IconeCheck size={14} color="#FFFFFF" /> : undefined}
               accessibilityLabel="Copiar chave PIX"
               onPress={handleCopy}
-              style={[styles.copyBtn, copied && styles.copyBtnSuccess]}
             >
-              {copied && <IconeCheck size={14} color="#FFFFFF" />}
-              <Text style={[styles.copyBtnText, copied && styles.copyBtnTextSuccess]}>
-                {copied ? 'CHAVE COPIADA!' : 'COPIAR CHAVE'}
-              </Text>
-            </Pressable>
+              {copied ? 'CHAVE COPIADA!' : 'COPIAR CHAVE'}
+            </CartoonButton>
           </View>
 
           {/* Feedback de transparência sem emojis */}
@@ -164,9 +164,9 @@ export function PixModal({
           </View>
 
           {/* Botão de Fechar */}
-          <Pressable style={styles.doneBtn} onPress={onClose}>
-            <Text style={styles.doneBtnText}>CONCLUÍDO</Text>
-          </Pressable>
+          <CartoonButton variant="dark" size="md" fullWidth onPress={onClose}>
+            CONCLUÍDO
+          </CartoonButton>
         </Pressable>
       </Pressable>
     </Modal>

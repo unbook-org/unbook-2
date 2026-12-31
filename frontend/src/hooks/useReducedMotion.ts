@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform } from 'react-native';
+import { AccessibilityContext } from '../contexts/AccessibilityContext';
 
 const QUERY = '(prefers-reduced-motion: reduce)';
 
@@ -11,11 +12,12 @@ function lerPreferenciaWeb(): boolean {
 }
 
 /**
- * Retorna `true` quando o usuário pediu menos movimento no sistema operacional.
- * Web: `prefers-reduced-motion`. Native: `AccessibilityInfo.isReduceMotionEnabled`.
+ * Retorna `true` quando o usuário pediu menos movimento no sistema operacional
+ * ou ativou a opção "Reduzir Animações" no menu de acessibilidade do UnBook.
  */
 export function useReducedMotion(): boolean {
   const [reduzido, setReduzido] = useState<boolean>(lerPreferenciaWeb);
+  const a11y = useContext(AccessibilityContext);
 
   useEffect(() => {
     if (Platform.OS === 'web') {
@@ -39,5 +41,5 @@ export function useReducedMotion(): boolean {
     };
   }, []);
 
-  return reduzido;
+  return reduzido || Boolean(a11y?.reduceMotion);
 }

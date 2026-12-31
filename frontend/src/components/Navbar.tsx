@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { theme } from '../constants';
 import { curva, curvaCss } from '../constants/motion';
 import {
@@ -8,25 +8,179 @@ import {
   StyleSheet,
   Pressable,
   Platform,
+  ScrollView,
   useWindowDimensions,
   Modal,
 } from 'react-native';
 import {
+  AlertTriangle,
+  Award,
   BadgeCheck,
+  BarChart3,
+  BookOpen,
   CalendarDays,
   ChevronDown,
   Coins,
+  Compass,
+  Heart,
   HelpCircle,
+  Layers,
   LogOut,
   MessageSquareText,
   Plus,
+  Search,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Users,
   Zap,
 } from 'lucide-react-native';
 import Svg, { Line } from 'react-native-svg';
+import { AccessibilityControlsInline, AccessibilityMenu } from './AccessibilityMenu';
+import { CartoonButton } from './CartoonButton';
 import { UnbookLogo } from './UnbookLogo';
 import { useAuth } from '../contexts/AuthContext';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import { obterCorAvatar, obterEmojiAvatar } from '../screens/perfil';
+
+type AbaNav = 'explorar' | 'catalogo' | 'grade' | 'como-funciona' | 'apoiar';
+
+const TAB_THEMES: Record<AbaNav, { bg: string; text: string; icon: string }> = {
+  explorar: { bg: '#DBEAFE', text: '#1349EB', icon: '#1349EB' },
+  catalogo: { bg: '#D1FAE5', text: '#047857', icon: '#009A5E' },
+  grade: { bg: '#FEF3C7', text: '#92400E', icon: '#B45309' },
+  'como-funciona': { bg: '#EDE9FE', text: '#6D28D9', icon: '#7C3AED' },
+  apoiar: { bg: '#FFE4E6', text: '#BE123C', icon: '#E11D48' },
+};
+
+type NavSectionIcon =
+  | 'search'
+  | 'stats'
+  | 'award'
+  | 'shield'
+  | 'faq'
+  | 'book'
+  | 'layers'
+  | 'calendar'
+  | 'sparkles'
+  | 'alert'
+  | 'heart'
+  | 'coins'
+  | 'users'
+  | 'chat'
+  | 'compass';
+
+interface NavSectionItem {
+  id: string;
+  label: string;
+  icon: NavSectionIcon;
+}
+
+interface NavTabSectionConfig {
+  route: string;
+  items: NavSectionItem[];
+}
+
+const NAV_TAB_SECTIONS: Record<AbaNav, NavTabSectionConfig> = {
+  explorar: {
+    route: '/',
+    items: [
+      { id: 'search-section', label: 'Buscar Matérias', icon: 'search' },
+      { id: 'features-section', label: 'UnB em Números', icon: 'stats' },
+      { id: 'badges-section', label: 'Sistema de Badges', icon: 'award' },
+      { id: 'security-section', label: 'Segurança & Anonimato', icon: 'shield' },
+      { id: 'faq-section', label: 'Dúvidas Comuns', icon: 'faq' },
+    ],
+  },
+  catalogo: {
+    route: '/catalogo',
+    items: [
+      { id: 'catalogo-busca', label: 'Filtrar Disciplinas', icon: 'search' },
+      { id: 'catalogo-lista', label: 'Lista de Matérias', icon: 'book' },
+    ],
+  },
+  grade: {
+    route: '/grade',
+    items: [
+      { id: 'grade-hero', label: 'Semestres & Visão Geral', icon: 'calendar' },
+      { id: 'grade-ferramentas', label: 'Ferramentas da Grade', icon: 'sparkles' },
+      { id: 'grade-codigos', label: 'Como Ler os Códigos', icon: 'layers' },
+      { id: 'grade-conflito', label: 'Detector de Conflitos', icon: 'alert' },
+      { id: 'grade-cta', label: 'Começar Grade', icon: 'compass' },
+    ],
+  },
+  'como-funciona': {
+    route: '/como-funciona',
+    items: [
+      { id: 'cf-avaliacoes', label: 'Avaliações Sinceras', icon: 'chat' },
+      { id: 'guia-pesquisa', label: 'Guia da Pesquisa', icon: 'search' },
+      { id: 'cf-modulos', label: 'Ecossistema UnBook', icon: 'layers' },
+      { id: 'cf-minhocao', label: 'Mural do Minhocão', icon: 'award' },
+      { id: 'cf-equipe', label: 'Quem Constrói', icon: 'users' },
+      { id: 'cf-faq', label: 'Perguntas Frequentes', icon: 'faq' },
+    ],
+  },
+  apoiar: {
+    route: '/como-ajudar',
+    items: [
+      { id: 'apoio-vales', label: 'Vales & PIX', icon: 'heart' },
+      { id: 'apoio-destino', label: 'Para Onde Vai', icon: 'coins' },
+      { id: 'apoio-colaborar', label: 'Como Colaborar', icon: 'users' },
+      { id: 'apoio-termometro', label: 'Termômetro da Meta', icon: 'stats' },
+    ],
+  },
+};
+
+function renderSectionIcon(icon: NavSectionIcon, color: string) {
+  switch (icon) {
+    case 'search':
+      return <Search size={15} color={color} strokeWidth={2.3} />;
+    case 'stats':
+      return <BarChart3 size={15} color={color} strokeWidth={2.3} />;
+    case 'award':
+      return <Award size={15} color={color} strokeWidth={2.3} />;
+    case 'shield':
+      return <ShieldCheck size={15} color={color} strokeWidth={2.3} />;
+    case 'book':
+      return <BookOpen size={15} color={color} strokeWidth={2.3} />;
+    case 'layers':
+      return <Layers size={15} color={color} strokeWidth={2.3} />;
+    case 'calendar':
+      return <CalendarDays size={15} color={color} strokeWidth={2.3} />;
+    case 'sparkles':
+      return <Sparkles size={15} color={color} strokeWidth={2.3} />;
+    case 'alert':
+      return <AlertTriangle size={15} color={color} strokeWidth={2.3} />;
+    case 'heart':
+      return <Heart size={15} color={color} strokeWidth={2.3} />;
+    case 'coins':
+      return <Coins size={15} color={color} strokeWidth={2.3} />;
+    case 'users':
+      return <Users size={15} color={color} strokeWidth={2.3} />;
+    case 'chat':
+      return <MessageSquareText size={15} color={color} strokeWidth={2.3} />;
+    case 'compass':
+      return <Compass size={15} color={color} strokeWidth={2.3} />;
+    case 'faq':
+    default:
+      return <HelpCircle size={15} color={color} strokeWidth={2.3} />;
+  }
+}
+
+function lerAbaAtivaWeb(): AbaNav | null {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') {
+    return null;
+  }
+  const path = window.location.pathname.toLowerCase();
+  if (path === '/' || path.startsWith('/busca')) return 'explorar';
+  if (path.startsWith('/catalogo') || path.startsWith('/materias') || path.startsWith('/professor')) {
+    return 'catalogo';
+  }
+  if (path.startsWith('/grade')) return 'grade';
+  if (path.startsWith('/como-funciona') || path.startsWith('/sobre')) return 'como-funciona';
+  if (path.startsWith('/como-ajudar')) return 'apoiar';
+  return null;
+}
 
 // Ícone de Menu Hambúrguer (Mobile)
 function MenuIcon({ size = 20, color = '#1F1F1F' }: { size?: number; color?: string }) {
@@ -60,6 +214,7 @@ export interface NavbarProps {
   onPressRegister?: () => void;
   onPressProfile?: () => void;
   onPressLogo?: () => void;
+  accentGreen?: boolean;
 }
 
 export function Navbar({
@@ -73,17 +228,30 @@ export function Navbar({
   onPressRegister,
   onPressProfile,
   onPressLogo,
+  accentGreen = false,
 }: NavbarProps) {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
+  const isCompactDesktop = !isMobile && width < 1160;
+  const drawerWidth = Math.min(Math.round(width * 0.86), 380);
   const reducedMotion = useReducedMotion();
   const { usuario, sair } = useAuth();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileDrawerMounted, setMobileDrawerMounted] = useState(false);
+  const [drawerAnim] = useState(() => new Animated.Value(0));
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [a11yOpen, setA11yOpen] = useState(false);
+  const [mobileA11yOpen, setMobileA11yOpen] = useState(false);
+  const [mobileExpandedTab, setMobileExpandedTab] = useState<AbaNav | null>(null);
+  const [openNavTab, setOpenNavTab] = useState<AbaNav | null>(null);
+  const [navDropdownClosing, setNavDropdownClosing] = useState(false);
+  const [hoveredSectionId, setHoveredSectionId] = useState<string | null>(null);
+  const [abaAtiva, setAbaAtiva] = useState<AbaNav | null>(lerAbaAtivaWeb);
   const [hoveredDropdownItem, setHoveredDropdownItem] = useState<string | null>(null);
   const [authModal, setAuthModal] = useState<'login' | 'register' | 'theme' | null>(null);
   const [dropdownAnim] = useState(() => new Animated.Value(0));
+  const [navDropdownAnim] = useState(() => new Animated.Value(0));
 
   const [explorarHovered, setExplorarHovered] = useState(false);
   const [catalogoHovered, setCatalogoHovered] = useState(false);
@@ -92,7 +260,115 @@ export function Navbar({
   const [apoiarHovered, setApoiarHovered] = useState(false);
 
   const [loginBtnHovered, setLoginBtnHovered] = useState(false);
-  const [registerBtnHovered, setRegisterBtnHovered] = useState(false);
+
+  const resetUiStates = useCallback(() => {
+    setNavDropdownClosing(false);
+    setExplorarHovered(false);
+    setCatalogoHovered(false);
+    setGradeHovered(false);
+    setComoFuncionaHovered(false);
+    setApoiarHovered(false);
+    setLoginBtnHovered(false);
+    setHoveredDropdownItem(null);
+    setHoveredSectionId(null);
+    setOpenNavTab(null);
+    setProfileMenuOpen(false);
+    setA11yOpen(false);
+    setMobileMenuOpen(false);
+    setMobileDrawerMounted(false);
+    drawerAnim.setValue(0);
+  }, [drawerAnim]);
+
+  const abrirMobileMenu = useCallback(() => {
+    setProfileMenuOpen(false);
+    setA11yOpen(false);
+    setOpenNavTab(null);
+    setMobileDrawerMounted(true);
+    setMobileMenuOpen(true);
+    if (reducedMotion) {
+      drawerAnim.setValue(1);
+      return;
+    }
+    drawerAnim.setValue(0);
+    Animated.timing(drawerAnim, {
+      toValue: 1,
+      duration: 240,
+      easing: curva.saida,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [drawerAnim, reducedMotion]);
+
+  const fecharMobileMenu = useCallback(() => {
+    if (reducedMotion) {
+      drawerAnim.setValue(0);
+      setMobileMenuOpen(false);
+      setMobileDrawerMounted(false);
+      return;
+    }
+    Animated.timing(drawerAnim, {
+      toValue: 0,
+      duration: 200,
+      easing: curva.padrao,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start(() => {
+      setMobileMenuOpen(false);
+      setMobileDrawerMounted(false);
+    });
+  }, [drawerAnim, reducedMotion]);
+
+  const abrirNavDropdown = useCallback((tab: AbaNav) => {
+    if (!NAV_TAB_SECTIONS[tab]) return;
+    setNavDropdownClosing(false);
+    setProfileMenuOpen(false);
+    setA11yOpen(false);
+    setOpenNavTab(tab);
+  }, []);
+
+  const agendarFechamentoNav = useCallback(() => {
+    setNavDropdownClosing(true);
+  }, []);
+
+  useEffect(() => {
+    if (!navDropdownClosing) return;
+    const t = setTimeout(() => {
+      setOpenNavTab(null);
+      setHoveredSectionId(null);
+      setNavDropdownClosing(false);
+    }, 140);
+    return () => clearTimeout(t);
+  }, [navDropdownClosing]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const syncAba = () => {
+      resetUiStates();
+      setAbaAtiva(lerAbaAtivaWeb());
+    };
+    window.addEventListener('popstate', syncAba);
+    window.addEventListener('unbook:routechange', syncAba);
+    return () => {
+      window.removeEventListener('popstate', syncAba);
+      window.removeEventListener('unbook:routechange', syncAba);
+    };
+  }, [resetUiStates]);
+
+  useEffect(() => {
+    if (!openNavTab) {
+      navDropdownAnim.setValue(0);
+      return;
+    }
+    if (reducedMotion) {
+      navDropdownAnim.setValue(1);
+      return;
+    }
+    navDropdownAnim.setValue(0);
+    Animated.timing(navDropdownAnim, {
+      toValue: 1,
+      duration: 150,
+      easing: curva.saida,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [openNavTab, navDropdownAnim, reducedMotion]);
 
   useEffect(() => {
     if (!profileMenuOpen) {
@@ -125,7 +401,46 @@ export function Navbar({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [profileMenuOpen]);
 
+  const handlePressLogo = () => {
+    resetUiStates();
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      if (window.location.pathname !== '/') {
+        window.history.pushState({}, '', '/');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        return;
+      }
+      if (onPressLogo) {
+        onPressLogo();
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+    onPressLogo?.();
+  };
+
+  const handleOpenExplore = () => {
+    resetUiStates();
+    if (onPressExplore) {
+      onPressExplore();
+    } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
+
+  const handleOpenHowItWorks = () => {
+    resetUiStates();
+    if (onPressHowItWorks) {
+      onPressHowItWorks();
+    } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/como-funciona');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
+
   const handleOpenLogin = () => {
+    resetUiStates();
     if (onPressLogin) {
       onPressLogin();
     } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -137,6 +452,7 @@ export function Navbar({
   };
 
   const handleOpenRegister = () => {
+    resetUiStates();
     if (onPressRegister) {
       onPressRegister();
     } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -148,6 +464,7 @@ export function Navbar({
   };
 
   const handleOpenProfile = () => {
+    resetUiStates();
     if (onPressProfile) {
       onPressProfile();
     } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -157,6 +474,7 @@ export function Navbar({
   };
 
   const handleOpenCatalog = () => {
+    resetUiStates();
     if (onPressCatalog) {
       onPressCatalog();
     } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -166,6 +484,7 @@ export function Navbar({
   };
 
   const handleOpenGrade = () => {
+    resetUiStates();
     if (onPressSchedule) {
       onPressSchedule();
     } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -175,6 +494,7 @@ export function Navbar({
   };
 
   const handleOpenDonate = () => {
+    resetUiStates();
     if (onPressDonate) {
       onPressDonate();
     } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -183,9 +503,35 @@ export function Navbar({
     }
   };
 
+  const handleSelectSection = (tab: AbaNav, sectionId: string) => {
+    const config = NAV_TAB_SECTIONS[tab];
+    resetUiStates();
+    if (!config) return;
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof document !== 'undefined') {
+      if (window.location.pathname === config.route) {
+        const el = document.getElementById(sectionId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+      }
+      try {
+        window.sessionStorage.setItem('unbook_pending_section', sectionId);
+      } catch {
+        // Ignora erro de storage
+      }
+      window.history.pushState({}, '', config.route);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.dispatchEvent(new CustomEvent('unbook:scrolltosection', { detail: sectionId }));
+      return;
+    }
+
+    onPressExplore?.();
+  };
+
   const handleSignOut = () => {
-    setProfileMenuOpen(false);
-    setMobileMenuOpen(false);
+    resetUiStates();
     void sair();
   };
 
@@ -195,112 +541,291 @@ export function Navbar({
         nativeID="app-navbar"
         // @ts-ignore
         id="app-navbar"
-        style={styles.navWrapper}
+        style={[styles.navWrapper, accentGreen && styles.navWrapperGreen]}
       >
-        <View style={styles.navContainer}>
+        <View style={[styles.navContainer, isMobile && styles.navContainerMobile]}>
           {/* LADO ESQUERDO: LOGO UNBOOK */}
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel="UnBook Página Inicial"
-            onPress={() => {
-              if (onPressLogo) {
-                onPressLogo();
-              } else if (Platform.OS === 'web' && typeof window !== 'undefined') {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }
-            }}
-            style={styles.logoPressable}
+          <View
+            style={[
+              styles.navLeftSlot,
+              !isMobile && !isCompactDesktop && styles.navSideSlotFlex,
+            ]}
           >
-            <UnbookLogo width={isMobile ? 116 : 132} showBadge={false} />
-          </Pressable>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="UnBook Página Inicial"
+              onPress={handlePressLogo}
+              style={styles.logoPressable}
+            >
+              <UnbookLogo width={isMobile ? 116 : 132} showBadge={false} />
+            </Pressable>
+          </View>
 
           {/* CENTRO: LINKS DE NAVEGAÇÃO (DESKTOP) */}
           {!isMobile && (
-            <View style={styles.centerLinks}>
-              <Pressable
-                onPress={onPressExplore}
-                onHoverIn={() => setExplorarHovered(true)}
-                onHoverOut={() => setExplorarHovered(false)}
-                style={styles.linkItem}
-              >
-                <Text
-                  style={[
-                    styles.linkText,
-                    explorarHovered && styles.linkTextHovered,
-                  ]}
-                >
-                  Explorar
-                </Text>
-              </Pressable>
+            <View
+              style={[
+                styles.centerLinks,
+                isCompactDesktop && styles.centerLinksCompact,
+              ]}
+            >
+                  {[
+                    {
+                      tab: 'explorar' as AbaNav,
+                      label: 'Explorar',
+                      hovered: explorarHovered,
+                      setHovered: setExplorarHovered,
+                      onPressTab: handleOpenExplore,
+                      renderIcon: (color: string) => (
+                        <Compass size={15} color={color} strokeWidth={2.2} />
+                      ),
+                    },
+                    {
+                      tab: 'catalogo' as AbaNav,
+                      label: 'Catálogo',
+                      hovered: catalogoHovered,
+                      setHovered: setCatalogoHovered,
+                      onPressTab: handleOpenCatalog,
+                      renderIcon: (color: string) => (
+                        <BookOpen size={15} color={color} strokeWidth={2.2} />
+                      ),
+                    },
+                    {
+                      tab: 'grade' as AbaNav,
+                      label: 'Grade',
+                      hovered: gradeHovered,
+                      setHovered: setGradeHovered,
+                      onPressTab: handleOpenGrade,
+                      renderIcon: (color: string) => (
+                        <CalendarDays size={15} color={color} strokeWidth={2.2} />
+                      ),
+                    },
+                    {
+                      tab: 'como-funciona' as AbaNav,
+                      label: 'Como Funciona',
+                      hovered: comoFuncionaHovered,
+                      setHovered: setComoFuncionaHovered,
+                      onPressTab: handleOpenHowItWorks,
+                      renderIcon: (color: string) => (
+                        <HelpCircle size={15} color={color} strokeWidth={2.2} />
+                      ),
+                    },
+                    {
+                      tab: 'apoiar' as AbaNav,
+                      label: 'Apoiar',
+                      hovered: apoiarHovered,
+                      setHovered: setApoiarHovered,
+                      onPressTab: handleOpenDonate,
+                      renderIcon: (color: string) => (
+                        <Heart size={15} color={color} strokeWidth={2.2} />
+                      ),
+                    },
+                  ].map(({ tab, label, hovered, setHovered, onPressTab, renderIcon }) => {
+                    const themeTab = TAB_THEMES[tab];
+                    const sectionConfig = NAV_TAB_SECTIONS[tab];
+                    const isOpen = openNavTab === tab;
+                    const isHighlighted = hovered || abaAtiva === tab || isOpen;
 
-              <Pressable
-                onPress={handleOpenCatalog}
-                onHoverIn={() => setCatalogoHovered(true)}
-                onHoverOut={() => setCatalogoHovered(false)}
-                style={styles.linkItem}
-              >
-                <Text
-                  style={[
-                    styles.linkText,
-                    catalogoHovered && styles.linkTextHovered,
-                  ]}
-                >
-                  Catálogo
-                </Text>
-              </Pressable>
+                    if (!sectionConfig) {
+                      const plainBg = accentGreen ? theme.colors.white : themeTab.bg;
+                      const plainIconColor = isHighlighted
+                        ? themeTab.icon
+                        : accentGreen
+                          ? theme.colors.white
+                          : '#4B5563';
+                      const plainTextColor = isHighlighted
+                        ? themeTab.text
+                        : accentGreen
+                          ? theme.colors.white
+                          : '#272725';
+                      return (
+                        <Pressable
+                          key={tab}
+                          onPress={onPressTab}
+                          onHoverIn={() => setHovered(true)}
+                          onHoverOut={() => setHovered(false)}
+                          style={({ pressed }) => [
+                            styles.linkItem,
+                            isHighlighted && { backgroundColor: plainBg },
+                            pressed && styles.linkItemPressed,
+                          ]}
+                        >
+                          {renderIcon(plainIconColor)}
+                          <Text
+                            style={[
+                              styles.linkText,
+                              { color: plainTextColor },
+                            ]}
+                          >
+                            {label}
+                          </Text>
+                        </Pressable>
+                      );
+                    }
 
-              <Pressable
-                onPress={handleOpenGrade}
-                onHoverIn={() => setGradeHovered(true)}
-                onHoverOut={() => setGradeHovered(false)}
-                style={styles.linkItem}
-              >
-                <Text
-                  style={[
-                    styles.linkText,
-                    gradeHovered && styles.linkTextHovered,
-                  ]}
-                >
-                  Grade
-                </Text>
-              </Pressable>
+                    const tabHighlightBg = accentGreen ? theme.colors.white : themeTab.bg;
+                    const tabIconColor = isHighlighted
+                      ? themeTab.icon
+                      : accentGreen
+                        ? theme.colors.white
+                        : '#4B5563';
+                    const tabTextColor = isHighlighted
+                      ? themeTab.text
+                      : accentGreen
+                        ? theme.colors.white
+                        : '#272725';
+                    const tabChevronColor = isHighlighted
+                      ? themeTab.icon
+                      : accentGreen
+                        ? 'rgba(255, 255, 255, 0.85)'
+                        : '#6B7280';
 
-              <Pressable
-                onPress={onPressHowItWorks}
-                onHoverIn={() => setComoFuncionaHovered(true)}
-                onHoverOut={() => setComoFuncionaHovered(false)}
-                style={styles.linkItem}
-              >
-                <Text
-                  style={[
-                    styles.linkText,
-                    comoFuncionaHovered && styles.linkTextHovered,
-                  ]}
-                >
-                  Como Funciona
-                </Text>
-              </Pressable>
+                    return (
+                      <View
+                        key={tab}
+                        style={styles.navTabDropdownWrap}
+                        {...(Platform.OS === 'web'
+                          ? ({
+                              onMouseEnter: () => {
+                                setHovered(true);
+                                abrirNavDropdown(tab);
+                              },
+                              onMouseLeave: () => {
+                                setHovered(false);
+                                agendarFechamentoNav();
+                              },
+                            } as object)
+                          : {})}
+                      >
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityState={{ expanded: isOpen }}
+                          onPress={onPressTab}
+                          style={({ pressed }) => [
+                            styles.linkItem,
+                            isHighlighted && !isOpen && { backgroundColor: tabHighlightBg },
+                            isOpen && [
+                              styles.navTabTriggerOpen,
+                              {
+                                borderColor: themeTab.icon,
+                                borderBottomColor: theme.colors.white,
+                              },
+                            ],
+                            pressed && !isOpen && styles.linkItemPressed,
+                          ]}
+                        >
+                          {renderIcon(tabIconColor)}
+                          <Text
+                            style={[
+                              styles.linkText,
+                              { color: tabTextColor },
+                            ]}
+                          >
+                            {label}
+                          </Text>
+                          <View
+                            style={[
+                              styles.chevronWrap,
+                              isOpen && styles.chevronWrapOpen,
+                            ]}
+                          >
+                            <ChevronDown
+                              size={13}
+                              color={tabChevronColor}
+                              strokeWidth={2.5}
+                            />
+                          </View>
+                        </Pressable>
 
-              <Pressable
-                onPress={onPressDonate}
-                onHoverIn={() => setApoiarHovered(true)}
-                onHoverOut={() => setApoiarHovered(false)}
-                style={styles.linkItem}
-              >
-                <Text
-                  style={[
-                    styles.linkText,
-                    apoiarHovered && styles.linkTextHovered,
-                  ]}
-                >
-                  Apoiar
-                </Text>
-              </Pressable>
-            </View>
+                        {isOpen ? (
+                          <Animated.View
+                            style={[
+                              styles.navTabDropdownCard,
+                              isCompactDesktop && tab === 'apoiar' && styles.navTabDropdownCardRight,
+                              {
+                                borderColor: themeTab.icon,
+                                opacity: navDropdownAnim,
+                                transform: [
+                                  {
+                                    translateY: navDropdownAnim.interpolate({
+                                      inputRange: [0, 1],
+                                      outputRange: [reducedMotion ? 0 : -4, 0],
+                                    }),
+                                  },
+                                ],
+                              },
+                            ]}
+                          >
+                            {sectionConfig.items.map((item) => {
+                              const itemHovered = hoveredSectionId === item.id;
+                              return (
+                                <Pressable
+                                  key={item.id}
+                                  accessibilityRole="menuitem"
+                                  onPress={() => handleSelectSection(tab, item.id)}
+                                  onHoverIn={() => setHoveredSectionId(item.id)}
+                                  onHoverOut={() => setHoveredSectionId(null)}
+                                  style={({ pressed }) => [
+                                    styles.navSectionItem,
+                                    itemHovered && { backgroundColor: themeTab.bg },
+                                    pressed && styles.dropdownItemPress,
+                                  ]}
+                                >
+                                  <View
+                                    style={[
+                                      styles.navSectionIconBox,
+                                      {
+                                        backgroundColor: itemHovered
+                                          ? theme.colors.white
+                                          : themeTab.bg,
+                                      },
+                                    ]}
+                                  >
+                                    {renderSectionIcon(item.icon, themeTab.icon)}
+                                  </View>
+                                  <Text
+                                    style={[
+                                      styles.navSectionLabel,
+                                      itemHovered && { color: themeTab.text },
+                                    ]}
+                                    numberOfLines={1}
+                                  >
+                                    {item.label}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
+                          </Animated.View>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
           )}
 
-          {/* LADO DIREITO: BOTÕES DE AÇÃO */}
-          <View style={styles.rightActions}>
+          {/* LADO DIREITO: ACESSIBILIDADE + DIVISOR + PERFIL/AUTH */}
+          <View
+            style={[
+              styles.navRightSlot,
+              !isMobile && !isCompactDesktop && styles.navSideSlotFlex,
+            ]}
+          >
+            {!isMobile && (
+              <>
+                <AccessibilityMenu
+                  open={a11yOpen}
+                  inverted={Boolean(accentGreen)}
+                  onOpenChange={(next) => {
+                    setA11yOpen(next);
+                    if (next) setProfileMenuOpen(false);
+                  }}
+                />
+                <View style={[styles.navDivider, accentGreen && styles.navDividerGreen]} />
+              </>
+            )}
+
+            {/* BOTÕES DE AÇÃO */}
+            <View style={styles.rightActions}>
             {!isMobile && (
               usuario ? (
                 <View style={styles.profileDropdownWrap}>
@@ -316,10 +841,25 @@ export function Navbar({
                     accessibilityRole="button"
                     accessibilityLabel={`Abrir menu de ${usuario.apelido_anonimo}`}
                     accessibilityState={{ expanded: profileMenuOpen }}
-                    onPress={() => setProfileMenuOpen((prev) => !prev)}
+                    onPress={() => {
+                      setProfileMenuOpen((prev) => {
+                        const next = !prev;
+                        if (next) setA11yOpen(false);
+                        return next;
+                      });
+                    }}
                     onHoverIn={() => setLoginBtnHovered(true)}
                     onHoverOut={() => setLoginBtnHovered(false)}
-                    style={styles.profileTriggerBtn}
+                    style={({ pressed }) => [
+                      styles.profileTriggerBtn,
+                      loginBtnHovered &&
+                        !profileMenuOpen &&
+                        (accentGreen
+                          ? styles.profileTriggerHoveredGreen
+                          : styles.profileTriggerHovered),
+                      profileMenuOpen && styles.profileTriggerOpen,
+                      pressed && !profileMenuOpen && styles.profileTriggerPressed,
+                    ]}
                   >
                     <View
                       style={[
@@ -331,7 +871,13 @@ export function Navbar({
                         {obterEmojiAvatar(usuario.sticker_avatar)}
                       </Text>
                     </View>
-                    <Text style={styles.profilePillName} numberOfLines={1}>
+                    <Text
+                      style={[
+                        styles.profilePillName,
+                        accentGreen && !profileMenuOpen && styles.profilePillNameGreen,
+                      ]}
+                      numberOfLines={1}
+                    >
                       {usuario.apelido_anonimo}
                     </Text>
                     <View style={styles.profileCoinBadge}>
@@ -343,7 +889,11 @@ export function Navbar({
                         profileMenuOpen && styles.chevronWrapOpen,
                       ]}
                     >
-                      <ChevronDown size={15} color={theme.colors.dark} strokeWidth={2.5} />
+                      <ChevronDown
+                        size={15}
+                        color={accentGreen && !profileMenuOpen ? theme.colors.white : theme.colors.dark}
+                        strokeWidth={2.5}
+                      />
                     </View>
                   </Pressable>
 
@@ -357,44 +907,14 @@ export function Navbar({
                             {
                               translateY: dropdownAnim.interpolate({
                                 inputRange: [0, 1],
-                                outputRange: [reducedMotion ? 0 : -6, 0],
-                              }),
-                            },
-                            {
-                              scale: dropdownAnim.interpolate({
-                                inputRange: [0, 1],
-                                outputRange: [reducedMotion ? 1 : 0.96, 1],
+                                outputRange: [reducedMotion ? 0 : -4, 0],
                               }),
                             },
                           ],
                         },
                       ]}
                     >
-                      {/* Cabeçalho do usuário (referência imagem 1) */}
-                      <View style={styles.dropdownHeader}>
-                        <View style={styles.dropdownHeaderInfo}>
-                          <Text style={styles.dropdownUserName} numberOfLines={1}>
-                            {usuario.apelido_anonimo}
-                          </Text>
-                          <Text style={styles.dropdownUserEmail} numberOfLines={1}>
-                            {usuario.email}
-                          </Text>
-                        </View>
-                        <View style={styles.dropdownAvatarRing}>
-                          <View
-                            style={[
-                              styles.dropdownAvatarInner,
-                              { backgroundColor: obterCorAvatar(usuario.sticker_avatar) },
-                            ]}
-                          >
-                            <Text style={styles.dropdownAvatarEmoji}>
-                              {obterEmojiAvatar(usuario.sticker_avatar)}
-                            </Text>
-                          </View>
-                        </View>
-                      </View>
-
-                      {/* Grupo principal (1A) */}
+                      {/* Grupo principal */}
                       <View style={styles.dropdownSection}>
                         <Pressable
                           accessibilityRole="menuitem"
@@ -406,7 +926,6 @@ export function Navbar({
                           onHoverOut={() => setHoveredDropdownItem(null)}
                           style={({ pressed }) => [
                             styles.dropdownItem,
-                            styles.dropdownItemHighlight,
                             hoveredDropdownItem === 'perfil' && styles.dropdownItemHover,
                             pressed && styles.dropdownItemPress,
                           ]}
@@ -510,6 +1029,26 @@ export function Navbar({
 
                         <Pressable
                           accessibilityRole="menuitem"
+                          onPress={() => {
+                            setProfileMenuOpen(false);
+                            setA11yOpen(true);
+                          }}
+                          onHoverIn={() => setHoveredDropdownItem('acessibilidade')}
+                          onHoverOut={() => setHoveredDropdownItem(null)}
+                          style={({ pressed }) => [
+                            styles.dropdownItem,
+                            hoveredDropdownItem === 'acessibilidade' && styles.dropdownItemHover,
+                            pressed && styles.dropdownItemPress,
+                          ]}
+                        >
+                          <Settings size={17} color={theme.colors.dark} strokeWidth={2.2} />
+                          <Text style={styles.dropdownItemLabel}>
+                            Configurações e Acessibilidade
+                          </Text>
+                        </Pressable>
+
+                        <Pressable
+                          accessibilityRole="menuitem"
                           onPress={handleSignOut}
                           onHoverIn={() => setHoveredDropdownItem('sair')}
                           onHoverOut={() => setHoveredDropdownItem(null)}
@@ -531,34 +1070,25 @@ export function Navbar({
               ) : (
                 <>
                   {/* Botão Login */}
-                  <Pressable
-                    accessibilityRole="button"
+                  <CartoonButton
+                    variant="white"
+                    appearance="outline"
+                    size="sm"
+                    uppercase={false}
                     onPress={handleOpenLogin}
-                    onHoverIn={() => setLoginBtnHovered(true)}
-                    onHoverOut={() => setLoginBtnHovered(false)}
-                    style={({ pressed }) => [
-                      styles.loginButton,
-                      loginBtnHovered && styles.buttonHovered,
-                      pressed && styles.buttonPressed,
-                    ]}
                   >
-                    <Text style={styles.loginButtonText}>Login</Text>
-                  </Pressable>
+                    Login
+                  </CartoonButton>
 
                   {/* Botão Cadastre-se */}
-                  <Pressable
-                    accessibilityRole="button"
+                  <CartoonButton
+                    variant={accentGreen ? 'warning' : 'secondary'}
+                    size="sm"
+                    uppercase={false}
                     onPress={handleOpenRegister}
-                    onHoverIn={() => setRegisterBtnHovered(true)}
-                    onHoverOut={() => setRegisterBtnHovered(false)}
-                    style={({ pressed }) => [
-                      styles.registerButton,
-                      registerBtnHovered && styles.registerButtonHovered,
-                      pressed && styles.buttonPressed,
-                    ]}
                   >
-                    <Text style={styles.registerButtonText}>Cadastre-se</Text>
-                  </Pressable>
+                    Cadastre-se
+                  </CartoonButton>
                 </>
               )
             )}
@@ -568,94 +1098,221 @@ export function Navbar({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Abrir menu"
-                onPress={() => setMobileMenuOpen(true)}
-                style={styles.mobileMenuButton}
+                onPress={abrirMobileMenu}
+                style={({ pressed }) => [
+                  styles.mobileMenuButton,
+                  accentGreen && styles.mobileMenuButtonGreen,
+                  pressed && styles.mobileMenuButtonPressed,
+                ]}
               >
-                <MenuIcon size={20} color="#1F1F1F" />
+                <MenuIcon size={21} color="#1F1F1F" />
               </Pressable>
             )}
+            </View>
           </View>
         </View>
       </View>
 
-      {/* Drawer / Menu Mobile */}
+      {/* Drawer Lateral Deslizante (Mobile) */}
       <Modal
-        visible={mobileMenuOpen}
+        visible={mobileDrawerMounted && mobileMenuOpen}
         transparent
-        animationType="fade"
-        onRequestClose={() => setMobileMenuOpen(false)}
+        animationType="none"
+        statusBarTranslucent
+        onRequestClose={fecharMobileMenu}
       >
-        <Pressable
-          style={styles.mobileModalOverlay}
-          onPress={() => setMobileMenuOpen(false)}
+        <Animated.View
+          style={[
+            styles.mobileDrawerOverlay,
+            { opacity: drawerAnim },
+          ]}
         >
           <Pressable
-            style={styles.mobileMenuCard}
-            onPress={(e) => e.stopPropagation()}
+            style={styles.mobileDrawerBackdrop}
+            onPress={fecharMobileMenu}
+            accessibilityRole="button"
+            accessibilityLabel="Fechar menu lateral"
+          />
+
+          <Animated.View
+            style={[
+              styles.mobileDrawerPanel,
+              {
+                width: drawerWidth,
+                transform: [
+                  {
+                    translateX: drawerAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [drawerWidth + 24, 0],
+                    }),
+                  },
+                ],
+              },
+            ]}
           >
-            <View style={styles.mobileMenuHeader}>
-              <UnbookLogo width={118} showBadge={false} />
+            {/* Cabeçalho fixo do drawer */}
+            <View style={styles.mobileDrawerHeader}>
+              <UnbookLogo width={126} showBadge={false} />
               <Pressable
-                onPress={() => setMobileMenuOpen(false)}
-                style={styles.mobileCloseBtn}
+                onPress={fecharMobileMenu}
+                accessibilityRole="button"
+                accessibilityLabel="Fechar menu"
+                style={({ pressed }) => [
+                  styles.mobileCloseBtn,
+                  pressed && styles.mobileMenuButtonPressed,
+                ]}
               >
-                <CloseIcon size={18} />
+                <CloseIcon size={20} />
               </Pressable>
             </View>
 
-            <View style={styles.mobileLinksList}>
-              <Pressable
-                style={styles.mobileLinkItem}
-                onPress={() => {
-                  setMobileMenuOpen(false);
-                  onPressExplore?.();
-                }}
-              >
-                <Text style={styles.mobileLinkText}>Explorar Catálogo</Text>
-              </Pressable>
+            {/* Corpo rolável com links e acessibilidade */}
+            <ScrollView
+              style={styles.mobileDrawerScroll}
+              contentContainerStyle={styles.mobileDrawerScrollContent}
+              showsVerticalScrollIndicator={false}
+            >
+              <View style={styles.mobileLinksList}>
+                {[
+                  {
+                    tab: 'explorar' as AbaNav,
+                    label: 'Explorar',
+                    onOpen: handleOpenExplore,
+                    renderIcon: (color: string) => <Compass size={20} color={color} strokeWidth={2.2} />,
+                  },
+                  {
+                    tab: 'catalogo' as AbaNav,
+                    label: 'Catálogo de Disciplinas',
+                    onOpen: handleOpenCatalog,
+                    renderIcon: (color: string) => <BookOpen size={20} color={color} strokeWidth={2.2} />,
+                  },
+                  {
+                    tab: 'grade' as AbaNav,
+                    label: 'Simulador de Grade',
+                    onOpen: handleOpenGrade,
+                    renderIcon: (color: string) => <CalendarDays size={20} color={color} strokeWidth={2.2} />,
+                  },
+                  {
+                    tab: 'como-funciona' as AbaNav,
+                    label: 'Como Funciona',
+                    onOpen: handleOpenHowItWorks,
+                    renderIcon: (color: string) => <HelpCircle size={20} color={color} strokeWidth={2.2} />,
+                  },
+                  {
+                    tab: 'apoiar' as AbaNav,
+                    label: 'Como Ajudar / Apoiar',
+                    onOpen: handleOpenDonate,
+                    renderIcon: (color: string) => <Heart size={20} color={color} strokeWidth={2.2} />,
+                  },
+                ].map(({ tab, label, onOpen, renderIcon }) => {
+                  const themeTab = TAB_THEMES[tab];
+                  const isExpanded = mobileExpandedTab === tab;
+                  const sectionConfig = NAV_TAB_SECTIONS[tab];
+                  return (
+                    <View key={tab}>
+                      <Pressable
+                        style={({ pressed }) => [
+                          styles.mobileLinkItem,
+                          abaAtiva === tab && {
+                            backgroundColor: themeTab.bg,
+                            borderColor: theme.colors.dark,
+                          },
+                          pressed && styles.mobileLinkItemPressed,
+                        ]}
+                        onPress={() => setMobileExpandedTab((prev) => (prev === tab ? null : tab))}
+                      >
+                        {renderIcon(abaAtiva === tab ? themeTab.icon : '#272725')}
+                        <Text
+                          style={[
+                            styles.mobileLinkText,
+                            styles.mobileLinkTextFlex,
+                            abaAtiva === tab && { color: themeTab.text },
+                          ]}
+                        >
+                          {label}
+                        </Text>
+                        <ChevronDown
+                          size={18}
+                          color={abaAtiva === tab ? themeTab.icon : '#4B5563'}
+                          strokeWidth={2.4}
+                          style={isExpanded ? styles.chevronWrapOpen : undefined}
+                        />
+                      </Pressable>
+                      {isExpanded ? (
+                        <View style={styles.mobileSubList}>
+                          <Pressable
+                            style={({ pressed }) => [
+                              styles.mobileSubItem,
+                              pressed && styles.mobileLinkItemPressed,
+                            ]}
+                            onPress={() => {
+                              setMobileExpandedTab(null);
+                              onOpen();
+                            }}
+                          >
+                            <Compass size={15} color={themeTab.icon} strokeWidth={2.3} />
+                            <Text style={[styles.mobileSubLabel, { color: themeTab.text, fontWeight: '900' }]}>
+                              Abrir página
+                            </Text>
+                          </Pressable>
+                          {sectionConfig.items.map((item) => (
+                            <Pressable
+                              key={item.id}
+                              style={({ pressed }) => [
+                                styles.mobileSubItem,
+                                pressed && styles.mobileLinkItemPressed,
+                              ]}
+                              onPress={() => {
+                                setMobileExpandedTab(null);
+                                handleSelectSection(tab, item.id);
+                              }}
+                            >
+                              <View
+                                style={[
+                                  styles.mobileSubIconBox,
+                                  { backgroundColor: themeTab.bg },
+                                ]}
+                              >
+                                {renderSectionIcon(item.icon, themeTab.icon)}
+                              </View>
+                              <Text style={styles.mobileSubLabel}>{item.label}</Text>
+                            </Pressable>
+                          ))}
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </View>
 
-              <Pressable
-                style={styles.mobileLinkItem}
-                onPress={() => {
-                  setMobileMenuOpen(false);
-                  handleOpenCatalog();
-                }}
-              >
-                <Text style={styles.mobileLinkText}>Catálogo de Disciplinas</Text>
-              </Pressable>
+              <View style={styles.mobileA11ySection}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: mobileA11yOpen }}
+                  onPress={() => setMobileA11yOpen((prev) => !prev)}
+                  style={styles.mobileA11yHeader}
+                >
+                  <View style={styles.mobileA11yTitleRow}>
+                    <Settings size={17} color={theme.colors.dark} strokeWidth={2.3} />
+                    <Text style={styles.mobileA11yTitle}>Configurações e Acessibilidade</Text>
+                  </View>
+                  <ChevronDown
+                    size={17}
+                    color={theme.colors.dark}
+                    strokeWidth={2.4}
+                    style={mobileA11yOpen ? styles.chevronWrapOpen : undefined}
+                  />
+                </Pressable>
+                {mobileA11yOpen ? (
+                  <View style={styles.mobileA11yBody}>
+                    <AccessibilityControlsInline />
+                  </View>
+                ) : null}
+              </View>
+            </ScrollView>
 
-              <Pressable
-                style={styles.mobileLinkItem}
-                onPress={() => {
-                  setMobileMenuOpen(false);
-                  handleOpenGrade();
-                }}
-              >
-                <Text style={styles.mobileLinkText}>Simulador de Grade</Text>
-              </Pressable>
-
-              <Pressable
-                style={styles.mobileLinkItem}
-                onPress={() => {
-                  setMobileMenuOpen(false);
-                  onPressHowItWorks?.();
-                }}
-              >
-                <Text style={styles.mobileLinkText}>Como Funciona</Text>
-              </Pressable>
-
-              <Pressable
-                style={styles.mobileLinkItem}
-                onPress={() => {
-                  setMobileMenuOpen(false);
-                  onPressDonate?.();
-                }}
-              >
-                <Text style={styles.mobileLinkText}>Como Ajudar / Apoiar</Text>
-              </Pressable>
-            </View>
-
-            <View style={styles.mobileAuthRow}>
+            {/* Rodapé fixo do drawer com autenticação */}
+            <View style={styles.mobileDrawerFooter}>
               {usuario ? (
                 <View style={styles.mobileProfileCard}>
                   <View style={styles.mobileProfileTop}>
@@ -682,53 +1339,74 @@ export function Navbar({
                       <Text style={styles.profileCoinTxt}>U$ {usuario.unbookins}</Text>
                     </View>
                   </View>
-                  <View style={styles.mobileProfileActions}>
-                    <Pressable
-                      accessibilityRole="button"
-                      style={[styles.registerButton, styles.mobileProfileBtnFlex]}
-                      onPress={() => {
-                        setMobileMenuOpen(false);
-                        handleOpenProfile();
-                      }}
+                  <View
+                    style={[
+                      styles.mobileProfileActions,
+                      drawerWidth < 340 && styles.mobileAuthStack,
+                    ]}
+                  >
+                    <CartoonButton
+                      variant="secondary"
+                      size="sm"
+                      height={44}
+                      fullWidth={drawerWidth < 340}
+                      uppercase={false}
+                      style={drawerWidth >= 340 ? styles.mobileProfileBtnFlex : undefined}
+                      onPress={handleOpenProfile}
                     >
-                      <Text style={styles.registerButtonText}>Meu Perfil</Text>
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      style={[styles.loginButton, styles.mobileDangerBtn]}
+                      Meu Perfil
+                    </CartoonButton>
+                    <CartoonButton
+                      variant="danger"
+                      appearance="outline"
+                      size="sm"
+                      height={44}
+                      fullWidth={drawerWidth < 340}
+                      uppercase={false}
+                      leftIcon={<LogOut size={15} color="#DC2626" strokeWidth={2.4} />}
+                      style={drawerWidth >= 340 ? styles.mobileProfileBtnFlex : undefined}
                       onPress={handleSignOut}
                     >
-                      <LogOut size={15} color="#DC2626" strokeWidth={2.4} />
-                      <Text style={styles.mobileDangerTxt}>Sair</Text>
-                    </Pressable>
+                      Sair
+                    </CartoonButton>
                   </View>
                 </View>
               ) : (
-                <>
-                  <Pressable
-                    style={styles.loginButton}
-                    onPress={() => {
-                      setMobileMenuOpen(false);
-                      handleOpenLogin();
-                    }}
+                <View
+                  style={[
+                    styles.mobileAuthRow,
+                    drawerWidth < 340 && styles.mobileAuthStack,
+                  ]}
+                >
+                  <CartoonButton
+                    variant="white"
+                    appearance="outline"
+                    size="sm"
+                    height={44}
+                    fullWidth={drawerWidth < 340}
+                    uppercase={false}
+                    style={drawerWidth >= 340 ? styles.mobileProfileBtnFlex : undefined}
+                    onPress={handleOpenLogin}
                   >
-                    <Text style={styles.loginButtonText}>Login</Text>
-                  </Pressable>
+                    Login
+                  </CartoonButton>
 
-                  <Pressable
-                    style={styles.registerButton}
-                    onPress={() => {
-                      setMobileMenuOpen(false);
-                      handleOpenRegister();
-                    }}
+                  <CartoonButton
+                    variant="secondary"
+                    size="sm"
+                    height={44}
+                    fullWidth={drawerWidth < 340}
+                    uppercase={false}
+                    style={drawerWidth >= 340 ? styles.mobileProfileBtnFlex : undefined}
+                    onPress={handleOpenRegister}
                   >
-                    <Text style={styles.registerButtonText}>Cadastre-se</Text>
-                  </Pressable>
-                </>
+                    Cadastre-se
+                  </CartoonButton>
+                </View>
               )}
             </View>
-          </Pressable>
-        </Pressable>
+          </Animated.View>
+        </Animated.View>
       </Modal>
 
       {/* Modal de Autenticação / Tema Rápido */}
@@ -776,12 +1454,15 @@ export function Navbar({
                 : 'Durante o período de Beta Aberto na UnB, todas as funcionalidades de consulta de matérias, perfil de docentes e simulador de horários estão 100% liberadas sem necessidade de cadastro.'}
             </Text>
 
-            <Pressable
-              style={styles.authConfirmBtn}
+            <CartoonButton
+              variant="dark"
+              size="md"
+              fullWidth
+              uppercase={false}
               onPress={() => setAuthModal(null)}
             >
-              <Text style={styles.authConfirmBtnText}>Entendido</Text>
-            </Pressable>
+              Entendido
+            </CartoonButton>
           </Pressable>
         </Pressable>
       </Modal>
@@ -801,12 +1482,18 @@ const styles = StyleSheet.create({
           position: 'sticky',
           top: 0,
           overflow: 'visible',
+          transitionProperty: 'background-color',
+          transitionDuration: '220ms',
+          transitionTimingFunction: curvaCss.saida,
           animationKeyframes: 'navSlideDown',
           animationDuration: '450ms',
           animationTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
           animationFillMode: 'both',
         } as any)
       : {}),
+  },
+  navWrapperGreen: {
+    backgroundColor: theme.colors.secondary,
   },
   navContainer: {
     maxWidth: 'auto',
@@ -817,6 +1504,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  navContainerMobile: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  navLeftSlot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+  },
+  navRightSlot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 16,
+  },
+  navSideSlotFlex: {
+    flex: 1,
+    flexBasis: 0,
+  },
+  navDivider: {
+    width: 1.5,
+    height: 24,
+    backgroundColor: '#D1D5DB',
+    borderRadius: 1,
+  },
+  navDividerGreen: {
+    backgroundColor: 'rgba(255, 255, 255, 0.35)',
   },
   logoPressable: {
     alignItems: 'center',
@@ -830,16 +1545,130 @@ const styles = StyleSheet.create({
   centerLinks: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 28,
+    justifyContent: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  centerLinksCompact: {
+    gap: 2,
   },
   linkItem: {
-    paddingVertical: 6,
-    paddingHorizontal: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    borderRadius: 6,
+    zIndex: 1000,
     ...(Platform.OS === 'web'
       ? ({
           cursor: 'pointer',
+          transitionProperty: 'background-color, border-color, transform',
+          transitionDuration: '160ms',
+          transitionTimingFunction: curvaCss.saida,
         } as any)
       : {}),
+  },
+  navTabDropdownWrap: {
+    position: 'relative',
+    zIndex: 1002,
+  },
+  navTabTriggerOpen: {
+    backgroundColor: theme.colors.white,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    zIndex: 1003,
+  },
+  navTabDropdownCard: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    marginTop: -2,
+    width: 212,
+    backgroundColor: theme.colors.white,
+    borderWidth: 2,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 6,
+    borderBottomLeftRadius: 6,
+    borderBottomRightRadius: 6,
+    padding: 5,
+    gap: 2,
+    zIndex: 1002,
+  },
+  navTabDropdownCardRight: {
+    left: undefined,
+    right: 0,
+    borderTopLeftRadius: 6,
+    borderTopRightRadius: 0,
+  },
+  navSectionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingHorizontal: 8,
+    paddingVertical: 6.5,
+    borderRadius: 4,
+    ...(Platform.OS === 'web'
+      ? ({
+          cursor: 'pointer',
+          transitionProperty: 'background-color',
+          transitionDuration: '140ms',
+        } as object)
+      : {}),
+  },
+  navSectionIconBox: {
+    width: 26,
+    height: 26,
+    borderRadius: 2,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  navSectionLabel: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
+  mobileLinkTextFlex: {
+    flex: 1,
+  },
+  mobileSubList: {
+    paddingLeft: 18,
+    paddingTop: 4,
+    paddingBottom: 6,
+    gap: 2,
+  },
+  mobileSubItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 42,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+  },
+  mobileSubIconBox: {
+    width: 24,
+    height: 24,
+    borderRadius: 2,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  mobileSubLabel: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#374151',
+  },
+  linkItemPressed: {
+    transform: [{ scale: 0.97 }],
   },
   linkText: {
     fontSize: 14.5,
@@ -847,129 +1676,61 @@ const styles = StyleSheet.create({
     color: '#272725',
     ...(Platform.OS === 'web'
       ? ({
-          transition: 'color 0.15s ease',
+          transitionProperty: 'color',
+          transitionDuration: '160ms',
+          transitionTimingFunction: curvaCss.saida,
         } as any)
       : {}),
   },
-  linkTextHovered: {
-    color: '#1349EB',
+  mobileA11ySection: {
+    borderTopWidth: 1.5,
+    borderBottomWidth: 1.5,
+    borderColor: '#E5E7EB',
+    marginTop: 8,
+    paddingVertical: 12,
+  },
+  mobileA11yHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+  },
+  mobileA11yTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  mobileA11yTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
+  mobileA11yBody: {
+    paddingTop: 12,
   },
   rightActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
-  themeButton: {
-    width: 36,
-    height: 36,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 2,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '2px 2px 0px #1F1F1F',
-          cursor: 'pointer',
-          transition: 'all 0.15s ease',
-        } as any)
-      : {}),
-  },
-  loginButton: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 3,
-    paddingVertical: 7,
-    paddingHorizontal: 16,
-    position: 'relative',
-    overflow: 'hidden',
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 2,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '2px 2px 0px #1F1F1F',
-          cursor: 'pointer',
-          transition: 'all 0.15s ease',
-        } as any)
-      : {}),
-  },
-  loginButtonText: {
-    color: '#1F1F1F',
-    fontWeight: '800',
-    fontSize: 13.5,
-  },
-  registerButton: {
-    backgroundColor: '#009A5E', // Verde oficial UnB
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 3,
-    paddingVertical: 7,
-    paddingHorizontal: 18,
-    position: 'relative',
-    overflow: 'hidden',
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 2,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '2px 2px 0px #1F1F1F',
-          cursor: 'pointer',
-          transition: 'all 0.15s ease',
-        } as any)
-      : {}),
-  },
-  registerButtonHovered: {
-    backgroundColor: '#007A4A',
-    ...(Platform.OS === 'web'
-      ? ({
-          transform: 'translateY(-1px)',
-          boxShadow: '3px 3px 0px #1F1F1F',
-        } as any)
-      : {}),
-  },
-  registerButtonText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 13.5,
-  },
-  buttonHovered: {
-    backgroundColor: '#FAF8F0',
-    ...(Platform.OS === 'web'
-      ? ({
-          transform: 'translateY(-1px)',
-          boxShadow: '3px 3px 0px #1F1F1F',
-        } as any)
-      : {}),
-  },
-  buttonPressed: {
-    ...(Platform.OS === 'web'
-      ? ({
-          transform: 'translate(1px, 1px)',
-          boxShadow: '1px 1px 0px #1F1F1F',
-        } as any)
-      : {}),
-  },
   mobileMenuButton: {
-    width: 38,
-    height: 38,
+    width: 42,
+    height: 42,
     borderWidth: 2,
     borderColor: '#1F1F1F',
     borderRadius: 3,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#FAF9F6',
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  mobileMenuButtonGreen: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#1F1F1F',
+  },
+  mobileMenuButtonPressed: {
+    opacity: 0.82,
+    transform: [{ scale: 0.96 }],
   },
   mobileModalOverlay: {
     flex: 1,
@@ -978,24 +1739,53 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 20,
   },
-  mobileMenuCard: {
-    width: '100%',
-    maxWidth: 360,
+  mobileDrawerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.56)',
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+  },
+  mobileDrawerBackdrop: {
+    flex: 1,
+  },
+  mobileDrawerPanel: {
+    height: '100%',
     backgroundColor: '#FFFFFF',
-    borderWidth: 2.5,
-    borderColor: '#1F1F1F',
-    borderRadius: 6,
-    padding: 20,
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 5, height: 5 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 5,
+    borderLeftWidth: 2.5,
+    borderLeftColor: theme.colors.dark,
+    flexDirection: 'column',
     ...(Platform.OS === 'web'
       ? ({
-          boxShadow: '5px 5px 0px #1F1F1F',
-        } as any)
+          boxShadow: '-8px 0px 0px rgba(31, 31, 31, 0.18)',
+        } as object)
       : {}),
+  },
+  mobileDrawerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    paddingBottom: 14,
+    borderBottomWidth: 2,
+    borderBottomColor: theme.colors.dark,
+    backgroundColor: '#FAF9F5',
+  },
+  mobileDrawerScroll: {
+    flex: 1,
+  },
+  mobileDrawerScrollContent: {
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    gap: 10,
+  },
+  mobileDrawerFooter: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 20,
+    borderTopWidth: 2,
+    borderTopColor: '#E5E7EB',
+    backgroundColor: '#FAF9F5',
   },
   mobileMenuHeader: {
     flexDirection: 'row',
@@ -1007,17 +1797,33 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   mobileCloseBtn: {
-    padding: 4,
-    borderWidth: 1.5,
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 2,
     borderColor: '#1F1F1F',
-    borderRadius: 3,
+    borderRadius: 4,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
   mobileLinksList: {
-    gap: 14,
-    marginBottom: 24,
+    gap: 8,
+    marginBottom: 8,
   },
   mobileLinkItem: {
-    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 50,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  mobileLinkItemPressed: {
+    backgroundColor: '#F3F4F6',
   },
   mobileLinkText: {
     fontSize: 16,
@@ -1026,8 +1832,13 @@ const styles = StyleSheet.create({
   },
   mobileAuthRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
     justifyContent: 'center',
+  },
+  mobileAuthStack: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 8,
   },
   profileDropdownWrap: {
     position: 'relative',
@@ -1056,34 +1867,47 @@ const styles = StyleSheet.create({
   profileTriggerBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    backgroundColor: theme.colors.white,
+    gap: 9,
+    backgroundColor: 'transparent',
     borderWidth: 2,
-    borderColor: theme.colors.dark,
-    borderRadius: 6,
-    paddingLeft: 5,
-    paddingRight: 9,
-    paddingVertical: 4,
-    maxWidth: 450,
+    borderColor: 'transparent',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    width: 256,
     zIndex: 1000,
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 2,
+    ...(Platform.OS === 'web'
+      ? ({
+          cursor: 'pointer',
+          transitionProperty: 'background-color, border-color, transform',
+          transitionDuration: '160ms',
+          transitionTimingFunction: curvaCss.saida,
+        } as object)
+      : {}),
   },
   profileTriggerHovered: {
-    backgroundColor: '#FAF9F5',
-    transform: [{ translateY: -1 }],
-    ...(Platform.OS === 'web'
-      ? ({ boxShadow: '3px 3px 0px #1F1F1F' } as object)
-      : {}),
+    backgroundColor: '#F3F4F6',
+  },
+  profileTriggerHoveredGreen: {
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  profileTriggerOpen: {
+    backgroundColor: theme.colors.white,
+    borderColor: theme.colors.dark,
+    borderBottomColor: theme.colors.white,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    zIndex: 1003,
+  },
+  profileTriggerPressed: {
+    transform: [{ scale: 0.98 }],
+    opacity: 0.88,
   },
   profileTriggerAvatar: {
     width: 30,
     height: 30,
-    borderRadius: 0,
-    borderWidth: 1.8,
+    borderRadius: 6,
+    borderWidth: 1.5,
     borderColor: theme.colors.dark,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1106,10 +1930,13 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '180deg' }],
   },
   profilePillName: {
+    flex: 1,
     fontSize: 13,
     fontWeight: '800',
     color: '#1F1F1F',
-    maxWidth: 112,
+  },
+  profilePillNameGreen: {
+    color: theme.colors.white,
   },
   profileCoinBadge: {
     backgroundColor: '#FEF08A',
@@ -1128,32 +1955,17 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: '100%',
     right: 0,
-    marginTop: 10,
-    width: 286,
+    marginTop: -2,
+    width: 256,
     backgroundColor: theme.colors.white,
-    borderWidth: 2.5,
+    borderWidth: 2,
     borderColor: theme.colors.dark,
-    borderRadius: 10,
-    padding: 10,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: 8,
+    borderBottomRightRadius: 8,
+    padding: 8,
     zIndex: 1002,
-    shadowColor: '#1F1F1F',
-    shadowOffset: { width: 5, height: 5 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 8,
-  },
-  dropdownHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    backgroundColor: '#FAF9F5',
-    borderWidth: 1.5,
-    borderColor: theme.colors.dark,
-    borderRadius: 7,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 8,
   },
   dropdownHeaderInfo: {
     flex: 1,
@@ -1170,18 +1982,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#6B7280',
   },
-  dropdownAvatarRing: {
-    width: 48,
-    height: 48,
-    borderRadius: 0,
-    borderWidth: 2.5,
-    borderColor: '#009A5E',
-    padding: 2,
-    backgroundColor: theme.colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
   dropdownAvatarInner: {
     width: '100%',
     height: '100%',
@@ -1190,9 +1990,6 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.dark,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  dropdownAvatarEmoji: {
-    fontSize: 21,
   },
   dropdownSection: {
     gap: 2,
@@ -1214,9 +2011,6 @@ const styles = StyleSheet.create({
           transitionTimingFunction: curvaCss.saida,
         } as object)
       : {}),
-  },
-  dropdownItemHighlight: {
-    backgroundColor: '#F3F4F6',
   },
   dropdownItemHover: {
     backgroundColor: '#FEF9C3',
@@ -1317,20 +2111,7 @@ const styles = StyleSheet.create({
   },
   mobileProfileBtnFlex: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mobileDangerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    borderColor: '#DC2626',
-  },
-  mobileDangerTxt: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#DC2626',
+    minWidth: 0,
   },
   authModalCard: {
     width: '100%',
@@ -1361,24 +2142,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: '#4B5563',
     marginBottom: 20,
-  },
-  authConfirmBtn: {
-    backgroundColor: '#1F1F1F',
-    borderWidth: 2,
-    borderColor: '#1F1F1F',
-    borderRadius: 4,
-    paddingVertical: 12,
-    alignItems: 'center',
-    ...(Platform.OS === 'web'
-      ? ({
-          cursor: 'pointer',
-        } as any)
-      : {}),
-  },
-  authConfirmBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 14,
   },
   betaPill: {
     alignSelf: 'flex-start',

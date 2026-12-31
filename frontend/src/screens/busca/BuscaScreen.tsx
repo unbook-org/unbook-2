@@ -27,6 +27,7 @@ import {
   Zap,
 } from 'lucide-react-native';
 import { CartoonAnimationStyles } from '../../components/CartoonAnimationStyles';
+import { CartoonButton } from '../../components/CartoonButton';
 import { Footer } from '../../components/Footer';
 import { GraphPaperBackground } from '../../components/GraphPaperBackground';
 import { Navbar } from '../../components/Navbar';
@@ -59,6 +60,7 @@ import {
   ItemProfessorCard,
   ItemTurmaCard,
   PainelFiltrosBusca,
+  mesclarResultadosInteligentes,
 } from './componentes';
 
 export interface BuscaScreenProps {
@@ -329,19 +331,18 @@ export function BuscaScreen({
                 </Text>
               </View>
             ) : null}
-            <Pressable
+            <CartoonButton
+              variant="primary"
+              size="sm"
+              fullWidth
+              uppercase={false}
+              showSlideArrow
               onPress={() =>
                 onSelectProfessor(destaqueProf.slug || destaqueProf.id, 'busca')
               }
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.destaqueCtaBlue,
-                pressed && styles.btnPressed,
-              ]}
             >
-              <Text style={styles.destaqueCtaText}>Abrir perfil do docente</Text>
-              <ArrowRight size={14} color={theme.colors.white} strokeWidth={2.5} />
-            </Pressable>
+              Abrir perfil do docente
+            </CartoonButton>
           </View>
         ) : destaque && nivelVisual ? (
           <View style={styles.destaqueBox}>
@@ -386,22 +387,21 @@ export function BuscaScreen({
                 {destaque.ementa}
               </Text>
             ) : null}
-            <Pressable
+            <CartoonButton
+              variant="secondary"
+              size="sm"
+              fullWidth
+              uppercase={false}
+              showSlideArrow
               onPress={() =>
                 onSelectMateria(
                   destaque.codigo_materia,
                   nivelDaApi(destaque.nivel_de_ensino) ?? undefined,
                 )
               }
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.destaqueCta,
-                pressed && styles.btnPressed,
-              ]}
             >
-              <Text style={styles.destaqueCtaText}>Abrir página da matéria</Text>
-              <ArrowRight size={14} color={theme.colors.white} strokeWidth={2.5} />
-            </Pressable>
+              Abrir página da matéria
+            </CartoonButton>
           </View>
         ) : null}
 
@@ -566,7 +566,7 @@ export function BuscaScreen({
             </View>
 
             {/* Barra de busca abaixo do termo */}
-            <View style={styles.searchCard}>
+            <View style={[styles.searchCard, showFilterTray && styles.searchCardOpen]}>
               <View style={styles.inputRow}>
                 <Search size={19} color={theme.colors.dark} strokeWidth={2.5} />
                 <TextInput
@@ -598,63 +598,73 @@ export function BuscaScreen({
 
               <View
                 style={[
-                  styles.toolbarRow,
+                  styles.metaStrip,
                   { backgroundColor: categoryColors.bg },
-                  isMobile && styles.toolbarRowMobile,
+                  isMobile && styles.metaStripMobile,
                 ]}
               >
-                <View style={styles.semestreBadge}>
-                  <Calendar size={13} color={theme.colors.secondary} strokeWidth={2.5} />
-                  <Text style={styles.semestreBadgeText}>
-                    {`SEMESTRE ${SEMESTRE_BUSCA_ATUAL}`}
-                  </Text>
+                <View style={styles.metaLeftRow}>
+                  <View style={styles.metaSemestreInline}>
+                    <Calendar size={12} color={theme.colors.secondary} strokeWidth={2.4} />
+                    <Text style={styles.metaSemestreText}>
+                      {`Semestre ${SEMESTRE_BUSCA_ATUAL}`}
+                    </Text>
+                  </View>
+                  {filtrosAtivosCount > 0 ? (
+                    <Pressable
+                      onPress={limparFiltros}
+                      accessibilityRole="button"
+                      style={styles.metaClearBtn}
+                    >
+                      <Text style={styles.metaClearText}>
+                        {`Limpar filtros (${filtrosAtivosCount})`}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </View>
 
-                <View style={styles.toolbarActions}>
-                  <Pressable
+                <View style={[styles.inlineActions, isMobile && styles.inlineActionsMobile]}>
+                  <CartoonButton
+                    variant={showFilterTray ? 'dark' : 'white'}
+                    appearance={showFilterTray ? 'solid' : 'outline'}
+                    size="xs"
+                    uppercase={false}
+                    leftIcon={
+                      <SlidersHorizontal
+                        size={12}
+                        color={showFilterTray ? theme.colors.white : theme.colors.dark}
+                        strokeWidth={2.4}
+                      />
+                    }
+                    rightIcon={
+                      filtrosAtivosCount > 0 ? (
+                        <View
+                          style={[
+                            styles.filtrosCountBadge,
+                            { backgroundColor: categoryColors.main },
+                          ]}
+                        >
+                          <Text style={styles.filtrosCountText}>{filtrosAtivosCount}</Text>
+                        </View>
+                      ) : undefined
+                    }
+                    accessibilityLabel={showFilterTray ? 'Recolher filtros' : 'Expandir filtros'}
                     onPress={() => setShowFilterTray((prev) => !prev)}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.filtrosBtn,
-                      pressed && styles.btnPressed,
-                    ]}
+                    style={isMobile ? styles.actionBtnFlex : undefined}
                   >
-                    <SlidersHorizontal
-                      size={13}
-                      color={showFilterTray ? categoryColors.main : theme.colors.dark}
-                      strokeWidth={2.4}
-                    />
-                    <Text
-                      style={[
-                        styles.filtrosBtnText,
-                        showFilterTray && { color: categoryColors.main },
-                      ]}
-                    >
-                      FILTROS
-                    </Text>
-                    {filtrosAtivosCount > 0 ? (
-                      <View
-                        style={[
-                          styles.filtrosCountBadge,
-                          { backgroundColor: categoryColors.main },
-                        ]}
-                      >
-                        <Text style={styles.filtrosCountText}>{filtrosAtivosCount}</Text>
-                      </View>
-                    ) : null}
-                    <Text style={styles.filtrosArrow}>{showFilterTray ? '▲' : '▼'}</Text>
-                  </Pressable>
+                    Filtros
+                  </CartoonButton>
 
-                  <Pressable
+                  <CartoonButton
+                    variant="primary"
+                    size="xs"
+                    uppercase={false}
+                    leftIcon={<Search size={12} color={theme.colors.white} strokeWidth={2.5} />}
                     onPress={executarBusca}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.pesquisarBtn,
-                      pressed && styles.btnPressed,
-                    ]}
+                    style={isMobile ? styles.actionBtnFlex : undefined}
                   >
-                    <Text style={styles.pesquisarBtnText}>PESQUISAR</Text>
-                  </Pressable>
+                    Pesquisar
+                  </CartoonButton>
                 </View>
               </View>
 
@@ -850,15 +860,101 @@ export function BuscaScreen({
                 ) : dados ? (
                   <View style={styles.sectionsStack}>
                     {(() => {
-                      const intencao = dados.intencao ?? 'geral';
-                      const ordem: ('disciplinas' | 'turmas' | 'docentes')[] =
-                        activeTab === 'todos'
-                          ? intencao === 'docente'
-                            ? ['docentes', 'turmas', 'disciplinas']
-                            : intencao === 'turma'
-                              ? ['turmas', 'disciplinas', 'docentes']
-                              : ['disciplinas', 'turmas', 'docentes']
-                          : ['disciplinas', 'turmas', 'docentes'];
+                      if (activeTab === 'todos') {
+                        const itensMesclados = mesclarResultadosInteligentes({
+                          termo: termoBuscado,
+                          intencao: dados.intencao ?? 'geral',
+                          disciplinas: dados.disciplinas,
+                          turmas: dados.turmas,
+                          docentes: dados.docentes,
+                          maxItems: 12,
+                        });
+                        const temMaisAlgum =
+                          dados.resumo.total_disciplinas +
+                            dados.resumo.total_turmas +
+                            dados.resumo.total_docentes >
+                          itensMesclados.length;
+
+                        return (
+                          <View style={styles.groupCard}>
+                            {itensMesclados.map((entry, idx) => {
+                              const isLast = idx === itensMesclados.length - 1;
+                              if (entry.kind === 'materia') {
+                                const mat = entry.item;
+                                return (
+                                  <ItemMateriaCard
+                                    key={`m-mat-${mat.codigo_materia}-${mat.nivel_de_ensino ?? idx}`}
+                                    materia={mat}
+                                    showEmenta
+                                    showTypeBadge
+                                    isLast={isLast}
+                                    onPress={() =>
+                                      onSelectMateria(
+                                        mat.codigo_materia,
+                                        nivelDaApi(mat.nivel_de_ensino) ?? undefined,
+                                      )
+                                    }
+                                  />
+                                );
+                              }
+                              if (entry.kind === 'turma') {
+                                const turma = entry.item;
+                                return (
+                                  <ItemTurmaCard
+                                    key={`m-turma-${turma.id}`}
+                                    turma={turma}
+                                    showTypeBadge
+                                    isLast={isLast}
+                                    onPress={() => onSelectTurma(turma)}
+                                  />
+                                );
+                              }
+                              const prof = entry.item;
+                              return (
+                                <ItemProfessorCard
+                                  key={`m-prof-${prof.id}`}
+                                  professor={prof}
+                                  showTypeBadge
+                                  isLast={isLast}
+                                  onPress={() => onSelectProfessor(prof.slug || prof.id, 'busca')}
+                                />
+                              );
+                            })}
+
+                            {temMaisAlgum ? (
+                              <View style={styles.mergedFooterLinks}>
+                                {dados.resumo.total_disciplinas > 0 ? (
+                                  <Pressable onPress={() => trocarAba('disciplinas')}>
+                                    <Text style={[styles.verMaisLink, { color: '#065F46' }]}>
+                                      {`Disciplinas (${dados.resumo.total_disciplinas}) →`}
+                                    </Text>
+                                  </Pressable>
+                                ) : null}
+                                {dados.resumo.total_turmas > 0 ? (
+                                  <Pressable onPress={() => trocarAba('turmas')}>
+                                    <Text style={[styles.verMaisLink, { color: '#5B21B6' }]}>
+                                      {`Turmas (${dados.resumo.total_turmas}) →`}
+                                    </Text>
+                                  </Pressable>
+                                ) : null}
+                                {dados.resumo.total_docentes > 0 ? (
+                                  <Pressable onPress={() => trocarAba('docentes')}>
+                                    <Text style={[styles.verMaisLink, { color: '#1E40AF' }]}>
+                                      {`Docentes (${dados.resumo.total_docentes}) →`}
+                                    </Text>
+                                  </Pressable>
+                                ) : null}
+                              </View>
+                            ) : null}
+                          </View>
+                        );
+                      }
+
+                      const ordem: ('disciplinas' | 'turmas' | 'docentes')[] = [
+                        'disciplinas',
+                        'turmas',
+                        'docentes',
+                      ];
 
                       return ordem.map((sec) => {
                         if (sec === 'disciplinas' && dados.disciplinas.length > 0) {
@@ -866,18 +962,8 @@ export function BuscaScreen({
                             <View key="grp-disc" style={styles.groupCard}>
                               <View style={[styles.groupHeader, styles.groupHeaderGreen]}>
                                 <Text style={[styles.groupHeaderTitle, { color: '#065F46' }]}>
-                                  {intencao === 'docente' && activeTab === 'todos'
-                                    ? `DISCIPLINAS LECIONADAS (${dados.resumo.total_disciplinas})`
-                                    : `DISCIPLINAS (${dados.resumo.total_disciplinas})`}
+                                  {`DISCIPLINAS (${dados.resumo.total_disciplinas})`}
                                 </Text>
-                                {activeTab === 'todos' &&
-                                dados.resumo.total_disciplinas > dados.disciplinas.length ? (
-                                  <Pressable onPress={() => trocarAba('disciplinas')}>
-                                    <Text style={[styles.verMaisLink, { color: '#065F46' }]}>
-                                      {`Ver todas (${dados.resumo.total_disciplinas}) →`}
-                                    </Text>
-                                  </Pressable>
-                                ) : null}
                               </View>
                               {dados.disciplinas.map((mat, idx, arr) => (
                                 <ItemMateriaCard
@@ -901,18 +987,8 @@ export function BuscaScreen({
                             <View key="grp-turmas" style={styles.groupCard}>
                               <View style={[styles.groupHeader, styles.groupHeaderPurple]}>
                                 <Text style={[styles.groupHeaderTitle, { color: '#5B21B6' }]}>
-                                  {intencao === 'docente' && activeTab === 'todos'
-                                    ? `TURMAS OFERECIDAS (${dados.resumo.total_turmas})`
-                                    : `TURMAS (${dados.resumo.total_turmas})`}
+                                  {`TURMAS (${dados.resumo.total_turmas})`}
                                 </Text>
-                                {activeTab === 'todos' &&
-                                dados.resumo.total_turmas > dados.turmas.length ? (
-                                  <Pressable onPress={() => trocarAba('turmas')}>
-                                    <Text style={[styles.verMaisLink, { color: '#5B21B6' }]}>
-                                      {`Ver todas (${dados.resumo.total_turmas}) →`}
-                                    </Text>
-                                  </Pressable>
-                                ) : null}
                               </View>
                               {dados.turmas.map((turma, idx, arr) => (
                                 <ItemTurmaCard
@@ -932,14 +1008,6 @@ export function BuscaScreen({
                                 <Text style={[styles.groupHeaderTitle, { color: '#1E40AF' }]}>
                                   {`DOCENTES (${dados.resumo.total_docentes})`}
                                 </Text>
-                                {activeTab === 'todos' &&
-                                dados.resumo.total_docentes > dados.docentes.length ? (
-                                  <Pressable onPress={() => trocarAba('docentes')}>
-                                    <Text style={[styles.verMaisLink, { color: '#1E40AF' }]}>
-                                      {`Ver todos (${dados.resumo.total_docentes}) →`}
-                                    </Text>
-                                  </Pressable>
-                                ) : null}
                               </View>
                               {dados.docentes.map((prof, idx, arr) => (
                                 <ItemProfessorCard
@@ -959,30 +1027,31 @@ export function BuscaScreen({
                     {/* Paginação nas abas específicas */}
                     {activeTab !== 'todos' && dados.meta.total_pages > 1 ? (
                       <View style={styles.paginacaoRow}>
-                        <Pressable
+                        <CartoonButton
+                          variant="white"
+                          appearance="outline"
+                          size="sm"
+                          uppercase={false}
                           disabled={dados.meta.page <= 1}
+                          leftIcon={<ArrowLeft size={14} color={theme.colors.dark} strokeWidth={2.4} />}
                           onPress={() => mudarPagina(dados.meta.page - 1)}
-                          style={[
-                            styles.paginacaoBtn,
-                            dados.meta.page <= 1 && styles.paginacaoBtnDisabled,
-                          ]}
                         >
-                          <Text style={styles.paginacaoBtnText}>← Anterior</Text>
-                        </Pressable>
+                          Anterior
+                        </CartoonButton>
                         <Text style={styles.paginacaoInfo}>
                           {`Página ${dados.meta.page} de ${dados.meta.total_pages}`}
                         </Text>
-                        <Pressable
+                        <CartoonButton
+                          variant="white"
+                          appearance="outline"
+                          size="sm"
+                          uppercase={false}
                           disabled={dados.meta.page >= dados.meta.total_pages}
+                          rightIcon={<ArrowRight size={14} color={theme.colors.dark} strokeWidth={2.4} />}
                           onPress={() => mudarPagina(dados.meta.page + 1)}
-                          style={[
-                            styles.paginacaoBtn,
-                            dados.meta.page >= dados.meta.total_pages &&
-                              styles.paginacaoBtnDisabled,
-                          ]}
                         >
-                          <Text style={styles.paginacaoBtnText}>Próxima →</Text>
-                        </Pressable>
+                          Próxima
+                        </CartoonButton>
                       </View>
                     ) : null}
                   </View>
@@ -1126,13 +1195,32 @@ const styles = StyleSheet.create({
     elevation: 3,
     ...(Platform.OS === 'web' ? ({ boxShadow: '4px 4px 0px #1F1F1F' } as object) : {}),
   },
+  searchCardOpen: {
+    overflow: 'visible',
+    zIndex: 30,
+  },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 13,
+    paddingVertical: 14,
     gap: 10,
     backgroundColor: theme.colors.white,
+    borderTopLeftRadius: 2,
+    borderTopRightRadius: 2,
+  },
+  inlineActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
+  },
+  inlineActionsMobile: {
+    width: '100%',
+    justifyContent: 'space-between',
+  },
+  actionBtnFlex: {
+    flex: 1,
   },
   textInput: {
     flex: 1,
@@ -1147,69 +1235,52 @@ const styles = StyleSheet.create({
     padding: 4,
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
-  toolbarRow: {
+  metaStrip: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    borderTopWidth: 1.5,
-    borderTopColor: theme.colors.dark,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     flexWrap: 'wrap',
   },
-  toolbarRowMobile: {
+  metaStripMobile: {
     flexDirection: 'column',
     alignItems: 'stretch',
+    gap: 8,
   },
-  semestreBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    backgroundColor: theme.colors.white,
-    borderWidth: 1.5,
-    borderColor: theme.colors.dark,
-    borderRadius: 2,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  semestreBadgeText: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: theme.colors.dark,
-    letterSpacing: 0.6,
-  },
-  toolbarActions: {
+  metaLeftRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    justifyContent: 'flex-end',
+    flexWrap: 'wrap',
   },
-  filtrosBtn: {
+  metaSemestreInline: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: theme.colors.white,
-    borderWidth: 1.8,
-    borderColor: theme.colors.dark,
-    borderRadius: 2,
-    paddingHorizontal: 12,
-    paddingVertical: 6.5,
-    ...(Platform.OS === 'web'
-      ? ({ boxShadow: '2px 2px 0px #1F1F1F', cursor: 'pointer' } as object)
-      : {}),
+    gap: 5,
   },
-  filtrosBtnText: {
-    fontSize: 11,
-    fontWeight: '900',
+  metaSemestreText: {
+    fontSize: 11.5,
+    fontWeight: '800',
     color: theme.colors.dark,
-    letterSpacing: 0.7,
+  },
+  metaClearBtn: {
+    paddingVertical: 2,
+    paddingHorizontal: 4,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  metaClearText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#DC2626',
   },
   filtrosCountBadge: {
     minWidth: 17,
     height: 17,
-    borderRadius: 2,
+    borderRadius: 3,
     paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1219,32 +1290,13 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: theme.colors.white,
   },
-  filtrosArrow: {
-    fontSize: 8.5,
-    fontWeight: '900',
-    color: theme.colors.dark,
-  },
-  pesquisarBtn: {
-    backgroundColor: theme.colors.warning,
-    borderWidth: 1.8,
-    borderColor: theme.colors.dark,
-    borderRadius: 2,
-    paddingHorizontal: 18,
-    paddingVertical: 6.5,
-    ...(Platform.OS === 'web'
-      ? ({ boxShadow: '2.5px 2.5px 0px #1F1F1F', cursor: 'pointer' } as object)
-      : {}),
-  },
-  pesquisarBtnText: {
-    fontSize: 11.5,
-    fontWeight: '900',
-    color: theme.colors.dark,
-    letterSpacing: 0.8,
-  },
   filterTray: {
     borderTopWidth: 1.5,
     borderTopColor: theme.colors.dark,
-    padding: 14,
+    borderBottomLeftRadius: 2,
+    borderBottomRightRadius: 2,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   tabsBar: {
     flexDirection: 'row',
@@ -1350,6 +1402,18 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '900',
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  mergedFooterLinks: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    backgroundColor: '#FAF9F5',
+    borderTopWidth: 1.5,
+    borderTopColor: theme.colors.dark,
   },
   loadingCard: {
     backgroundColor: theme.colors.white,
