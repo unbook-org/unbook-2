@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from django.http import HttpResponse
 from ninja import Router
 
 from apps.perfil.auth import BearerAuth, obter_usuario_por_token
@@ -59,8 +60,18 @@ def health_check(request):
     response=ResumoTurmaAvaliacoesOut,
     summary="Resumo real de avaliações da turma/matéria",
 )
-def get_resumo_turma(request, materia_id: UUID, professor_slug: str | None = None):
+def get_resumo_turma(
+    request,
+    response: HttpResponse,
+    materia_id: UUID,
+    professor_slug: str | None = None,
+):
     user = _extrair_usuario_opcional(request)
+    response["Cache-Control"] = (
+        "private, no-store"
+        if user is not None
+        else "public, max-age=60, stale-while-revalidate=60"
+    )
     return obter_resumo_turma(
         materia_id=materia_id,
         professor_slug=professor_slug,
@@ -187,5 +198,6 @@ def post_denunciar_resposta(
     response=PanoramaMateriaOut,
     summary="Panorama agregado das avaliações de todas as turmas da matéria",
 )
-def get_panorama_materia(request, materia_id: UUID):
+def get_panorama_materia(request, response: HttpResponse, materia_id: UUID):
+    response["Cache-Control"] = "public, max-age=120, stale-while-revalidate=60"
     return obter_panorama_materia(materia_id)

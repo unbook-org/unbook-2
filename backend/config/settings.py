@@ -71,6 +71,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'apps.core.middleware.RequestLogMiddleware',
     'corsheaders.middleware.CorsMiddleware',
+    'django.middleware.gzip.GZipMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -127,7 +128,7 @@ if DATABASE_URL and (not POSTGRES_DB or USE_DATABASE_URL) and not TESTING:
             'PASSWORD': unquote(parsed_db.password or ''),
             'HOST': db_host,
             'PORT': str(parsed_db.port or 5432),
-            'CONN_MAX_AGE': int(os.getenv('POSTGRES_CONN_MAX_AGE', '0')),
+            'CONN_MAX_AGE': int(os.getenv('POSTGRES_CONN_MAX_AGE', '60')),
             'CONN_HEALTH_CHECKS': True,
             'DISABLE_SERVER_SIDE_CURSORS': os.getenv(
                 'POSTGRES_DISABLE_SERVER_SIDE_CURSORS', 'True'
@@ -148,7 +149,8 @@ elif POSTGRES_DB and not TESTING:
             'PASSWORD': os.getenv('POSTGRES_PASSWORD'),
             'HOST': os.getenv('POSTGRES_HOST'),
             'PORT': os.getenv('POSTGRES_PORT'),
-            'CONN_MAX_AGE': int(os.getenv('POSTGRES_CONN_MAX_AGE', '0')),
+            'CONN_MAX_AGE': int(os.getenv('POSTGRES_CONN_MAX_AGE', '60')),
+            'CONN_HEALTH_CHECKS': True,
             'OPTIONS': {
                 'sslmode': os.getenv('POSTGRES_SSLMODE', 'prefer'),
             },
@@ -258,7 +260,7 @@ else:
             'LOCATION': 'unbook-local-cache',
             'TIMEOUT': 300,
             'OPTIONS': {
-                'MAX_ENTRIES': 500,
+                'MAX_ENTRIES': 1500,
                 'CULL_FREQUENCY': 3,
             },
         }
