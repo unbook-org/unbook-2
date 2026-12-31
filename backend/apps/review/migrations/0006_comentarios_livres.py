@@ -8,8 +8,8 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('catalog', '0007_materia_unique_codigo_nivel'),
-        ('review', '0004_comentarios_gifs_respostas_denuncias'),
+        ('catalog', '0008_materia_materias_nome_trgm_idx_and_more'),
+        ('review', '0005_avaliacao_aval_mat_status_data_idx_and_more'),
     ]
 
     operations = [
