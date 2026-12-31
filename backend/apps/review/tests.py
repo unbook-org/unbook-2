@@ -1,7 +1,8 @@
 import json
 
 from catalog.models import Campus, Departamento, Materia, Professor, Turma
-from django.test import Client, TestCase
+from django.core.cache import cache
+from django.test import Client, TestCase, override_settings
 from perfil.models import TransacaoToken
 
 
@@ -377,3 +378,229 @@ class ReviewApiTestCase(TestCase):
         self.assertEqual(len(resumo_final["comentarios"]), 1)
         self.assertEqual(resumo_final["comentarios"][0]["id"], c1_id)
         self.assertEqual(resumo_final["comentarios"][0]["texto"], "Primeiro comentário atualizado")
+
+
+@override_settings(
+    CACHES={
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "test-unbook-perf-cache",
+        }
+    }
+)
+class ReviewAndCatalogCacheTestCase(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.client = Client()
+        campus = Campus.objects.create(sigla="DARCY", nome="Campus Darcy Ribeiro")
+        dep = Departamento.objects.create(campus=campus, codigo="CIC", nome="Ciência da Computação")
+        self.materia = Materia.objects.create(
+            departamento=dep,
+            codigo_materia="CIC0004",
+            nome="Algoritmos e Programação de Computadores",
+            slug="cic0004-apc-cache-test",
+            nivel_de_ensino="GRADUAÇÃO",
+        )
+        self.professor = Professor.objects.create(
+            departamento=dep,
+            nome_completo="Prof Testador",
+            slug="prof-testador",
+        )
+        self.turma = Turma.objects.create(
+            materia=self.materia,
+            professor=self.professor,
+            semestre="2026.2",
+            codigo_turma="01",
+            horario_bruto="24M12",
+        )
+        self.token_a = self._registrar("Aluno A", "aluno.a.cache@aluno.unb.br")
+        self.token_b = self._registrar("Aluno B", "aluno.b.cache@aluno.unb.br")
+
+    def tearDown(self):
+        cache.clear()
+
+    def _registrar(self, nome: str, email: str) -> str:
+        resp_reg = self._post(
+            "/api/perfil/auth/register",
+            {
+                "nome": nome,
+                "email": email,
+                "senha": "password123",
+                "curso_nome": "Ciência da Computação",
+            },
+        )
+        self.assertEqual(resp_reg.status_code, 200)
+        return resp_reg.json()["token"]
+
+    def _post(self, url: str, data: dict, token: str | None = None):
+        headers = {"HTTP_AUTHORIZATION": f"Bearer {token}"} if token else {}
+        return self.client.post(
+            url, data=json.dumps(data), content_type="application/json", **headers
+        )
+
+    def _patch(self, url: str, data: dict, token: str | None = None):
+        headers = {"HTTP_AUTHORIZATION": f"Bearer {token}"} if token else {}
+        return self.client.patch(
+            url, data=json.dumps(data), content_type="application/json", **headers
+        )
+
+    def _delete(self, url: str, token: str | None = None):
+        headers = {"HTTP_AUTHORIZATION": f"Bearer {token}"} if token else {}
+        return self.client.delete(url, **headers)
+
+    def test_resumo_turma_cache_hit_e_cache_control(self):
+        url = f"/api/reviews/turma?materia_id={self.materia.id}"
+        r1 = self.client.get(url)
+        self.assertEqual(r1.status_code, 200)
+        self.assertEqual(r1["Cache-Control"], "public, max-age=60, stale-while-revalidate=60")
+
+        with self.assertNumQueries(0):
+            r2 = self.client.get(url)
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2["Cache-Control"], "public, max-age=60, stale-while-revalidate=60")
+
+        r_auth = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {self.token_a}")
+        self.assertEqual(r_auth.status_code, 200)
+        self.assertEqual(r_auth["Cache-Control"], "private, no-store")
+
+    def test_resumo_turma_isola_campos_de_usuario_no_snapshot(self):
+        resp_av = self._post(
+            "/api/reviews/avaliacoes",
+            {
+                "materia_id": str(self.materia.id),
+                "professor_slug": self.professor.slug,
+                "comentario": "Ótima matéria e professor",
+                "nota": 5,
+            },
+            token=self.token_a,
+        )
+        self.assertEqual(resp_av.status_code, 200)
+        av_id = resp_av.json()["id"]
+
+        self.assertEqual(
+            self._post(
+                f"/api/reviews/avaliacoes/{av_id}/reagir",
+                {"tipo": "like"},
+                token=self.token_a,
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self._post(
+                f"/api/reviews/avaliacoes/{av_id}/denunciar",
+                {"motivo": "spam"},
+                token=self.token_b,
+            ).status_code,
+            200,
+        )
+
+        url = f"/api/reviews/turma?materia_id={self.materia.id}"
+        res_a = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {self.token_a}").json()
+        res_b = self.client.get(url, HTTP_AUTHORIZATION=f"Bearer {self.token_b}").json()
+
+        self.assertTrue(res_a["ja_avaliou"])
+        self.assertTrue(res_a["comentarios"][0]["eh_meu"])
+        self.assertEqual(res_a["comentarios"][0]["minha_reacao"], "like")
+        self.assertFalse(res_a["comentarios"][0]["denunciado_por_mim"])
+
+        self.assertFalse(res_b["ja_avaliou"])
+        self.assertFalse(res_b["comentarios"][0]["eh_meu"])
+        self.assertIsNone(res_b["comentarios"][0]["minha_reacao"])
+        self.assertTrue(res_b["comentarios"][0]["denunciado_por_mim"])
+
+        for key in res_a["comentarios"][0]:
+            self.assertFalse(key.startswith("_"))
+
+    def test_invalidacao_em_todas_mutacoes_e_catalogo(self):
+        url_materia = "/api/catalog/materia/CIC0004?nivel=graduacao"
+        url_prof = "/api/catalog/professores/prof-testador"
+        url_turma = f"/api/reviews/turma?materia_id={self.materia.id}"
+        url_pan = f"/api/reviews/materia/{self.materia.id}/panorama"
+
+        # Aquece todos os 4 caches
+        self.assertEqual(self.client.get(url_materia).json()["panorama_avaliacoes"]["total_avaliacoes"], 0)
+        self.assertEqual(self.client.get(url_prof).json()["resumo_didatica"]["total_avaliacoes"], 0)
+        self.assertEqual(self.client.get(url_turma).json()["total_avaliacoes"], 0)
+        self.assertEqual(self.client.get(url_pan).json()["total_avaliacoes"], 0)
+
+        # Criar avaliação invalida os 4 endpoints imediatamente
+        self.assertEqual(
+            self._post(
+                "/api/reviews/avaliacoes",
+                {
+                    "materia_id": str(self.materia.id),
+                    "professor_slug": self.professor.slug,
+                    "nota": 5,
+                },
+                token=self.token_a,
+            ).status_code,
+            200,
+        )
+        self.assertEqual(self.client.get(url_materia).json()["panorama_avaliacoes"]["total_avaliacoes"], 1)
+        self.assertEqual(self.client.get(url_prof).json()["resumo_didatica"]["total_avaliacoes"], 1)
+        self.assertEqual(self.client.get(url_turma).json()["total_avaliacoes"], 1)
+        self.assertEqual(self.client.get(url_pan).json()["total_avaliacoes"], 1)
+
+        # Criar / editar / reagir / responder / excluir comentário e resposta refletem na hora
+        c_resp = self._post(
+            "/api/reviews/comentarios",
+            {
+                "materia_id": str(self.materia.id),
+                "professor_slug": self.professor.slug,
+                "texto": "Comentário inicial",
+            },
+            token=self.token_a,
+        )
+        cid = c_resp.json()["id"]
+        self.assertEqual(len(self.client.get(url_turma).json()["comentarios"]), 1)
+
+        self.assertEqual(
+            self._patch(
+                f"/api/reviews/avaliacoes/{cid}/comentario",
+                {"texto": "Comentário editado"},
+                token=self.token_a,
+            ).status_code,
+            200,
+        )
+        self.assertEqual(self.client.get(url_turma).json()["comentarios"][0]["texto"], "Comentário editado")
+
+        self.assertEqual(
+            self._post(
+                f"/api/reviews/avaliacoes/{cid}/reagir",
+                {"tipo": "like"},
+                token=self.token_b,
+            ).status_code,
+            200,
+        )
+        self.assertEqual(self.client.get(url_turma).json()["comentarios"][0]["likes"], 1)
+
+        r_resp = self._post(
+            f"/api/reviews/avaliacoes/{cid}/respostas",
+            {"texto": "Boa dica!"},
+            token=self.token_b,
+        )
+        rid = r_resp.json()["id"]
+        self.assertEqual(len(self.client.get(url_turma).json()["comentarios"][0]["respostas"]), 1)
+
+        self.assertEqual(
+            self._delete(f"/api/reviews/respostas/{rid}", token=self.token_b).status_code,
+            200,
+        )
+        self.assertEqual(len(self.client.get(url_turma).json()["comentarios"][0]["respostas"]), 0)
+
+        self.assertEqual(
+            self._delete(f"/api/reviews/avaliacoes/{cid}/comentario", token=self.token_a).status_code,
+            200,
+        )
+        self.assertEqual(len(self.client.get(url_turma).json()["comentarios"]), 0)
+
+    def test_professor_profile_cache_hit(self):
+        url_prof = "/api/catalog/professores/prof-testador"
+        r1 = self.client.get(url_prof)
+        self.assertEqual(r1.status_code, 200)
+        self.assertEqual(r1["Cache-Control"], "public, max-age=300, stale-while-revalidate=120")
+
+        with self.assertNumQueries(0):
+            r2 = self.client.get(url_prof)
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2.json()["slug"], "prof-testador")

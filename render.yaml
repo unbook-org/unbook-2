@@ -16,7 +16,7 @@ services:
       - key: POSTGRES_SSLMODE
         value: require
       - key: POSTGRES_CONN_MAX_AGE
-        value: "0"
+        value: "60"
       - key: POSTGRES_DISABLE_SERVER_SIDE_CURSORS
         value: "True"
       - key: POSTGRES_CONNECT_TIMEOUT
