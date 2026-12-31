@@ -22,8 +22,16 @@ import { Footer } from '../../components/Footer';
 import { Navbar } from '../../components/Navbar';
 import { NewsBanner } from '../../components/NewsBanner';
 import { theme } from '../../constants/theme';
+import { useAuth } from '../../contexts/AuthContext';
 import { useConsulta } from '../../hooks/useConsulta';
 import { ApiError, getProfessor } from '../../services/api';
+import {
+  atualizarStatusMateriaApi,
+  buscarContextoAcademicoApi,
+  type ContextoAcademico,
+  type ContextoAvaliacao,
+  type MateriaStatusAluno,
+} from '../../services/auth';
 import type {
   AvaliacaoComentario,
   MateriaDocente,
@@ -36,11 +44,13 @@ import {
   formatarNomeProfessor,
 } from '../../utils/formatadorTexto';
 import { estruturarHorario } from '../../utils/horario';
+import { avaliarPrerequisitosMateria } from '../../utils/prerequisitos';
 import { LARGURA_MAXIMA, coresMateria, sombra } from '../materia/estilos';
 import { IconeBusca, IconeCapelo, IconeDocumento, IconeLocal, IconeVoltar } from '../materia/icones';
 import { AvatarDocente } from '../materia/sections/AvatarDocente';
 import { TituloSecao } from '../materia/sections/TituloSecao';
 import { detectarTurno, ESTILOS_TURNO } from '../materia/turnos';
+import { PreviewMateriaDocenteModal } from './sections/PreviewMateriaDocenteModal';
 
 const IMG_UNB = require('../../../assets/unb-foto.png');
 const DIAS_SEMANA = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
@@ -58,7 +68,15 @@ interface ProfessorScreenProps {
   identifier: string;
   origemNome?: string;
   onVoltar: () => void;
-  onSelectMateria: (codigo: string) => void;
+  onNavigateHome?: () => void;
+  onSelectMateria: (codigo: string, nivelRaw?: string | null) => void;
+  onSelectTurmaDocente?: (
+    codigoMateria: string,
+    professorSlug: string,
+    turmaId?: string | null,
+    nivelRaw?: string | null,
+  ) => void;
+  onNavigateLogin?: () => void;
 }
 
 function buscarProfessor(
@@ -84,21 +102,26 @@ export function ProfessorScreen({
   identifier,
   origemNome,
   onVoltar,
+  onNavigateHome,
   onSelectMateria,
+  onSelectTurmaDocente,
+  onNavigateLogin,
 }: ProfessorScreenProps) {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
   const isCompacto = width < 1020;
+  const { autenticado, token } = useAuth();
   const scrollRef = useRef<ScrollView>(null);
   const [entradaAnim] = useState(() => new Animated.Value(0));
 
   const [secaoAtiva, setSecaoAtiva] = useState<SecaoProfessor>('resumo');
-  const [mostrarSumario, setMostrarSumario] = useState(false);
   const [fotoExpandida, setFotoExpandida] = useState(false);
-  const [navbarBottom, setNavbarBottom] = useState(64);
+  const [materiaPreview, setMateriaPreview] = useState<MateriaDocente | null>(null);
+  const [contextoAluno, setContextoAluno] = useState<ContextoAcademico | null>(null);
+  const [salvandoStatusCodigo, setSalvandoStatusCodigo] = useState<string | null>(null);
 
   const [buscaTurma, setBuscaTurma] = useState('');
-  const [semestreFiltro, setSemestreFiltro] = useState('todos');
+  const [semestreSelecionado, setSemestreSelecionado] = useState<string | null>(null);
   const [votosUsuario, setVotosUsuario] = useState<Record<string, 'up' | 'down' | null>>({});
 
   const {
@@ -131,15 +154,6 @@ export function ProfessorScreen({
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const navEl = document.getElementById('prof-navbar-wrapper');
     const navBottom = navEl ? Math.max(0, Math.round(navEl.getBoundingClientRect().bottom)) : 64;
-    setNavbarBottom(navBottom);
-
-    const resumoEl = document.getElementById('prof-secao-resumo');
-    const passouCabecalho = resumoEl
-      ? resumoEl.getBoundingClientRect().bottom < navBottom + 24
-      : typeof window !== 'undefined'
-        ? window.scrollY > 360
-        : false;
-    setMostrarSumario(passouCabecalho);
 
     const linhaRef = navBottom + 110;
     let ativa: SecaoProfessor = 'resumo';
@@ -174,7 +188,7 @@ export function ProfessorScreen({
 
     const navEl = document.getElementById('prof-navbar-wrapper');
     const navBottom = navEl ? Math.max(0, navEl.getBoundingClientRect().bottom) : 64;
-    const offset = navBottom + 56;
+    const offset = navBottom + 16;
 
     if (node && node.scrollHeight > node.clientHeight + 4) {
       const targetY =
@@ -193,17 +207,149 @@ export function ProfessorScreen({
     return unicos.sort().reverse();
   }, [professor]);
 
+  const semestreAtivo =
+    semestreSelecionado && semestresDisponiveis.includes(semestreSelecionado)
+      ? semestreSelecionado
+      : (semestresDisponiveis[0] ?? null);
+
+  const turmasSemestreAtualCount = useMemo(() => {
+    const semAtual = semestresDisponiveis[0];
+    if (!semAtual) return professor?.turmas.length ?? 0;
+    return (professor?.turmas ?? []).filter((t) => t.semestre === semAtual).length;
+  }, [professor, semestresDisponiveis]);
+
   const turmasFiltradas = useMemo(() => {
     const busca = normalizar(buscaTurma.trim());
     return (professor?.turmas ?? []).filter((t) => {
-      if (semestreFiltro !== 'todos' && t.semestre !== semestreFiltro) return false;
+      if (semestreAtivo && t.semestre !== semestreAtivo) return false;
       if (!busca) return true;
       const alvo = normalizar(
         `${t.materia.codigo_materia} ${t.materia.nome} ${t.codigo_turma} ${t.local_sala ?? ''} ${t.horario_bruto}`,
       );
       return alvo.includes(busca);
     });
-  }, [professor, buscaTurma, semestreFiltro]);
+  }, [professor, buscaTurma, semestreAtivo]);
+
+  useEffect(() => {
+    if (!autenticado || !token) return;
+    const controller = new AbortController();
+    let ativo = true;
+
+    buscarContextoAcademicoApi(token, controller.signal)
+      .then((dados) => {
+        if (ativo) setContextoAluno(dados);
+      })
+      .catch(() => {
+        // Silencioso: contexto acadêmico é aprimoramento progressivo
+      });
+
+    return () => {
+      ativo = false;
+      controller.abort();
+    };
+  }, [autenticado, token]);
+
+  const contextoAtivo = autenticado ? contextoAluno : null;
+  const professorSlug = professor?.slug ?? null;
+
+  const avaliacoesPorMateria = useMemo(() => {
+    const mapa = new Map<string, ContextoAvaliacao>();
+    if (!contextoAtivo) return mapa;
+    for (const av of contextoAtivo.avaliacoes) {
+      const cod = av.codigo_materia.trim().toUpperCase();
+      const atual = mapa.get(cod);
+      const ehDoDocente = Boolean(professorSlug && av.professor_slug === professorSlug);
+      if (!atual || ehDoDocente) {
+        mapa.set(cod, av);
+      }
+    }
+    return mapa;
+  }, [contextoAtivo, professorSlug]);
+
+  const statusManualPorMateria = useMemo(() => {
+    const mapa = new Map<string, MateriaStatusAluno>();
+    if (!contextoAtivo) return mapa;
+    for (const item of contextoAtivo.materias_status) {
+      mapa.set(item.codigo_materia.trim().toUpperCase(), item);
+    }
+    return mapa;
+  }, [contextoAtivo]);
+
+  const codigosConcluidos = useMemo(() => {
+    const set = new Set<string>();
+    if (!contextoAtivo) return set;
+    for (const av of contextoAtivo.avaliacoes) {
+      if (av.status_aprovacao === 'passei') {
+        set.add(av.codigo_materia.trim().toUpperCase());
+      }
+    }
+    for (const item of contextoAtivo.materias_status) {
+      if (item.status === 'concluida') {
+        set.add(item.codigo_materia.trim().toUpperCase());
+      }
+    }
+    return set;
+  }, [contextoAtivo]);
+
+  const handleAlternarConcluida = useCallback(
+    async (codigoMateria: string, marcarConcluida: boolean) => {
+      if (!token) return;
+      const codigo = codigoMateria.trim().toUpperCase();
+      setSalvandoStatusCodigo(codigo);
+      try {
+        const res = await atualizarStatusMateriaApi(token, {
+          codigo_materia: codigo,
+          status: marcarConcluida ? 'concluida' : 'remover',
+        });
+        setContextoAluno((prev) => {
+          const base: ContextoAcademico = prev ?? {
+            curso_nome: '',
+            avaliacoes: [],
+            materias_status: [],
+            naturezas_curso: {},
+          };
+          const restantes = base.materias_status.filter(
+            (item) => item.codigo_materia.trim().toUpperCase() !== codigo,
+          );
+          if (res.status) {
+            restantes.push({
+              codigo_materia: codigo,
+              status: res.status,
+              mencao_obtida: res.mencao_obtida,
+            });
+          }
+          return { ...base, materias_status: restantes };
+        });
+      } catch {
+        // Mantém estado atual caso a chamada falhe
+      } finally {
+        setSalvandoStatusCodigo(null);
+      }
+    },
+    [token],
+  );
+
+  const turmasPorMateria = useMemo(() => {
+    const mapa = new Map<string, TurmaDocente[]>();
+    for (const t of professor?.turmas ?? []) {
+      const cod = t.materia.codigo_materia.trim().toUpperCase();
+      const arr = mapa.get(cod) ?? [];
+      arr.push(t);
+      mapa.set(cod, arr);
+    }
+    return mapa;
+  }, [professor?.turmas]);
+
+  const abrirTurmaDoDocente = useCallback(
+    (codigoMateria: string, turmaId?: string | null, nivelRaw?: string | null) => {
+      if (professorSlug && onSelectTurmaDocente) {
+        onSelectTurmaDocente(codigoMateria, professorSlug, turmaId ?? null, nivelRaw ?? null);
+      } else {
+        onSelectMateria(codigoMateria, nivelRaw);
+      }
+    },
+    [professorSlug, onSelectTurmaDocente, onSelectMateria],
+  );
 
   const nomeFormatado = professor ? formatarNomeProfessor(professor.nome_completo) : '';
   const deptoCurto = professor ? formatarDepartamentoCurto(professor.departamento) : '';
@@ -230,62 +376,6 @@ export function ProfessorScreen({
     <SafeAreaView style={styles.tela}>
       <CartoonAnimationStyles />
 
-      {!carregando && professor && mostrarSumario ? (
-        <View
-          style={[
-            styles.sumarioFlutuante,
-            Platform.OS === 'web'
-              ? ({
-                  position: 'fixed',
-                  top: navbarBottom,
-                  left: 0,
-                  right: 0,
-                  zIndex: 990,
-                  animationName: 'cartoonFadeUp',
-                  animationDuration: '0.22s',
-                  animationTimingFunction: 'ease-out',
-                  animationFillMode: 'both',
-                } as object)
-              : null,
-          ]}
-        >
-          <View style={[styles.sumarioContainer, isMobile && styles.containerMobile]}>
-            {!isMobile ? (
-              <View style={styles.sumarioIdentidade}>
-                <View style={styles.sumarioBadge}>
-                  <Text style={styles.sumarioBadgeTexto}>DOCENTE</Text>
-                </View>
-                <Text style={styles.sumarioNome} numberOfLines={1}>
-                  {nomeFormatado}
-                </Text>
-              </View>
-            ) : null}
-
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.sumarioLinks}
-            >
-              {SECOES_PROF.map((item) => {
-                const ativa = secaoAtiva === item.id;
-                return (
-                  <Pressable
-                    key={item.id}
-                    onPress={() => handleRolarParaSecao(item.id)}
-                    style={[styles.sumarioLink, ativa && styles.sumarioLinkAtivo]}
-                    accessibilityRole="button"
-                  >
-                    <Text style={[styles.sumarioLinkTexto, ativa && styles.sumarioLinkTextoAtivo]}>
-                      {item.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
-        </View>
-      ) : null}
-
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.conteudo}
@@ -294,7 +384,11 @@ export function ProfessorScreen({
       >
         <NewsBanner />
         <View nativeID="prof-navbar-wrapper" style={styles.navbarWrapper}>
-          <Navbar onPressLogo={onVoltar} onPressExplore={onVoltar} onPressAbout={onVoltar} />
+          <Navbar
+            onPressLogo={onNavigateHome ?? onVoltar}
+            onPressExplore={onNavigateHome ?? onVoltar}
+            onPressAbout={onNavigateHome ?? onVoltar}
+          />
         </View>
 
         {carregando && <SkeletonTelaDetalhes />}
@@ -496,9 +590,13 @@ export function ProfessorScreen({
                       icone={<IconeCapelo tamanho={16} cor={theme.colors.dark} />}
                     />
                     <BlocoMetrica
-                      valor={String(professor.turmas.length).padStart(2, '0')}
+                      valor={String(turmasSemestreAtualCount).padStart(2, '0')}
                       rotulo="TURMAS"
-                      subrotulo="Turmas registradas"
+                      subrotulo={
+                        semestresDisponiveis[0]
+                          ? `Em ${semestresDisponiveis[0]}`
+                          : 'Turmas registradas'
+                      }
                       cor={theme.colors.secondary}
                       icone={<IconeCapelo tamanho={16} cor={theme.colors.dark} />}
                     />
@@ -613,10 +711,10 @@ export function ProfessorScreen({
               </View>
             </View>
 
-            {/* 3. Matérias lecionadas (faixa amarela) + CubeTransition */}
+            {/* 3. Matérias lecionadas (faixa laranja) + CubeTransition */}
             <CubeTransition
               color={theme.colors.white}
-              targetBgColor={theme.colors.warning}
+              targetBgColor="#FF5B24"
               direction="down"
               flipX={false}
             />
@@ -626,8 +724,9 @@ export function ProfessorScreen({
                   tag="02 / DISCIPLINAS"
                   corTag={theme.colors.white}
                   titulo="Matérias que leciona"
-                  subtitulo="Toque em uma disciplina para abrir a ementa, pré-requisitos e todas as turmas."
+                  subtitulo="Toque em uma disciplina para escolher entre as turmas avaliadas deste docente ou a ementa completa."
                   centralizado
+                  temaEscuro
                 />
 
                 {professor.materias.length === 0 ? (
@@ -649,13 +748,30 @@ export function ProfessorScreen({
                         : null,
                     ]}
                   >
-                    {professor.materias.map((m) => (
-                      <CartaoMateriaDocente
-                        key={m.id}
-                        materia={m}
-                        onPress={() => onSelectMateria(m.codigo_materia)}
-                      />
-                    ))}
+                    {professor.materias.map((m) => {
+                      const cod = m.codigo_materia.trim().toUpperCase();
+                      const av = avaliacoesPorMateria.get(cod) ?? null;
+                      const manual = statusManualPorMateria.get(cod) ?? null;
+                      const naturezaRaw = contextoAtivo?.naturezas_curso?.[cod];
+                      const natureza =
+                        naturezaRaw === 'obrigatoria' || naturezaRaw === 'optativa'
+                          ? naturezaRaw
+                          : null;
+                      const turmasMat = turmasPorMateria.get(cod) ?? [];
+                      return (
+                        <CartaoMateriaDocente
+                          key={m.id}
+                          materia={m}
+                          turmasCount={turmasMat.length}
+                          autenticado={autenticado}
+                          avaliacao={av}
+                          concluidaManual={manual?.status === 'concluida'}
+                          naturezaCurso={natureza}
+                          codigosConcluidos={codigosConcluidos}
+                          onPress={() => setMateriaPreview(m)}
+                        />
+                      );
+                    })}
                   </View>
                 )}
               </View>
@@ -663,7 +779,7 @@ export function ProfessorScreen({
 
             {/* 4. Turmas ofertadas (faixa verde + CubeTransition) */}
             <CubeTransition
-              color={theme.colors.warning}
+              color="#FF5B24"
               targetBgColor={theme.colors.secondary}
               direction="down"
               flipX={true}
@@ -674,7 +790,11 @@ export function ProfessorScreen({
                   tag="03 / TURMAS"
                   corTag={theme.colors.white}
                   titulo="Turmas deste docente"
-                  subtitulo="Compare horários, salas e vagas. Clique para abrir a página da disciplina."
+                  subtitulo={
+                    semestreAtivo
+                      ? `Turmas do semestre ${semestreAtivo}. Compare horários, salas e vagas ou alterne o semestre abaixo.`
+                      : 'Compare horários, salas e vagas. Clique para abrir a página da disciplina.'
+                  }
                   temaEscuro
                 />
 
@@ -690,14 +810,14 @@ export function ProfessorScreen({
                     />
                   </View>
 
-                  {semestresDisponiveis.length > 1 ? (
+                  {semestresDisponiveis.length > 0 ? (
                     <View style={styles.chipsSemestre}>
-                      {['todos', ...semestresDisponiveis].map((sem) => {
-                        const ativo = semestreFiltro === sem;
+                      {semestresDisponiveis.map((sem) => {
+                        const ativo = semestreAtivo === sem;
                         return (
                           <Pressable
                             key={sem}
-                            onPress={() => setSemestreFiltro(sem)}
+                            onPress={() => setSemestreSelecionado(sem)}
                             style={[styles.chipSemestre, ativo && styles.chipSemestreAtivo]}
                           >
                             <Text
@@ -706,7 +826,7 @@ export function ProfessorScreen({
                                 ativo && styles.textoChipSemestreAtivo,
                               ]}
                             >
-                              {sem === 'todos' ? 'Todos' : sem}
+                              {sem}
                             </Text>
                           </Pressable>
                         );
@@ -738,7 +858,13 @@ export function ProfessorScreen({
                       <CartaoTurmaProf
                         key={t.id}
                         turma={t}
-                        onAbrirMateria={() => onSelectMateria(t.materia.codigo_materia)}
+                        onAbrirTurma={() =>
+                          abrirTurmaDoDocente(
+                            t.materia.codigo_materia,
+                            t.id,
+                            t.materia.nivel_de_ensino,
+                          )
+                        }
                       />
                     ))}
                   </View>
@@ -758,6 +884,54 @@ export function ProfessorScreen({
         <View style={styles.espacador} />
         <Footer />
       </ScrollView>
+
+      {/* Modal de escolha rápida para disciplina do docente */}
+      {professor ? (
+        <PreviewMateriaDocenteModal
+          materia={materiaPreview}
+          professorNome={nomeFormatado}
+          turmasNaMateria={
+            materiaPreview
+              ? turmasPorMateria.get(materiaPreview.codigo_materia.trim().toUpperCase()) ?? []
+              : []
+          }
+          autenticado={autenticado}
+          statusAvaliacao={
+            materiaPreview
+              ? avaliacoesPorMateria.get(materiaPreview.codigo_materia.trim().toUpperCase()) ?? null
+              : null
+          }
+          concluidaManual={
+            materiaPreview
+              ? statusManualPorMateria.get(materiaPreview.codigo_materia.trim().toUpperCase())
+                  ?.status === 'concluida'
+              : false
+          }
+          naturezaCurso={
+            materiaPreview
+              ? (() => {
+                  const nat =
+                    contextoAtivo?.naturezas_curso?.[
+                      materiaPreview.codigo_materia.trim().toUpperCase()
+                    ];
+                  return nat === 'obrigatoria' || nat === 'optativa' ? nat : null;
+                })()
+              : null
+          }
+          codigosConcluidos={codigosConcluidos}
+          salvandoCodigo={salvandoStatusCodigo}
+          onAlternarConcluida={handleAlternarConcluida}
+          onAbrirTurmasDocente={() => {
+            if (!materiaPreview) return;
+            const cod = materiaPreview.codigo_materia;
+            const turmasMat = turmasPorMateria.get(cod.trim().toUpperCase()) ?? [];
+            abrirTurmaDoDocente(cod, turmasMat[0]?.id ?? null, materiaPreview.nivel_de_ensino);
+          }}
+          onAbrirMateria={onSelectMateria}
+          onNavigateLogin={onNavigateLogin}
+          onClose={() => setMateriaPreview(null)}
+        />
+      ) : null}
 
       {/* Modal com foto expandida do docente */}
       {professor ? (
@@ -897,40 +1071,126 @@ function CartaoComentario({
 
 function CartaoMateriaDocente({
   materia,
+  turmasCount,
+  autenticado,
+  avaliacao,
+  concluidaManual,
+  naturezaCurso,
+  codigosConcluidos,
   onPress,
 }: {
   materia: MateriaDocente;
+  turmasCount: number;
+  autenticado: boolean;
+  avaliacao: ContextoAvaliacao | null;
+  concluidaManual: boolean;
+  naturezaCurso: 'obrigatoria' | 'optativa' | null;
+  codigosConcluidos: Set<string>;
   onPress: () => void;
 }) {
   const [hover, setHover] = useState(false);
+  const statusAv = avaliacao?.status_aprovacao ?? null;
+  const jaConcluida = statusAv === 'passei' || concluidaManual;
+  const analisePre = avaliarPrerequisitosMateria(
+    materia.pre_requisitos,
+    materia.pre_requisito_arvore,
+    codigosConcluidos,
+  );
+  const faltaPrereqCount =
+    autenticado && !jaConcluida && !statusAv && !analisePre.todosAtendidos
+      ? analisePre.faltantes.length
+      : 0;
+
+  const tintCardStyle =
+    statusAv === 'passei' || (concluidaManual && !statusAv)
+      ? styles.materiaCardAprovada
+      : statusAv === 'reprovei'
+        ? styles.materiaCardReprovada
+        : statusAv === 'tranquei'
+          ? styles.materiaCardTrancada
+          : null;
+
   return (
     <Pressable
       onPress={onPress}
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
-      style={[styles.materiaCard, hover && styles.materiaCardHover]}
-      accessibilityRole="link"
+      style={[
+        styles.materiaCard,
+        tintCardStyle,
+        hover && styles.materiaCardHover,
+      ]}
+      accessibilityRole="button"
     >
-      <View style={styles.materiaCodigoPill}>
-        <Text style={styles.materiaCodigoTexto}>{materia.codigo_materia}</Text>
+      <View style={styles.materiaBadgesRow}>
+        <View style={styles.materiaCodigoPill}>
+          <Text style={styles.materiaCodigoTexto}>{materia.codigo_materia}</Text>
+        </View>
+        {naturezaCurso ? (
+          <View
+            style={[
+              styles.materiaChip,
+              naturezaCurso === 'obrigatoria'
+                ? styles.materiaChipObrigatoria
+                : styles.materiaChipOptativa,
+            ]}
+          >
+            <Text style={styles.materiaChipTxt}>
+              {naturezaCurso === 'obrigatoria' ? 'OBRIGATÓRIA' : 'OPTATIVA'}
+            </Text>
+          </View>
+        ) : null}
+        {statusAv === 'passei' ? (
+          <View style={[styles.materiaChip, styles.materiaChipVerde]}>
+            <Text style={[styles.materiaChipTxt, { color: '#065F46' }]}>✓ Aprovada</Text>
+          </View>
+        ) : statusAv === 'reprovei' ? (
+          <View style={[styles.materiaChip, styles.materiaChipVermelho]}>
+            <Text style={[styles.materiaChipTxt, { color: '#991B1B' }]}>✕ Reprovada</Text>
+          </View>
+        ) : statusAv === 'tranquei' ? (
+          <View style={[styles.materiaChip, styles.materiaChipAmarelo]}>
+            <Text style={[styles.materiaChipTxt, { color: '#92400E' }]}>⏸ Trancada</Text>
+          </View>
+        ) : concluidaManual ? (
+          <View style={[styles.materiaChip, styles.materiaChipVerde]}>
+            <Text style={[styles.materiaChipTxt, { color: '#065F46' }]}>✓ Cursada</Text>
+          </View>
+        ) : null}
+        {avaliacao ? (
+          <View style={[styles.materiaChip, styles.materiaChipAvaliada]}>
+            <Text style={[styles.materiaChipTxt, { color: '#92400E' }]}>★ Já avaliada</Text>
+          </View>
+        ) : null}
+        {faltaPrereqCount > 0 ? (
+          <View style={[styles.materiaChip, styles.materiaChipPrereq]}>
+            <Text style={[styles.materiaChipTxt, { color: '#92400E' }]}>
+              {`🔒 Falta pré-req (${faltaPrereqCount})`}
+            </Text>
+          </View>
+        ) : null}
       </View>
+
       <Text style={styles.materiaNome} numberOfLines={2}>
         {formatarNomeProfessor(materia.nome)}
       </Text>
       <Text style={styles.materiaMeta}>
         {materia.creditos} créditos · {materia.carga_horaria}h
+        {turmasCount > 0
+          ? ` · ${turmasCount} ${turmasCount === 1 ? 'turma' : 'turmas'} com este docente`
+          : ''}
       </Text>
-      <Text style={styles.materiaLink}>Ver matéria →</Text>
+      <Text style={styles.materiaLink}>Ver opções →</Text>
     </Pressable>
   );
 }
 
 function CartaoTurmaProf({
   turma,
-  onAbrirMateria,
+  onAbrirTurma,
 }: {
   turma: TurmaDocente;
-  onAbrirMateria: () => void;
+  onAbrirTurma: () => void;
 }) {
   return (
     <CartaoTurmaUnificado
@@ -942,9 +1202,9 @@ function CartaoTurmaProf({
       vagasOcupadas={turma.vagas_ocupadas}
       tituloTopo={turma.materia.codigo_materia}
       subtituloTopo={formatarNomeProfessor(turma.materia.nome)}
-      acaoLabel="Abrir matéria →"
-      onPressCard={onAbrirMateria}
-      onPressAcao={onAbrirMateria}
+      acaoLabel="Ver turma e avaliações →"
+      onPressCard={onAbrirTurma}
+      onPressAcao={onAbrirTurma}
     />
   );
 }
@@ -1499,7 +1759,7 @@ const styles = StyleSheet.create({
   },
   faixaAmarela: {
     width: '100%',
-    backgroundColor: theme.colors.warning,
+    backgroundColor: '#FF5B24',
     borderTopWidth: 2,
     borderBottomWidth: 2,
     borderColor: theme.colors.dark,
@@ -1523,6 +1783,64 @@ const styles = StyleSheet.create({
   },
   materiaCardHover: {
     transform: [{ translateY: -3 }],
+  },
+  materiaCardAprovada: {
+    backgroundColor: '#ECFDF5',
+    borderColor: theme.colors.secondary,
+  },
+  materiaCardReprovada: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#DC2626',
+  },
+  materiaCardTrancada: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#D97706',
+  },
+  materiaBadgesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  materiaChip: {
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 3,
+    backgroundColor: theme.colors.white,
+  },
+  materiaChipObrigatoria: {
+    backgroundColor: '#DBEAFE',
+  },
+  materiaChipOptativa: {
+    backgroundColor: '#EDE9FE',
+  },
+  materiaChipVerde: {
+    backgroundColor: '#D1FAE5',
+    borderColor: theme.colors.secondary,
+  },
+  materiaChipVermelho: {
+    backgroundColor: '#FEE2E2',
+    borderColor: '#DC2626',
+  },
+  materiaChipAmarelo: {
+    backgroundColor: '#FEF3C7',
+    borderColor: '#D97706',
+  },
+  materiaChipAvaliada: {
+    backgroundColor: '#FEF9C3',
+    borderColor: '#CA8A04',
+  },
+  materiaChipPrereq: {
+    backgroundColor: '#FFEDD5',
+    borderColor: '#D97706',
+  },
+  materiaChipTxt: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: theme.colors.dark,
+    letterSpacing: 0.3,
   },
   materiaCodigoPill: {
     alignSelf: 'flex-start',

@@ -50,6 +50,7 @@ export function BotaoReacaoAnimado({
   onPress,
 }: BotaoReacaoAnimadoProps) {
   const reducedMotion = useReducedMotion();
+  const useNative = Platform.OS !== 'web';
   const [hovered, setHovered] = useState(false);
 
   const [iconScale] = useState(() => new Animated.Value(1));
@@ -90,13 +91,13 @@ export function BotaoReacaoAnimado({
         toValue: 1.28,
         duration: 130,
         easing: curva.mola,
-        useNativeDriver: true,
+        useNativeDriver: useNative,
       }),
       Animated.timing(countPop, {
         toValue: 1,
         duration: 180,
         easing: curva.saida,
-        useNativeDriver: true,
+        useNativeDriver: useNative,
       }),
     ]);
 
@@ -104,7 +105,7 @@ export function BotaoReacaoAnimado({
       toValue: 1,
       duration: 420,
       easing: curva.saida,
-      useNativeDriver: true,
+      useNativeDriver: useNative,
     });
 
     if (ehLike) {
@@ -114,25 +115,25 @@ export function BotaoReacaoAnimado({
             toValue: 0.72,
             duration: 70,
             easing: curva.padrao,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
           Animated.timing(iconScale, {
             toValue: 1.42,
             duration: 150,
             easing: curva.mola,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
           Animated.timing(iconScale, {
             toValue: 0.94,
             duration: 85,
             easing: curva.padrao,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
           Animated.timing(iconScale, {
             toValue: 1,
             duration: 95,
             easing: curva.saida,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
         ]),
         Animated.sequence([
@@ -140,19 +141,19 @@ export function BotaoReacaoAnimado({
             toValue: -20,
             duration: 140,
             easing: curva.mola,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
           Animated.timing(iconRotate, {
             toValue: 8,
             duration: 110,
             easing: curva.padrao,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
           Animated.timing(iconRotate, {
             toValue: 0,
             duration: 110,
             easing: curva.saida,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
         ]),
         Animated.sequence([
@@ -160,13 +161,13 @@ export function BotaoReacaoAnimado({
             toValue: -5,
             duration: 140,
             easing: curva.mola,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
           Animated.timing(iconTranslateY, {
             toValue: 0,
             duration: 180,
             easing: curva.saida,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
         ]),
         Animated.sequence([
@@ -174,13 +175,13 @@ export function BotaoReacaoAnimado({
             toValue: 1.09,
             duration: 130,
             easing: curva.mola,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
           Animated.timing(pillScale, {
             toValue: 1,
             duration: 180,
             easing: curva.saida,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
         ]),
         animContagem,
@@ -195,19 +196,19 @@ export function BotaoReacaoAnimado({
             toValue: 0.78,
             duration: 65,
             easing: curva.padrao,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
           Animated.timing(iconScale, {
             toValue: 1.32,
             duration: 135,
             easing: curva.mola,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
           Animated.timing(iconScale, {
             toValue: 1,
             duration: 160,
             easing: curva.saida,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
         ]),
         Animated.sequence([
@@ -215,25 +216,25 @@ export function BotaoReacaoAnimado({
             toValue: 18,
             duration: 85,
             easing: curva.padrao,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
           Animated.timing(iconRotate, {
             toValue: -14,
             duration: 85,
             easing: curva.padrao,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
           Animated.timing(iconRotate, {
             toValue: 8,
             duration: 75,
             easing: curva.padrao,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
           Animated.timing(iconRotate, {
             toValue: 0,
             duration: 85,
             easing: curva.saida,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
         ]),
         Animated.sequence([
@@ -241,20 +242,20 @@ export function BotaoReacaoAnimado({
             toValue: 4,
             duration: 120,
             easing: curva.mola,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
           Animated.timing(iconTranslateY, {
             toValue: 0,
             duration: 170,
             easing: curva.saida,
-            useNativeDriver: true,
+            useNativeDriver: useNative,
           }),
         ]),
         Animated.sequence([
-          Animated.timing(pillShakeX, { toValue: -4, duration: 55, useNativeDriver: true }),
-          Animated.timing(pillShakeX, { toValue: 4, duration: 60, useNativeDriver: true }),
-          Animated.timing(pillShakeX, { toValue: -2, duration: 55, useNativeDriver: true }),
-          Animated.timing(pillShakeX, { toValue: 0, duration: 65, useNativeDriver: true }),
+          Animated.timing(pillShakeX, { toValue: -4, duration: 55, useNativeDriver: useNative }),
+          Animated.timing(pillShakeX, { toValue: 4, duration: 60, useNativeDriver: useNative }),
+          Animated.timing(pillShakeX, { toValue: -2, duration: 55, useNativeDriver: useNative }),
+          Animated.timing(pillShakeX, { toValue: 0, duration: 65, useNativeDriver: useNative }),
         ]),
         animContagem,
         animBurst,
@@ -271,13 +272,13 @@ export function BotaoReacaoAnimado({
         toValue: 0.82,
         duration: 85,
         easing: curva.padrao,
-        useNativeDriver: true,
+        useNativeDriver: useNative,
       }),
       Animated.timing(iconScale, {
         toValue: 1,
         duration: 130,
         easing: curva.saida,
-        useNativeDriver: true,
+        useNativeDriver: useNative,
       }),
     ]).start();
   };

@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { CheckCircle2, RotateCcw } from 'lucide-react-native';
 import { CartoonButton } from '../../../components/CartoonButton';
 import { theme } from '../../../constants/theme';
 import type { MateriaDetalhe } from '../../../types/materia';
@@ -109,6 +110,8 @@ interface CabecalhoMateriaProps {
   materia: MateriaDetalhe;
   secaoAtiva?: SecaoMateria;
   mostrarTurmas?: boolean;
+  statusMateriaAluno?: 'avaliada' | 'cursada' | 'nao_feita';
+  onAbrirJaFiz?: () => void;
   onVoltar?: () => void;
   onRolarParaSecao?: (secao: SecaoMateria) => void;
 }
@@ -117,6 +120,8 @@ export function CabecalhoMateria({
   materia,
   secaoAtiva = 'ementa',
   mostrarTurmas = true,
+  statusMateriaAluno = 'nao_feita',
+  onAbrirJaFiz,
   onVoltar,
   onRolarParaSecao,
 }: CabecalhoMateriaProps) {
@@ -270,6 +275,45 @@ export function CabecalhoMateria({
                 corTexto={theme.colors.white}
                 icone={<IconeCapelo tamanho={16} cor={theme.colors.white} />}
               />
+
+              {onAbrirJaFiz ? (
+                statusMateriaAluno === 'avaliada' ? (
+                  <CartoonButton
+                    variant="primary"
+                    size="md"
+                    fullWidth
+                    leftIcon={
+                      <RotateCcw size={15} color={theme.colors.white} strokeWidth={2.6} />
+                    }
+                    onPress={onAbrirJaFiz}
+                  >
+                    REFAZER AVALIAÇÃO
+                  </CartoonButton>
+                ) : statusMateriaAluno === 'cursada' ? (
+                  <CartoonButton
+                    variant="primary"
+                    size="md"
+                    fullWidth
+                    leftIcon={
+                      <CheckCircle2 size={15} color={theme.colors.white} strokeWidth={2.5} />
+                    }
+                    showSlideArrow
+                    onPress={onAbrirJaFiz}
+                  >
+                    JÁ CURSEI · AVALIAR
+                  </CartoonButton>
+                ) : (
+                  <CartoonButton
+                    variant="primary"
+                    size="md"
+                    fullWidth
+                    showSlideArrow
+                    onPress={onAbrirJaFiz}
+                  >
+                    JÁ FIZ ESTA MATÉRIA
+                  </CartoonButton>
+                )
+              ) : null}
             </View>
           </View>
 
