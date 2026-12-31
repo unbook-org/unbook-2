@@ -54,14 +54,22 @@ export interface CircularRevealModalProps {
   color: string;
   onClose: () => void;
   children: React.ReactNode;
-  /** 'slide' (padrão) ou 'flip' (giro 3D do crachá) */
-  contentAnimation?: 'slide' | 'flip';
+  /** 'fade' (padrão suave), 'slide' ou 'flip' (giro 3D do crachá) */
+  contentAnimation?: 'fade' | 'slide' | 'flip';
   /** Largura máxima do conteúdo dentro do modal */
   contentMaxWidth?: number;
   /** Posição/dimensão do card original na tela para expandir como extensão dele */
   originRect?: OriginRect | null;
   /** Rótulo exibido ao lado do botão fechar fixo no canto superior direito */
   headerLabel?: string;
+  /** Conteúdo opcional fixo no canto superior esquerdo da prévia */
+  topLeftSlot?: React.ReactNode;
+  /** Conteúdo opcional centralizado na barra superior da prévia */
+  topCenterSlot?: React.ReactNode;
+  /** Elemento extra exibido antes do rótulo e botão fechar no canto superior direito */
+  topRightExtra?: React.ReactNode;
+  /** Faz o conteúdo ocupar toda a altura útil da prévia */
+  fullHeight?: boolean;
   /** Exibe marca d'água animada com a logo do UnBook repetida no fundo */
   showPattern?: boolean;
   /** Cor da logo na marca d'água de fundo */
@@ -77,10 +85,14 @@ export function CircularRevealModal({
   color,
   onClose,
   children,
-  contentAnimation = 'slide',
+  contentAnimation = 'fade',
   contentMaxWidth = 760,
   originRect = null,
   headerLabel,
+  topLeftSlot,
+  topCenterSlot,
+  topRightExtra,
+  fullHeight = false,
   showPattern = true,
   patternColor = '#1F1F1F',
 }: CircularRevealModalProps) {
@@ -236,17 +248,29 @@ export function CircularRevealModal({
             },
           ],
         }
-      : {
-          opacity: contentAnim,
-          transform: [
-            {
-              translateY: contentAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [18, 0],
-              }),
-            },
-          ],
-        };
+      : contentAnimation === 'slide'
+        ? {
+            opacity: contentAnim,
+            transform: [
+              {
+                translateY: contentAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [18, 0],
+                }),
+              },
+            ],
+          }
+        : {
+            opacity: contentAnim,
+            transform: [
+              {
+                scale: contentAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.975, 1],
+                }),
+              },
+            ],
+          };
 
   return (
     <Modal
@@ -322,27 +346,40 @@ export function CircularRevealModal({
           ) : null}
         </View>
 
-        {/* Barra fixa no canto superior direito da tela */}
-        {headerLabel ? (
+        {/* Barra superior unificada (esquerda + centro + direita) */}
+        {headerLabel || topLeftSlot || topCenterSlot || topRightExtra ? (
           <Animated.View
             style={[
-              styles.topRightCornerBar,
-              isMobile && styles.topRightCornerBarMobile,
+              styles.topHeaderBar,
+              isMobile && styles.topHeaderBarMobile,
               { opacity: contentAnim },
             ]}
           >
-            <Text style={styles.topRightLabel}>{headerLabel}</Text>
-            <Pressable
-              onPress={fecharComAnimacao}
-              style={({ pressed }) => [
-                styles.topRightCloseBtn,
-                pressed && styles.topRightCloseBtnPressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Fechar prévia"
-            >
-              <Text style={styles.topRightCloseTxt}>✕</Text>
-            </Pressable>
+            <View style={styles.topHeaderLeft}>{topLeftSlot}</View>
+
+            {topCenterSlot && !isMobile ? (
+              <View style={styles.topHeaderCenter}>{topCenterSlot}</View>
+            ) : null}
+
+            <View style={styles.topHeaderRight}>
+              {topRightExtra}
+              {headerLabel && !(isMobile && topLeftSlot) ? (
+                <Text style={styles.topRightLabel}>{headerLabel}</Text>
+              ) : null}
+              {headerLabel ? (
+                <Pressable
+                  onPress={fecharComAnimacao}
+                  style={({ pressed }) => [
+                    styles.topRightCloseBtn,
+                    pressed && styles.topRightCloseBtnPressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Fechar prévia"
+                >
+                  <Text style={styles.topRightCloseTxt}>✕</Text>
+                </Pressable>
+              ) : null}
+            </View>
           </Animated.View>
         ) : null}
 
@@ -351,7 +388,13 @@ export function CircularRevealModal({
           style={styles.scroll}
           contentContainerStyle={[
             styles.scrollContent,
-            headerLabel ? { paddingTop: isMobile ? 64 : 60 } : null,
+            headerLabel || topLeftSlot || topCenterSlot
+              ? {
+                  paddingTop: isMobile ? 64 : 68,
+                  paddingBottom: isMobile ? 56 : 68,
+                }
+              : null,
+            fullHeight ? styles.scrollContentFullHeight : null,
             originRect
               ? {
                   justifyContent: 'flex-start',
@@ -365,6 +408,7 @@ export function CircularRevealModal({
           <Animated.View
             style={[
               styles.contentCardWrap,
+              fullHeight ? styles.contentCardWrapFullHeight : null,
               { maxWidth: contentMaxWidth },
               contentAnimatedStyle,
             ]}
@@ -416,6 +460,10 @@ const styles = StyleSheet.create({
     paddingVertical: 32,
     paddingHorizontal: 18,
   },
+  scrollContentFullHeight: {
+    justifyContent: 'space-between',
+    paddingBottom: 24,
+  },
   backdropDismiss: {
     position: 'absolute',
     top: 0,
@@ -428,6 +476,10 @@ const styles = StyleSheet.create({
     maxWidth: 760,
     alignSelf: 'center',
     zIndex: 2,
+  },
+  contentCardWrapFullHeight: {
+    flex: 1,
+    justifyContent: 'space-between',
   },
   patternLayer: {
     position: 'absolute',
@@ -442,20 +494,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  topRightCornerBar: {
+  topHeaderBar: {
     position: 'absolute',
-    top: 20,
+    top: 18,
+    left: 24,
     right: 24,
     zIndex: 30,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-  },
-  topRightCornerBarMobile: {
-    top: 12,
-    left: 16,
-    right: 16,
     justifyContent: 'space-between',
+    gap: 12,
+  },
+  topHeaderBarMobile: {
+    top: 12,
+    left: 14,
+    right: 14,
+    gap: 8,
+  },
+  topHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
+  },
+  topHeaderCenter: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  topHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
   },
   topRightLabel: {
     fontSize: 10.5,

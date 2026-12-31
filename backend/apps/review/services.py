@@ -441,8 +441,12 @@ def criar_ou_atualizar_avaliacao(user, payload: CriarAvaliacaoIn) -> CriarAvalia
     professor = None
     if payload.professor_slug and payload.professor_slug.strip():
         professor = Professor.objects.filter(slug=payload.professor_slug.strip()).first()
-    if professor is None and turma is not None and turma.professor_id is not None:
-        professor = turma.professor
+    if professor is None and turma is not None:
+        professor = (
+            turma.professor
+            if turma.professor_id is not None
+            else turma.professores.first()
+        )
 
     resultado = (payload.resultado or "passei").strip().lower()
     if resultado not in RESULTADOS_VALIDOS:
@@ -616,8 +620,12 @@ def criar_comentario_turma(
     professor = None
     if payload.professor_slug and payload.professor_slug.strip():
         professor = Professor.objects.filter(slug=payload.professor_slug.strip()).first()
-    if professor is None and turma is not None and turma.professor_id is not None:
-        professor = turma.professor
+    if professor is None and turma is not None:
+        professor = (
+            turma.professor
+            if turma.professor_id is not None
+            else turma.professores.first()
+        )
 
     texto = (payload.texto or "").strip()
     gif_id = _normalizar_gif_id(payload.gif_id)
@@ -1012,6 +1020,7 @@ def denunciar_resposta_avaliacao(
 
     DenunciaComentario.objects.update_or_create(
         avaliacao=None,
+        comentario=None,
         resposta=resp,
         hash_denunciante=hash_denunciante,
         defaults={"motivo": motivo, "detalhe": detalhe},

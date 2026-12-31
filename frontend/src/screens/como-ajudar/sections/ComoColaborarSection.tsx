@@ -8,6 +8,8 @@ import {
   Platform,
   useWindowDimensions,
 } from 'react-native';
+import { ExternalLink } from 'lucide-react-native';
+import { CartoonButton } from '../../../components/CartoonButton';
 import { NotebookBackground } from '../../../components/NotebookBackground';
 
 interface ComoColaborarSectionProps {
@@ -119,29 +121,31 @@ export function ComoColaborarSection({
             </Text>
 
             <View style={styles.devActionsRow}>
-              <Pressable
-                accessibilityRole="button"
+              <CartoonButton
+                variant="dark"
+                size="md"
+                rightIcon={<ExternalLink size={15} color="#FFFFFF" strokeWidth={2.4} />}
                 accessibilityLabel="Abrir repositório no GitHub"
                 onPress={() =>
                   handleOpenUrl('https://github.com/unbook-org/unbook-2')
                 }
-                style={styles.devBtnGithub}
               >
-                <Text style={styles.devBtnGithubText}>REPOSITÓRIO NO GITHUB ↗</Text>
-              </Pressable>
+                REPOSITÓRIO NO GITHUB
+              </CartoonButton>
 
-              <Pressable
-                accessibilityRole="button"
+              <CartoonButton
+                variant="primary"
+                size="md"
+                rightIcon={<ExternalLink size={15} color="#FFFFFF" strokeWidth={2.4} />}
                 accessibilityLabel="Entrar no servidor do Discord"
                 onPress={() =>
                   onPressDiscord
                     ? onPressDiscord()
                     : handleOpenUrl('https://discord.gg/unbook')
                 }
-                style={styles.devBtnDiscord}
               >
-                <Text style={styles.devBtnDiscordText}>DISCORD DA COMUNIDADE ↗</Text>
-              </Pressable>
+                DISCORD DA COMUNIDADE
+              </CartoonButton>
             </View>
 
             <View style={styles.techPillsRow}>

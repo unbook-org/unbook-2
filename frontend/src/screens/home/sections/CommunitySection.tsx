@@ -166,10 +166,61 @@ const CUBOS_FONTES: Record<number, SourceCube> = {
   },
 };
 
+const CUBOS_FONTES_MOBILE: Record<number, SourceCube> = {
+  0: {
+    bg: '#1877F2',
+    fg: '#FFFFFF',
+    label: 'Facebook',
+    fonte: 'Grupos do Facebook UnB',
+    detalhe: 'Relatos históricos extraídos via Playwright',
+    tipo: 'fb',
+  },
+  3: {
+    bg: '#25D366',
+    fg: '#FFFFFF',
+    label: 'WhatsApp',
+    fonte: 'Grupos de WhatsApp',
+    detalhe: 'Dicas e opiniões de turmas anteriores',
+    tipo: 'wa',
+  },
+  4: {
+    bg: '#FAE100',
+    fg: '#1F1F1F',
+    label: 'Planilhas',
+    fonte: 'Planilhas da Comunidade',
+    detalhe: 'Registros antigos organizados por curso',
+    tipo: 'sheets',
+  },
+  8: {
+    bg: '#1349EB',
+    fg: '#FFFFFF',
+    label: 'SIGAA',
+    fonte: 'SIGAA Oficial UnB',
+    detalhe: 'Docentes, turmas e horários sincronizados',
+    tipo: 'sigaa',
+  },
+  9: {
+    bg: '#FE4141',
+    fg: '#FFFFFF',
+    label: 'UnBook 1.0',
+    fonte: 'Formulário Histórico',
+    detalhe: 'Base original migrada para o UnBook 2.0',
+    tipo: 'legacy',
+  },
+  12: {
+    bg: '#25D366',
+    fg: '#FFFFFF',
+    label: 'WhatsApp',
+    fonte: 'Mensagens de Turmas',
+    detalhe: 'Experiências reais sobre provas e listas',
+    tipo: 'wa',
+  },
+};
+
 const FILEIRAS_DESKTOP = [9, 11, 11, 10, 7];
 const FILEIRAS_MOBILE = [4, 5, 4];
 
-const CENTRO_DESKTOP = 20; // centro da 3ª fileira (7+9+4)
+const CENTRO_DESKTOP = 20; // centro da 3ª fileira (9+11+5-1 -> 20 na grade 9+11+11)
 const CENTRO_MOBILE = 6; // centro da 2ª fileira (4+2)
 
 export function CommunitySection() {
@@ -180,13 +231,19 @@ export function CommunitySection() {
 
   const fileiras = isMobile ? FILEIRAS_MOBILE : FILEIRAS_DESKTOP;
   const centro = isMobile ? CENTRO_MOBILE : CENTRO_DESKTOP;
+  const mapaFontes = isMobile ? CUBOS_FONTES_MOBILE : CUBOS_FONTES;
 
-  const infoAtiva = hoveredIdx !== null ? CUBOS_FONTES[hoveredIdx] : null;
+  const mobileCubeGap = 8;
+  const mobileAvailW = Math.max(260, width - 32);
+  const mobileCubeSize = Math.min(52, Math.floor((mobileAvailW - mobileCubeGap * 4 - 8) / 5));
+  const mobileCenterSize = mobileCubeSize + 8;
+
+  const infoAtiva = hoveredIdx !== null ? mapaFontes[hoveredIdx] : null;
 
   let globalCursor = 0;
 
   return (
-    <View ref={sectionRef} style={styles.section}>
+    <View ref={sectionRef} style={[styles.section, isMobile && styles.sectionMobile]}>
       <View style={styles.container}>
         <View style={styles.headerBlock}>
           <View style={styles.badge}>
@@ -196,32 +253,62 @@ export function CommunitySection() {
             Opiniões espalhadas pelo campus.{'\n'}
             <Text style={styles.titleHighlight}>Centralizadas em uma única avaliação.</Text>
           </Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.subtitle, isMobile && styles.subtitleMobile]}>
             Unificamos relatos do Facebook, WhatsApp, planilhas antigas e avaliações diretas da comunidade no UnBook.
           </Text>
         </View>
 
-        {/* Grade orgânica com quantidade variada de cubos por fileira (7, 9, 8, 9, 7) */}
-        <View style={styles.cubesRowsWrap}>
+        {/* Grade orgânica com quantidade variada de cubos por fileira */}
+        <View style={[styles.cubesRowsWrap, isMobile && { gap: mobileCubeGap }]}>
           {fileiras.map((qtd, rowIdx) => {
             const rowIndices = Array.from({ length: qtd }, () => globalCursor++);
             return (
-              <View key={rowIdx} style={styles.cubeRow}>
+              <View
+                key={rowIdx}
+                style={[
+                  styles.cubeRow,
+                  isMobile && styles.cubeRowMobile,
+                  isMobile && { gap: mobileCubeGap },
+                ]}
+              >
                 {rowIndices.map((idx) => {
                   if (idx === centro) {
                     return (
-                      <View key={idx} style={styles.centerUnbookCube}>
-                        <UnbookLogo width={58} showBadge={false} />
+                      <View
+                        key={idx}
+                        style={[
+                          styles.centerUnbookCube,
+                          isMobile && {
+                            width: mobileCenterSize,
+                            height: mobileCenterSize,
+                            borderRadius: 12,
+                          },
+                        ]}
+                      >
+                        <UnbookLogo
+                          width={isMobile ? Math.round(mobileCenterSize * 0.78) : 58}
+                          showBadge={false}
+                        />
                       </View>
                     );
                   }
 
-                  const source = CUBOS_FONTES[idx];
+                  const source = mapaFontes[idx];
                   const ativo = hoveredIdx === idx;
+                  const mobileCubeDim = isMobile
+                    ? {
+                        width: mobileCubeSize,
+                        height: mobileCubeSize,
+                        borderRadius: 10,
+                      }
+                    : null;
 
                   if (!source) {
                     return (
-                      <View key={idx} style={[styles.cube, styles.cubeEmpty]}>
+                      <View
+                        key={idx}
+                        style={[styles.cube, styles.cubeEmpty, mobileCubeDim]}
+                      >
                         <UserCubeIcon color="#94A3B8" />
                       </View>
                     );
@@ -236,6 +323,7 @@ export function CommunitySection() {
                       style={[
                         styles.cube,
                         styles.cubeSource,
+                        mobileCubeDim,
                         { backgroundColor: source.bg },
                         ativo && styles.cubeSourceActive,
                       ]}
@@ -297,6 +385,10 @@ const styles = StyleSheet.create({
     paddingVertical: 76,
     paddingHorizontal: 24,
   },
+  sectionMobile: {
+    paddingVertical: 52,
+    paddingHorizontal: 16,
+  },
   container: {
     maxWidth: 1120,
     width: '100%',
@@ -346,6 +438,10 @@ const styles = StyleSheet.create({
     maxWidth: 620,
     lineHeight: 21,
   },
+  subtitleMobile: {
+    fontSize: 13.5,
+    lineHeight: 20,
+  },
   cubesRowsWrap: {
     width: '100%',
     alignItems: 'center',
@@ -358,6 +454,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     flexWrap: 'wrap',
+  },
+  cubeRowMobile: {
+    flexWrap: 'nowrap',
+    maxWidth: '100%',
   },
   cube: {
     width: 64,

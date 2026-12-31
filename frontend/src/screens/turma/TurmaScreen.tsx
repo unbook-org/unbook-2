@@ -65,7 +65,10 @@ export interface TurmaScreenProps {
   nivel: NivelEnsino;
   professorSlug?: string | null;
   turmaInicialId?: string | null;
+  abrirAvaliacaoInicial?: boolean;
+  semestreInicial?: string | null;
   onVoltarParaMateria: () => void;
+  onNavigateHome?: () => void;
   onSelectProfessor?: (slug: string, origemNome?: string) => void;
   onNavigateGrade?: () => void;
   onNavigateLogin?: () => void;
@@ -146,7 +149,10 @@ export function TurmaScreen({
   nivel,
   professorSlug,
   turmaInicialId,
+  abrirAvaliacaoInicial = false,
+  semestreInicial = null,
   onVoltarParaMateria,
+  onNavigateHome,
   onSelectProfessor,
   onNavigateGrade,
   onNavigateLogin,
@@ -155,7 +161,10 @@ export function TurmaScreen({
   const { autenticado, token, notificarUnbookins } = useAuth();
   const scrollRef = useRef<ScrollView>(null);
   const [tentativa, setTentativa] = useState(0);
-  const [modalAvaliacaoAberto, setModalAvaliacaoAberto] = useState(false);
+  const [modalAvaliacaoAberto, setModalAvaliacaoAberto] = useState(() =>
+    Boolean(abrirAvaliacaoInicial && autenticado),
+  );
+  const [jaAvaliou, setJaAvaliou] = useState(false);
   const [erroAvaliacao, setErroAvaliacao] = useState<string | null>(null);
 
   const irParaLogin = () => {
@@ -206,8 +215,23 @@ export function TurmaScreen({
   const [emojiContagens, setEmojiContagens] = useState<Record<string, number>>(EMOJI_CONTAGENS_VAZIAS);
   const [palavrasChave, setPalavrasChave] = useState<string[]>([]);
   const [comentarios, setComentarios] = useState<AvaliacaoTurmaComentario[]>([]);
+  const [resumoChave, setResumoChave] = useState<string>('');
 
-  const aplicarResumoTurma = (resumo: ResumoTurmaAvaliacoes) => {
+  const chaveResumoAtual = `${materia?.id ?? ''}|${professorSlug ?? ''}`;
+  const resumoSincronizado = Boolean(materia?.id) && resumoChave === chaveResumoAtual;
+
+  const indicadoresAtuais = resumoSincronizado ? indicadores : INDICADORES_VAZIOS;
+  const resultadosAtuais = resumoSincronizado ? resultados : RESULTADOS_VAZIOS;
+  const desfechosAtuais = resumoSincronizado ? desfechosPorSemestre : [];
+  const emojiPrincipalAtual = resumoSincronizado ? emojiPrincipal : '😎';
+  const emojiContagensAtuais = resumoSincronizado ? emojiContagens : EMOJI_CONTAGENS_VAZIAS;
+  const palavrasChaveAtuais = resumoSincronizado ? palavrasChave : [];
+  const comentariosAtuais = resumoSincronizado ? comentarios : [];
+  const jaAvaliouAtual = resumoSincronizado && jaAvaliou;
+
+  const aplicarResumoTurma = (resumo: ResumoTurmaAvaliacoes, chave?: string) => {
+    if (chave) setResumoChave(chave);
+    setJaAvaliou(Boolean(resumo.ja_avaliou));
     setEmojiPrincipal(resumo.emoji_principal || '😎');
     setEmojiContagens(resumo.emoji_contagens);
     setResultados(resumo.resultados);
@@ -255,13 +279,23 @@ export function TurmaScreen({
     if (!materia?.id) return;
     const controller = new AbortController();
     let ativo = true;
+    const chaveRequisicao = `${materia.id}|${professorSlug ?? ''}`;
 
     getResumoTurmaAvaliacoes(materia.id, professorSlug, token, controller.signal)
       .then((resumo) => {
-        if (ativo) aplicarResumoTurma(resumo);
+        if (ativo) {
+          setErroAvaliacao(null);
+          aplicarResumoTurma(resumo, chaveRequisicao);
+        }
       })
-      .catch(() => {
-        // mantém estado vazio caso API esteja indisponível
+      .catch((erro) => {
+        if (!ativo) return;
+        if (erro instanceof Error && erro.name === 'AbortError') return;
+        setErroAvaliacao(
+          erro instanceof ApiError
+            ? erro.message
+            : 'Não foi possível carregar avaliações e comentários desta turma.',
+        );
       });
 
     return () => {
@@ -346,7 +380,7 @@ export function TurmaScreen({
         semestre: payload.semestre || semestreBadge,
         nota: payload.nota,
       });
-      aplicarResumoTurma(resp.resumo_turma);
+      aplicarResumoTurma(resp.resumo_turma, chaveResumoAtual);
       if (resp.unbookins_ganhos > 0) {
         notificarUnbookins(
           resp.unbookins_ganhos,
@@ -432,9 +466,12 @@ export function TurmaScreen({
         ),
       );
     } catch (erro) {
-      if (erro instanceof ApiError && erro.status === 400) {
-        setErroAvaliacao(erro.message);
-      }
+      const msg =
+        erro instanceof ApiError
+          ? erro.message
+          : 'Não foi possível registrar sua reação.';
+      setErroAvaliacao(msg);
+      throw new Error(msg);
     }
   };
 
@@ -465,9 +502,12 @@ export function TurmaScreen({
         ),
       );
     } catch (erro) {
-      setErroAvaliacao(
-        erro instanceof ApiError ? erro.message : 'Não foi possível editar o comentário.',
-      );
+      const msg =
+        erro instanceof ApiError
+          ? erro.message
+          : 'Não foi possível editar o comentário.';
+      setErroAvaliacao(msg);
+      throw new Error(msg);
     }
   };
 
@@ -481,9 +521,12 @@ export function TurmaScreen({
       await deletarComentarioApi(token, id);
       setComentarios((prev) => prev.filter((c) => c.id !== id));
     } catch (erro) {
-      setErroAvaliacao(
-        erro instanceof ApiError ? erro.message : 'Não foi possível excluir o comentário.',
-      );
+      const msg =
+        erro instanceof ApiError
+          ? erro.message
+          : 'Não foi possível excluir o comentário.';
+      setErroAvaliacao(msg);
+      throw new Error(msg);
     }
   };
 
@@ -554,9 +597,12 @@ export function TurmaScreen({
         ),
       );
     } catch (erro) {
-      setErroAvaliacao(
-        erro instanceof ApiError ? erro.message : 'Não foi possível enviar a resposta.',
-      );
+      const msg =
+        erro instanceof ApiError
+          ? erro.message
+          : 'Não foi possível enviar a resposta.';
+      setErroAvaliacao(msg);
+      throw new Error(msg);
     }
   };
 
@@ -595,9 +641,12 @@ export function TurmaScreen({
         ),
       );
     } catch (erro) {
-      setErroAvaliacao(
-        erro instanceof ApiError ? erro.message : 'Não foi possível editar a resposta.',
-      );
+      const msg =
+        erro instanceof ApiError
+          ? erro.message
+          : 'Não foi possível editar a resposta.';
+      setErroAvaliacao(msg);
+      throw new Error(msg);
     }
   };
 
@@ -620,9 +669,12 @@ export function TurmaScreen({
         ),
       );
     } catch (erro) {
-      setErroAvaliacao(
-        erro instanceof ApiError ? erro.message : 'Não foi possível excluir a resposta.',
-      );
+      const msg =
+        erro instanceof ApiError
+          ? erro.message
+          : 'Não foi possível excluir a resposta.';
+      setErroAvaliacao(msg);
+      throw new Error(msg);
     }
   };
 
@@ -657,9 +709,12 @@ export function TurmaScreen({
         ),
       );
     } catch (erro) {
-      if (erro instanceof ApiError && erro.status === 400) {
-        setErroAvaliacao(erro.message);
-      }
+      const msg =
+        erro instanceof ApiError
+          ? erro.message
+          : 'Não foi possível registrar sua reação.';
+      setErroAvaliacao(msg);
+      throw new Error(msg);
     }
   };
 
@@ -701,13 +756,13 @@ export function TurmaScreen({
     : undefined;
 
   const analiseTexto = useMemo(() => {
-    const total = resultados.passei + resultados.tranquei + resultados.reprovei;
+    const total = resultadosAtuais.passei + resultadosAtuais.tranquei + resultadosAtuais.reprovei;
     if (total === 0) {
       return 'Ainda não há avaliações registradas para esta oferta. Seja o primeiro a avaliar e ganhe +10 U$ UnBookins!';
     }
-    const pctPassei = Math.round((resultados.passei / total) * 100);
+    const pctPassei = Math.round((resultadosAtuais.passei / total) * 100);
     const pct = (id: IndicadorMetodologia['id']) => {
-      const ind = indicadores.find((i) => i.id === id);
+      const ind = indicadoresAtuais.find((i) => i.id === id);
       if (!ind) return null;
       const denom = ind.sim + ind.nao + (ind.desconsidera ?? 0);
       if (denom <= 0) return null;
@@ -734,18 +789,18 @@ export function TurmaScreen({
     const complemento =
       partes.length > 0 ? ` Os relatos apontam ${partes.join(' e ')}.` : '';
     return `Entre ${total} ${total === 1 ? 'avaliação registrada' : 'avaliações registradas'} ${quem}, ${pctPassei}% dos estudantes relataram aprovação.${complemento}`;
-  }, [resultados, indicadores, nomeProfPrincipal]);
+  }, [resultadosAtuais, indicadoresAtuais, nomeProfPrincipal]);
 
   // Dados fictícios/embaralhados usados no DOM quando deslogado (anti-DevTools)
   const resultadosExibidos: EstatisticasResultado = autenticado
-    ? resultados
+    ? resultadosAtuais
     : {
-        passei: ofuscarNumero(resultados.passei, 1),
-        tranquei: ofuscarNumero(resultados.tranquei, 2),
-        reprovei: ofuscarNumero(resultados.reprovei, 3),
+        passei: ofuscarNumero(resultadosAtuais.passei, 1),
+        tranquei: ofuscarNumero(resultadosAtuais.tranquei, 2),
+        reprovei: ofuscarNumero(resultadosAtuais.reprovei, 3),
       };
   const emojiContagensExibidas: Record<string, number> = autenticado
-    ? emojiContagens
+    ? emojiContagensAtuais
     : {
         '😎': 7,
         '🙂': 5,
@@ -755,8 +810,8 @@ export function TurmaScreen({
         '😠': 1,
       };
   const desfechosExibidos: DesfechoSemestreItem[] = autenticado
-    ? desfechosPorSemestre
-    : desfechosPorSemestre.map((d, i) => ({
+    ? desfechosAtuais
+    : desfechosAtuais.map((d, i) => ({
         semestre: d.semestre,
         passei: ofuscarNumero(d.passei, i + 10),
         tranquei: ofuscarNumero(d.tranquei, i + 20),
@@ -764,8 +819,8 @@ export function TurmaScreen({
       }));
   const analiseExibida = autenticado ? analiseTexto : ofuscarTexto(analiseTexto, 53);
   const indicadoresExibidos: IndicadorMetodologia[] = autenticado
-    ? indicadores
-    : indicadores.map((ind, i) => ({
+    ? indicadoresAtuais
+    : indicadoresAtuais.map((ind, i) => ({
         ...ind,
         sim: ofuscarNumero(ind.sim * 10, i + 1) / 10,
         nao: ofuscarNumero(ind.nao * 10, i + 5) / 10,
@@ -775,8 +830,8 @@ export function TurmaScreen({
             : undefined,
       }));
   const comentariosExibidos: AvaliacaoTurmaComentario[] = autenticado
-    ? comentarios
-    : comentarios.map((c, i) => ({
+    ? comentariosAtuais
+    : comentariosAtuais.map((c, i) => ({
         ...c,
         autor: ofuscarTexto(c.autor, i + 3),
         curso: ofuscarTexto(c.curso, i + 7),
@@ -809,8 +864,8 @@ export function TurmaScreen({
       >
         <NewsBanner />
         <Navbar
-          onPressLogo={onVoltarParaMateria}
-          onPressExplore={onVoltarParaMateria}
+          onPressLogo={onNavigateHome ?? onVoltarParaMateria}
+          onPressExplore={onNavigateHome ?? onVoltarParaMateria}
           onPressSchedule={onNavigateGrade}
         />
 
@@ -839,7 +894,8 @@ export function TurmaScreen({
               perfilProfessor={perfilProfessor}
               semestreBadge={semestreBadge}
               turmasCount={turmasOfertadas.length}
-              palavrasChave={palavrasChave}
+              palavrasChave={palavrasChaveAtuais}
+              jaAvaliou={autenticado && jaAvaliouAtual}
               onVoltar={onVoltarParaMateria}
               onAcessarProfessor={
                 onSelectProfessor
@@ -863,7 +919,7 @@ export function TurmaScreen({
                 onCadastrar={irParaCadastro}
               >
                 <RaioXTurmaSection
-                  emojiPrincipal={autenticado ? emojiPrincipal : '🤔'}
+                  emojiPrincipal={autenticado ? emojiPrincipalAtual : '🤔'}
                   totalAvaliacoes={
                     resultadosExibidos.passei +
                     resultadosExibidos.tranquei +
@@ -975,9 +1031,11 @@ export function TurmaScreen({
       </ScrollView>
 
       <ModalAvaliacaoTurma
+        key={semestreInicial ?? 'padrao'}
         visible={modalAvaliacaoAberto}
         codigoMateria={materia?.codigo_materia ?? codigoMateria}
         nomeProfessor={nomeProfPrincipal}
+        semestreInicial={semestreInicial}
         onClose={() => setModalAvaliacaoAberto(false)}
         onSubmit={handleEnviarAvaliacaoModal}
       />

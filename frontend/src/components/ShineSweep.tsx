@@ -1,60 +1,101 @@
 import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from '../hooks/useReducedMotion';
 
 export interface ShineSweepProps {
-  /** Controla quando o feixe de brilho desliza da esquerda para a direita. */
+  /** Controla quando as duas linhas diagonais cruzam o botão da esquerda para a direita. */
   hovered: boolean;
-  /** 'light' para fundos escuros/coloridos; 'dark' para fundos brancos/claros. */
-  variant?: 'light' | 'dark';
+  /** 'light' para fundos escuros/coloridos; 'dark' para fundos claros; 'warning' para amarelo. */
+  variant?: 'light' | 'dark' | 'warning';
 }
 
-/** Feixe diagonal animado de brilho para botões e cards interativos no UnBook 2.0. */
-export function ShineSweep({ hovered, variant = 'light' }: ShineSweepProps) {
-  if (Platform.OS !== 'web') return null;
+const STRIPE_COLORS = {
+  light: {
+    main: 'rgba(255, 255, 255, 0.36)',
+    thin: 'rgba(255, 255, 255, 0.26)',
+  },
+  warning: {
+    main: 'rgba(255, 255, 255, 0.50)',
+    thin: 'rgba(255, 255, 255, 0.35)',
+  },
+  dark: {
+    main: 'rgba(31, 31, 31, 0.09)',
+    thin: 'rgba(31, 31, 31, 0.06)',
+  },
+} as const;
 
-  const gradient =
-    variant === 'dark'
-      ? 'linear-gradient(105deg, rgba(255,255,255,0) 0%, rgba(19,73,235,0.08) 45%, rgba(250,225,0,0.22) 55%, rgba(255,255,255,0) 100%)'
-      : 'linear-gradient(105deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.42) 50%, rgba(255,255,255,0) 100%)';
+/** Duas faixas diagonais nítidas estilo HQ/cartoon que cruzam o botão no hover. */
+export function ShineSweep({ hovered, variant = 'light' }: ShineSweepProps) {
+  const reducedMotion = useReducedMotion();
+
+  if (Platform.OS !== 'web' || reducedMotion) return null;
+
+  const colors = STRIPE_COLORS[variant];
 
   return (
     <View
       pointerEvents="none"
       style={[
-        styles.beam,
-        {
-          // @ts-ignore - gradiente CSS aceito no react-native-web
-          background: gradient,
-        },
-        hovered && styles.beamHovered,
+        styles.sweepTrack,
+        hovered ? styles.sweepTrackActive : styles.sweepTrackIdle,
       ]}
-    />
+    >
+      <View style={styles.stripesGroup}>
+        <View style={[styles.stripeMain, { backgroundColor: colors.main }]} />
+        <View style={[styles.stripeThin, { backgroundColor: colors.thin }]} />
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  beam: {
+  sweepTrack: {
     position: 'absolute',
-    top: 0,
+    top: '-40%',
+    bottom: '-40%',
     left: 0,
-    right: 0,
-    bottom: 0,
+    width: '100%',
     zIndex: 1,
-    opacity: 0,
     ...(Platform.OS === 'web'
       ? ({
-          transform: 'translateX(-115%)',
-          transition: 'transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease',
           pointerEvents: 'none',
+          willChange: 'transform, opacity',
         } as object)
       : {}),
   },
-  beamHovered: {
-    opacity: 1,
+  sweepTrackIdle: {
+    opacity: 0,
+  },
+  sweepTrackActive: {
     ...(Platform.OS === 'web'
       ? ({
-          transform: 'translateX(115%)',
+          animationName: 'comicShineSweep',
+          animationDuration: '340ms',
+          animationTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          animationFillMode: 'forwards',
         } as object)
       : {}),
+  },
+  stripesGroup: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: -44,
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 5,
+    ...(Platform.OS === 'web'
+      ? ({
+          transform: 'skewX(-22deg)',
+        } as object)
+      : {}),
+  },
+  stripeMain: {
+    width: 18,
+    height: '100%',
+  },
+  stripeThin: {
+    width: 6,
+    height: '100%',
   },
 });

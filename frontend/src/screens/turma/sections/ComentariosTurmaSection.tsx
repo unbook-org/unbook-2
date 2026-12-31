@@ -373,6 +373,32 @@ export function ComentariosTurmaSection({
     setAvisoLocal({ tipo, texto });
   };
 
+  const reagirComentario = async (id: string, tipo: 'like' | 'dislike') => {
+    try {
+      await onReagirComentario(id, tipo);
+    } catch (erro) {
+      mostrarFeedback(
+        'erro',
+        erro instanceof Error ? erro.message : 'Não foi possível registrar sua reação.',
+      );
+    }
+  };
+
+  const reagirResposta = async (
+    avaliacaoId: string,
+    respostaId: string,
+    tipo: 'like' | 'dislike',
+  ) => {
+    try {
+      await onReagirResposta(avaliacaoId, respostaId, tipo);
+    } catch (erro) {
+      mostrarFeedback(
+        'erro',
+        erro instanceof Error ? erro.message : 'Não foi possível registrar sua reação.',
+      );
+    }
+  };
+
   const enviar = async () => {
     const limpo = textoInput.trim();
     if ((!limpo && !gifComposer) || publicando) return;
@@ -1055,7 +1081,7 @@ export function ComentariosTurmaSection({
                           ativo={item.minhaReacao === 'like'}
                           contagem={item.likes}
                           accessibilityLabel="Curtir comentário"
-                          onPress={() => onReagirComentario(item.id, 'like')}
+                          onPress={() => reagirComentario(item.id, 'like')}
                         />
 
                         <BotaoReacaoAnimado
@@ -1064,7 +1090,7 @@ export function ComentariosTurmaSection({
                           contagem={item.dislikes}
                           mostrarContagemZerada={false}
                           accessibilityLabel="Descurtir comentário"
-                          onPress={() => onReagirComentario(item.id, 'dislike')}
+                          onPress={() => reagirComentario(item.id, 'dislike')}
                         />
 
                         <Pressable
@@ -1386,7 +1412,7 @@ export function ComentariosTurmaSection({
                                       contagem={resp.likes}
                                       compacto
                                       accessibilityLabel="Curtir resposta"
-                                      onPress={() => onReagirResposta(item.id, resp.id, 'like')}
+                                      onPress={() => reagirResposta(item.id, resp.id, 'like')}
                                     />
 
                                     <BotaoReacaoAnimado
@@ -1396,7 +1422,7 @@ export function ComentariosTurmaSection({
                                       mostrarContagemZerada={false}
                                       compacto
                                       accessibilityLabel="Descurtir resposta"
-                                      onPress={() => onReagirResposta(item.id, resp.id, 'dislike')}
+                                      onPress={() => reagirResposta(item.id, resp.id, 'dislike')}
                                     />
 
                                     <Pressable

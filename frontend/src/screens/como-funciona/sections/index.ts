@@ -1,4 +1,5 @@
 export * from './ComoFuncionaHeroSection';
+export * from './GuiaPesquisaSection';
 export * from './ModulosSection';
 export * from './AvaliacoesSincerasSection';
 export * from './MuralMinhocaoSection';

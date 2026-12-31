@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Linking,
+  Animated,
   Platform,
   Pressable,
   StyleSheet,
@@ -22,7 +22,9 @@ import {
   X,
   Zap,
 } from 'lucide-react-native';
+import { CartoonButton } from '../../../components/CartoonButton';
 import { GraphPaperBackground } from '../../../components/GraphPaperBackground';
+import { ScrollRevealView } from '../../../components/ScrollRevealView';
 import {
   SEMESTRE_BUSCA_ATUAL,
   getCategoryColors,
@@ -30,6 +32,7 @@ import {
   type FiltrosBuscaAvancados,
   type SearchTab,
 } from '../../../constants/filtrosBusca';
+import { curva } from '../../../constants/motion';
 import { theme } from '../../../constants/theme';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useConsulta } from '../../../hooks/useConsulta';
@@ -48,6 +51,8 @@ import {
   ItemProfessorCard,
   ItemTurmaCard,
   PainelFiltrosBusca,
+  mesclarResultadosInteligentes,
+  type ItemBuscaMesclado,
 } from '../../busca/componentes';
 
 export { getCategoryColors, type SearchTab };
@@ -134,11 +139,20 @@ function lerHistoricoRecente(): RecentSearchItem[] {
   return DEFAULT_RECENT_SEARCHES;
 }
 
+const TITULOS_PESQUISA: { antes: string; destaque: string; depois: string }[] = [
+  { antes: 'Qual informação você ', destaque: 'gostaria de encontrar', depois: ' hoje?' },
+  { antes: 'Qual matéria vai ', destaque: 'salvar seu semestre', depois: ' na UnB?' },
+  { antes: 'Descubra a turma e o docente ', destaque: 'ideais para você', depois: '' },
+  { antes: 'Pesquise turmas, ementas e ', destaque: 'avaliações reais', depois: ' da UnB' },
+  { antes: 'O que você quer ', destaque: 'explorar no catálogo', depois: ' hoje?' },
+];
+
 interface SearchSectionProps {
   onSelectMateria: (codigo: string, nivel?: NivelEnsino) => void;
   onSelectTurma?: (turma: AutocompleteTurmaItem) => void;
   onSelectProfessor?: (identifier: string, origemNome?: string) => void;
   onSubmitBuscaGeral?: (filtros: FiltrosBuscaAvancados) => void;
+  onNavigateGuiaPesquisa?: () => void;
 }
 
 function CategoryCardItem({
@@ -219,7 +233,11 @@ export function SearchSection({
   onSelectTurma,
   onSelectProfessor,
   onSubmitBuscaGeral,
+  onNavigateGuiaPesquisa,
 }: SearchSectionProps) {
+  const [tituloSorteado] = useState(
+    () => TITULOS_PESQUISA[Math.floor(Math.random() * TITULOS_PESQUISA.length)],
+  );
   const { width, height } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const { usuario } = useAuth();
@@ -230,6 +248,34 @@ export function SearchSection({
     : Math.max(Math.round(height * 0.84), 680);
 
   const inputRef = useRef<TextInput>(null);
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current) {
+        clearTimeout(focusTimerRef.current);
+      }
+    };
+  }, []);
+
+  const focarInputPesquisa = () => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const el = document.getElementById('search-input-card');
+      if (el) {
+        el.scrollIntoView({
+          behavior: reducedMotion ? 'auto' : 'smooth',
+          block: 'center',
+        });
+      }
+    }
+    inputRef.current?.focus();
+    if (focusTimerRef.current) {
+      clearTimeout(focusTimerRef.current);
+    }
+    focusTimerRef.current = setTimeout(() => {
+      inputRef.current?.focus();
+    }, 60);
+  };
 
   const [termo, setTermo] = useState('');
   const [departamentoId, setDepartamentoId] = useState<string | null>(null);
@@ -238,10 +284,12 @@ export function SearchSection({
   const [cursoManual, setCursoManual] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<SearchTab>('todos');
   const [showFilterTray, setShowFilterTray] = useState(false);
+  const [filterTrayAnim] = useState(() => new Animated.Value(0));
+  const [renderFilterTray, setRenderFilterTray] = useState(false);
+  const [cardsHiddenByFilter, setCardsHiddenByFilter] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [navigatedWithArrows, setNavigatedWithArrows] = useState(false);
   const [recentSearches, setRecentSearches] = useState<RecentSearchItem[]>(lerHistoricoRecente);
-  const [pesquisarHovered, setPesquisarHovered] = useState(false);
 
   const cursoSelecionado = cursoManual !== null ? cursoManual : (usuario?.curso_nome ?? '');
   const termoLimpo = termo.trim();
@@ -362,37 +410,25 @@ export function SearchSection({
   const categoryColors = getCategoryColors(activeTab);
 
   const intencaoTodos = dadosTodos?.intencao ?? 'geral';
-  const todosDisciplinas = dadosTodos?.disciplinas?.slice(0, 3) ?? [];
-  const todosTurmas = dadosTodos?.turmas?.slice(0, intencaoTodos === 'docente' ? 4 : 3) ?? [];
-  const todosDocentes = dadosTodos?.docentes?.slice(0, 2) ?? [];
+  const itensTodosMesclados: ItemBuscaMesclado[] = dadosTodos
+    ? mesclarResultadosInteligentes({
+        termo: termoLimpo,
+        intencao: intencaoTodos,
+        disciplinas: dadosTodos.disciplinas ?? [],
+        turmas: dadosTodos.turmas ?? [],
+        docentes: dadosTodos.docentes ?? [],
+        maxItems: 6,
+      })
+    : [];
   const itensDisciplinas = dadosDisciplinas?.items.slice(0, MAX_RESULTADOS_VISIVEIS) ?? [];
   const itensTurmas = dadosTurmas?.items.slice(0, MAX_RESULTADOS_VISIVEIS) ?? [];
   const itensDocentes = dadosDocentes?.items.slice(0, MAX_RESULTADOS_VISIVEIS) ?? [];
 
-  type SecaoTodosKey = 'disciplinas' | 'turmas' | 'docentes';
-  const ordemSecoesTodos: SecaoTodosKey[] =
-    intencaoTodos === 'docente'
-      ? ['docentes', 'turmas', 'disciplinas']
-      : intencaoTodos === 'turma'
-        ? ['turmas', 'disciplinas', 'docentes']
-        : ['disciplinas', 'turmas', 'docentes'];
-
-  type ItemNavegavel =
-    | { kind: 'materia'; item: AutocompleteMateriaItem }
-    | { kind: 'turma'; item: AutocompleteTurmaItem }
-    | { kind: 'professor'; item: AutocompleteProfessorItem };
+  type ItemNavegavel = ItemBuscaMesclado;
 
   const itensNavegaveis: ItemNavegavel[] =
     activeTab === 'todos'
-      ? ordemSecoesTodos.flatMap<ItemNavegavel>((sec) => {
-          if (sec === 'disciplinas') {
-            return todosDisciplinas.map((item) => ({ kind: 'materia' as const, item }));
-          }
-          if (sec === 'turmas') {
-            return todosTurmas.map((item) => ({ kind: 'turma' as const, item }));
-          }
-          return todosDocentes.map((item) => ({ kind: 'professor' as const, item }));
-        })
+      ? itensTodosMesclados
       : activeTab === 'disciplinas'
         ? itensDisciplinas.map((item) => ({ kind: 'materia' as const, item }))
         : activeTab === 'turmas'
@@ -454,6 +490,60 @@ export function SearchSection({
     });
   };
 
+  const definirFiltrosAbertos = (abrir: boolean) => {
+    setShowFilterTray(abrir);
+    filterTrayAnim.stopAnimation();
+    if (abrir) {
+      setRenderFilterTray(true);
+      Animated.timing(filterTrayAnim, {
+        toValue: 1,
+        duration: reducedMotion ? 0 : 220,
+        easing: curva.saida,
+        useNativeDriver: Platform.OS !== 'web',
+      }).start(({ finished }) => {
+        if (finished) {
+          setCardsHiddenByFilter(true);
+        }
+      });
+    } else {
+      setCardsHiddenByFilter(false);
+      Animated.timing(filterTrayAnim, {
+        toValue: 0,
+        duration: reducedMotion ? 0 : 200,
+        easing: curva.padrao,
+        useNativeDriver: Platform.OS !== 'web',
+      }).start(({ finished }) => {
+        if (finished) {
+          setRenderFilterTray(false);
+        }
+      });
+    }
+  };
+
+  const escHandlerRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    escHandlerRef.current = () => {
+      if (
+        termo.length > 0 ||
+        temFiltroBackend ||
+        cursoSelecionado.trim().length > 0 ||
+        showFilterTray ||
+        activeTab !== 'todos'
+      ) {
+        setTermo('');
+        setDepartamentoId(null);
+        setNivelEnsino(null);
+        setCargaHoraria(null);
+        setCursoManual('');
+        setActiveTab('todos');
+        definirFiltrosAbertos(false);
+        setSelectedIndex(0);
+        setNavigatedWithArrows(false);
+        inputRef.current?.blur();
+      }
+    };
+  });
+
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onGlobalKeyDown = (e: KeyboardEvent) => {
@@ -466,6 +556,10 @@ export function SearchSection({
       if (e.key === '/' && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         inputRef.current?.focus();
+        return;
+      }
+      if (e.key === 'Escape') {
+        escHandlerRef.current();
       }
     };
     window.addEventListener('keydown', onGlobalKeyDown);
@@ -491,7 +585,7 @@ export function SearchSection({
     setActiveTab((prev) => (prev === tab ? 'todos' : tab));
     setSelectedIndex(0);
     setNavigatedWithArrows(false);
-    inputRef.current?.focus();
+    focarInputPesquisa();
   };
 
   const handleRecentSearch = (termoPesquisa: string, tab: SearchTab = 'todos') => {
@@ -499,7 +593,7 @@ export function SearchSection({
     setTermo(termoPesquisa);
     setSelectedIndex(0);
     setNavigatedWithArrows(false);
-    inputRef.current?.focus();
+    focarInputPesquisa();
   };
 
   const aceitarSugestaoTab = () => {
@@ -600,10 +694,9 @@ export function SearchSection({
           return;
         }
       }
-      if (e.key === 'Escape' && emBusca) {
+      if (e.key === 'Escape') {
         e.preventDefault();
-        setTermo('');
-        limparTodosFiltros();
+        escHandlerRef.current();
       }
     };
   });
@@ -618,12 +711,22 @@ export function SearchSection({
   }, []);
 
   const handleOpenCaptureDocs = () => {
-    const url = 'https://github.com/unbook-org/unbook-2/blob/main/docs/catalogo.md';
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } else {
-      Linking.openURL(url).catch(() => {});
+      try {
+        window.sessionStorage.setItem('unbook_pending_section', 'guia-pesquisa');
+      } catch {
+        // Ignora erro de storage
+      }
+      if (onNavigateGuiaPesquisa) {
+        onNavigateGuiaPesquisa();
+      } else {
+        window.history.pushState({}, '', '/como-funciona');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+      window.dispatchEvent(new CustomEvent('unbook:scrolltosection', { detail: 'guia-pesquisa' }));
+      return;
     }
+    onNavigateGuiaPesquisa?.();
   };
 
   const getPlaceholderText = () => {
@@ -655,26 +758,50 @@ export function SearchSection({
       <GraphPaperBackground patternId="search-graph-grid" />
 
       <View style={styles.centerContainer}>
-        <View style={styles.topBadgeWrapper}>
-          <View style={styles.topBadge}>
-            <Text style={styles.topBadgeText}>BUSCAR</Text>
+        <ScrollRevealView delayMs={0} offsetY={12}>
+          <View style={styles.topBadgeWrapper}>
+            <View style={styles.topBadge}>
+              <Text style={styles.topBadgeText}>BUSCAR</Text>
+            </View>
           </View>
-        </View>
+        </ScrollRevealView>
 
-        <Text style={[styles.mainTitle, isMobile && styles.mainTitleMobile]}>
-          Qual informação você{' '}
-          <Text style={styles.mainTitleGreen}>gostaria de encontrar</Text> hoje?
-        </Text>
+        <ScrollRevealView delayMs={70} offsetY={18}>
+          <Text style={[styles.mainTitle, isMobile && styles.mainTitleMobile]}>
+            {tituloSorteado.antes}
+            <Text style={styles.mainTitleGreen}>{tituloSorteado.destaque}</Text>
+            {tituloSorteado.depois}
+          </Text>
+        </ScrollRevealView>
 
-        <Text style={[styles.mainSubtitle, isMobile && styles.mainSubtitleMobile]}>
-          Descubra disciplinas, turmas, professores e monte sua grade da UnB
-        </Text>
+        <ScrollRevealView delayMs={130} offsetY={14}>
+          <Text style={[styles.mainSubtitle, isMobile && styles.mainSubtitleMobile]}>
+            Descubra disciplinas, turmas, professores e monte sua grade da UnB
+          </Text>
+        </ScrollRevealView>
 
         {/* CAIXA DE PESQUISA NEO-BRUTALISTA */}
-        <View style={[styles.searchBoxCard, isMobile && styles.searchBoxCardMobile]}>
-          <View style={styles.inputArea}>
+        <ScrollRevealView
+          delayMs={180}
+          offsetY={16}
+          style={[
+            styles.searchRevealWrap,
+            showFilterTray && styles.searchRevealWrapOpen,
+          ]}
+        >
+        <View
+          nativeID="search-input-card"
+          // @ts-ignore - ID para ancoragem suave ao selecionar categoria
+          id="search-input-card"
+          style={[
+            styles.searchBoxCard,
+            isMobile && styles.searchBoxCardMobile,
+            showFilterTray && styles.searchBoxCardOpen,
+          ]}
+        >
+          <View style={[styles.inputArea, isMobile && styles.inputAreaMobile]}>
             <View style={styles.searchIconWrapper}>
-              <Search size={20} color={theme.colors.dark} strokeWidth={2.5} />
+              <Search size={19} color={theme.colors.dark} strokeWidth={2.5} />
             </View>
 
             <View style={styles.inputFieldWrapper}>
@@ -698,7 +825,7 @@ export function SearchSection({
                 }}
                 placeholder={getPlaceholderText()}
                 placeholderTextColor="#9CA3AF"
-                style={styles.textInput}
+                style={[styles.textInput, isMobile && styles.textInputMobile]}
                 autoCorrect={false}
                 autoCapitalize="none"
                 returnKeyType="search"
@@ -724,26 +851,28 @@ export function SearchSection({
             ) : null}
           </View>
 
-          {/* TOOLBAR INFERIOR: SEMESTRE + ESCOPO ATIVO + FILTROS + PESQUISAR */}
+          {/* BARRA INFERIOR: SEMESTRE + ESCOPO | FILTROS + PESQUISAR */}
           <View
             style={[
-              styles.toolbarRow,
-              { backgroundColor: categoryColors.bg },
-              isMobile && styles.toolbarRowMobile,
+              styles.metaStrip,
+              {
+                backgroundColor: activeTab === 'todos' ? '#F4F7FF' : categoryColors.bg,
+              },
+              isMobile && styles.metaStripMobile,
             ]}
           >
             <View style={styles.toolbarLeftMeta}>
-              <View style={styles.semestreBadge}>
-                <Calendar size={13} color={theme.colors.secondary} strokeWidth={2.5} />
-                <Text style={styles.semestreBadgeText}>
-                  {`SEMESTRE ${SEMESTRE_BUSCA_ATUAL}`}
+              <View style={styles.metaSemestreInline}>
+                <Calendar size={12} color={theme.colors.secondary} strokeWidth={2.4} />
+                <Text style={styles.metaSemestreText}>
+                  {`Semestre ${SEMESTRE_BUSCA_ATUAL}`}
                 </Text>
               </View>
 
+              <Text style={styles.metaDot}>·</Text>
+
               {activeTab === 'todos' ? (
-                <View style={styles.escopoNeutroPill}>
-                  <Text style={styles.escopoNeutroText}>Escopo: Todos</Text>
-                </View>
+                <Text style={styles.metaScopeText}>Todos</Text>
               ) : (
                 <Pressable
                   onPress={() => {
@@ -759,84 +888,94 @@ export function SearchSection({
                   ]}
                 >
                   <Text style={styles.escopoAtivoText}>
-                    {rotuloAbaBusca(activeTab).toUpperCase()}
+                    {rotuloAbaBusca(activeTab)}
                   </Text>
-                  <X size={11} color="#FFFFFF" strokeWidth={2.8} />
+                  <X size={10} color="#FFFFFF" strokeWidth={2.8} />
                 </Pressable>
               )}
+
+              {filtrosAtivosCount > 0 ? (
+                <Pressable
+                  onPress={limparTodosFiltros}
+                  accessibilityRole="button"
+                  style={styles.metaClearBtn}
+                >
+                  <Text style={styles.metaClearText}>
+                    {`Limpar filtros (${filtrosAtivosCount})`}
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
 
             <View
               style={[
-                styles.toolbarRightActions,
-                isMobile && styles.toolbarRightActionsMobile,
+                styles.inlineActions,
+                isMobile && styles.inlineActionsMobile,
               ]}
             >
-              <Pressable
-                accessibilityRole="button"
+              <CartoonButton
+                variant={showFilterTray ? 'dark' : 'white'}
+                appearance={showFilterTray ? 'solid' : 'outline'}
+                size={isMobile ? 'sm' : 'xs'}
+                height={isMobile ? 40 : undefined}
+                uppercase={false}
+                leftIcon={
+                  <SlidersHorizontal
+                    size={12}
+                    color={showFilterTray ? theme.colors.white : theme.colors.dark}
+                    strokeWidth={2.4}
+                  />
+                }
+                rightIcon={
+                  filtrosAtivosCount > 0 ? (
+                    <View
+                      style={[
+                        styles.filtrosCountBadge,
+                        { backgroundColor: categoryColors.main },
+                      ]}
+                    >
+                      <Text style={styles.filtrosCountText}>{filtrosAtivosCount}</Text>
+                    </View>
+                  ) : undefined
+                }
                 accessibilityLabel={showFilterTray ? 'Recolher filtros' : 'Expandir filtros'}
-                onPress={() => setShowFilterTray((prev) => !prev)}
-                style={({ pressed }) => [
-                  styles.filtrosButton,
-                  showFilterTray && styles.filtrosButtonActive,
-                  pressed && styles.filtrosButtonPressed,
-                ]}
+                onPress={() => definirFiltrosAbertos(!showFilterTray)}
+                style={isMobile ? styles.actionBtnFlex : undefined}
               >
-                <SlidersHorizontal
-                  size={13}
-                  color={showFilterTray ? categoryColors.main : theme.colors.dark}
-                  strokeWidth={2.4}
-                />
-                <Text
-                  style={[
-                    styles.filtrosButtonText,
-                    showFilterTray && { color: categoryColors.main },
-                  ]}
-                >
-                  FILTROS
-                </Text>
-                {filtrosAtivosCount > 0 ? (
-                  <View
-                    style={[
-                      styles.filtrosCountBadge,
-                      { backgroundColor: categoryColors.main },
-                    ]}
-                  >
-                    <Text style={styles.filtrosCountText}>{filtrosAtivosCount}</Text>
-                  </View>
-                ) : null}
-                <Text
-                  style={[
-                    styles.filtrosArrow,
-                    showFilterTray && { color: categoryColors.main },
-                  ]}
-                >
-                  {showFilterTray ? '▲' : '▼'}
-                </Text>
-              </Pressable>
+                Filtros
+              </CartoonButton>
 
-              <Pressable
-                accessibilityRole="button"
+              <CartoonButton
+                variant="primary"
+                size={isMobile ? 'sm' : 'xs'}
+                height={isMobile ? 40 : undefined}
+                uppercase={false}
+                leftIcon={<Search size={12} color={theme.colors.white} strokeWidth={2.5} />}
                 onPress={submeterBuscaGeral}
-                onHoverIn={() => setPesquisarHovered(true)}
-                onHoverOut={() => setPesquisarHovered(false)}
-                style={({ pressed }) => [
-                  styles.pesquisarButton,
-                  pesquisarHovered && !reducedMotion && styles.pesquisarButtonHovered,
-                  pressed && styles.pesquisarButtonPressed,
-                ]}
+                style={isMobile ? styles.actionBtnFlex : undefined}
               >
-                <Text style={styles.pesquisarButtonText}>PESQUISAR</Text>
-              </Pressable>
+                Pesquisar
+              </CartoonButton>
             </View>
           </View>
 
           {/* BANDEJA DE FILTROS */}
-          {showFilterTray ? (
-            <View
+          {renderFilterTray ? (
+            <Animated.View
               style={[
                 styles.contextToolTray,
-                { backgroundColor: categoryColors.bg },
+                {
+                  backgroundColor: categoryColors.bg,
+                  opacity: filterTrayAnim,
+                  transform: [
+                    {
+                      translateY: filterTrayAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [reducedMotion ? 0 : -12, 0],
+                      }),
+                    },
+                  ],
+                },
               ]}
             >
               <PainelFiltrosBusca
@@ -870,7 +1009,7 @@ export function SearchSection({
                 onSelectPromptIa={(prompt) => alterarTermo(prompt)}
                 termoAtual={termo}
               />
-            </View>
+            </Animated.View>
           ) : null}
 
           {/* RESULTADOS RÁPIDOS (AUTOCOMPLETE) */}
@@ -908,24 +1047,20 @@ export function SearchSection({
                     <View style={styles.resultsHeaderRow}>
                       <View style={styles.resultsCountRow}>
                         <Text style={styles.resultsTotalCount}>
-                          {todosDisciplinas.length === 0 &&
-                          todosTurmas.length === 0 &&
-                          todosDocentes.length === 0
+                          {itensTodosMesclados.length === 0
                             ? 'Nenhum resultado rápido encontrado.'
-                            : `${dadosTodos.total_disciplinas ?? todosDisciplinas.length} disc. • ${dadosTodos.total_turmas ?? todosTurmas.length} turmas • ${dadosTodos.total_docentes ?? todosDocentes.length} doc.`}
+                            : `${dadosTodos.total_disciplinas ?? 0} disc. • ${dadosTodos.total_turmas ?? 0} turmas • ${dadosTodos.total_docentes ?? 0} doc.`}
                         </Text>
                         {carregandoTodos ? (
                           <ActivityIndicator color="#009A5E" size="small" />
                         ) : null}
                       </View>
                       {Platform.OS === 'web' && !isMobile && itensAtivosCount > 0 ? (
-                        <Text style={styles.kbdNavHint}>↑↓ navegar • Tab completar • ↵ busca geral</Text>
+                        <Text style={styles.kbdNavHint}>↑↓ navegar • Tab completar • Esc cancelar • ↵ busca geral</Text>
                       ) : null}
                     </View>
 
-                    {todosDisciplinas.length === 0 &&
-                    todosTurmas.length === 0 &&
-                    todosDocentes.length === 0 ? (
+                    {itensTodosMesclados.length === 0 ? (
                       <View style={styles.emptyStateBox}>
                         <Text style={styles.emptyStateTitle}>Nenhum resultado encontrado</Text>
                         <Text style={styles.emptyStateDesc}>
@@ -934,102 +1069,64 @@ export function SearchSection({
                       </View>
                     ) : (
                       <View>
-                        {(() => {
-                          const secoesVisiveis = ordemSecoesTodos.filter((sec) => {
-                            if (sec === 'disciplinas') return todosDisciplinas.length > 0;
-                            if (sec === 'turmas') return todosTurmas.length > 0;
-                            return todosDocentes.length > 0;
-                          });
-                          let offset = 0;
-                          return secoesVisiveis.map((sec, secIdx) => {
-                            const ehUltimaSecao = secIdx === secoesVisiveis.length - 1;
-                            if (sec === 'disciplinas') {
-                              const start = offset;
-                              offset += todosDisciplinas.length;
-                              return (
-                                <View key="sec-disc">
-                                  <View style={styles.groupSubheader}>
-                                    <Text style={styles.groupSubheaderText}>
-                                      {intencaoTodos === 'docente'
-                                        ? 'DISCIPLINAS LECIONADAS'
-                                        : 'DISCIPLINAS'}
-                                    </Text>
-                                  </View>
-                                  {todosDisciplinas.map((materia, idx) => (
-                                    <ItemMateriaCard
-                                      key={`todos-mat-${materia.codigo_materia}-${materia.nivel_de_ensino ?? idx}`}
-                                      materia={materia}
-                                      isLast={ehUltimaSecao && idx === todosDisciplinas.length - 1}
-                                      isSelected={navigatedWithArrows && start + idx === indiceSeguro}
-                                      onPress={() => {
-                                        salvarBuscaRecente(
-                                          materia.codigo_materia,
-                                          termoLimpo || materia.nome,
-                                          'todos',
-                                        );
-                                        onSelectMateria(
-                                          materia.codigo_materia,
-                                          nivelDaApi(materia.nivel_de_ensino) ?? undefined,
-                                        );
-                                      }}
-                                    />
-                                  ))}
-                                </View>
-                              );
-                            }
-                            if (sec === 'turmas') {
-                              const start = offset;
-                              offset += todosTurmas.length;
-                              return (
-                                <View key="sec-turmas">
-                                  <View style={[styles.groupSubheader, styles.groupSubheaderPurple]}>
-                                    <Text style={[styles.groupSubheaderText, { color: '#5B21B6' }]}>
-                                      {intencaoTodos === 'docente'
-                                        ? 'TURMAS OFERECIDAS'
-                                        : 'TURMAS'}
-                                    </Text>
-                                  </View>
-                                  {todosTurmas.map((turma, idx) => (
-                                    <ItemTurmaCard
-                                      key={`todos-turma-${turma.id}`}
-                                      turma={turma}
-                                      isLast={ehUltimaSecao && idx === todosTurmas.length - 1}
-                                      isSelected={navigatedWithArrows && start + idx === indiceSeguro}
-                                      onPress={() => abrirTurmaItem(turma)}
-                                    />
-                                  ))}
-                                </View>
-                              );
-                            }
-                            const start = offset;
-                            offset += todosDocentes.length;
+                        {itensTodosMesclados.map((entry, idx) => {
+                          const isLast = idx === itensTodosMesclados.length - 1;
+                          const isSelected = navigatedWithArrows && idx === indiceSeguro;
+                          if (entry.kind === 'materia') {
+                            const materia = entry.item;
                             return (
-                              <View key="sec-doc">
-                                <View style={[styles.groupSubheader, styles.groupSubheaderBlue]}>
-                                  <Text style={[styles.groupSubheaderText, { color: '#1349EB' }]}>
-                                    DOCENTES
-                                  </Text>
-                                </View>
-                                {todosDocentes.map((professor, idx) => (
-                                  <ItemProfessorCard
-                                    key={`todos-prof-${professor.id}`}
-                                    professor={professor}
-                                    isLast={ehUltimaSecao && idx === todosDocentes.length - 1}
-                                    isSelected={navigatedWithArrows && start + idx === indiceSeguro}
-                                    onPress={() => {
-                                      salvarBuscaRecente(
-                                        formatarNomeProfessor(professor.nome_completo),
-                                        termoLimpo || professor.nome_completo,
-                                        'todos',
-                                      );
-                                      onSelectProfessor?.(professor.slug || professor.id, 'pesquisa');
-                                    }}
-                                  />
-                                ))}
-                              </View>
+                              <ItemMateriaCard
+                                key={`todos-mat-${materia.codigo_materia}-${materia.nivel_de_ensino ?? idx}`}
+                                materia={materia}
+                                showTypeBadge
+                                isLast={isLast}
+                                isSelected={isSelected}
+                                onPress={() => {
+                                  salvarBuscaRecente(
+                                    materia.codigo_materia,
+                                    termoLimpo || materia.nome,
+                                    'todos',
+                                  );
+                                  onSelectMateria(
+                                    materia.codigo_materia,
+                                    nivelDaApi(materia.nivel_de_ensino) ?? undefined,
+                                  );
+                                }}
+                              />
                             );
-                          });
-                        })()}
+                          }
+                          if (entry.kind === 'turma') {
+                            const turma = entry.item;
+                            return (
+                              <ItemTurmaCard
+                                key={`todos-turma-${turma.id}`}
+                                turma={turma}
+                                showTypeBadge
+                                isLast={isLast}
+                                isSelected={isSelected}
+                                onPress={() => abrirTurmaItem(turma)}
+                              />
+                            );
+                          }
+                          const professor = entry.item;
+                          return (
+                            <ItemProfessorCard
+                              key={`todos-prof-${professor.id}`}
+                              professor={professor}
+                              showTypeBadge
+                              isLast={isLast}
+                              isSelected={isSelected}
+                              onPress={() => {
+                                salvarBuscaRecente(
+                                  formatarNomeProfessor(professor.nome_completo),
+                                  termoLimpo || professor.nome_completo,
+                                  'todos',
+                                );
+                                onSelectProfessor?.(professor.slug || professor.id, 'pesquisa');
+                              }}
+                            />
+                          );
+                        })}
                       </View>
                     )}
                   </View>
@@ -1242,41 +1339,82 @@ export function SearchSection({
             </View>
           ) : null}
         </View>
+        </ScrollRevealView>
 
         {/* PESQUISAS RECENTES + 4 CARDS DE CATEGORIA (REFERÊNCIA) */}
         {!emBusca ? (
           <>
-            <View style={[styles.recentSearchesRow, isMobile && styles.recentSearchesRowMobile]}>
-              <Text style={styles.recentSearchesLabel}>PESQUISAS RECENTES:</Text>
-              <View style={styles.recentPillsWrapper}>
-                {recentSearches.map((item, idx) => (
-                  <Pressable
-                    key={`${item.label}-${idx}`}
-                    accessibilityRole="button"
-                    onPress={() => handleRecentSearch(item.query, item.tab)}
-                    style={({ pressed }) => [
-                      styles.recentPill,
-                      pressed && styles.recentPillPressed,
-                    ]}
-                  >
-                    <Text style={styles.recentPillText}>{item.label}</Text>
-                  </Pressable>
-                ))}
+            <ScrollRevealView delayMs={220} offsetY={12} style={styles.recentRevealWrap}>
+              <View style={[styles.recentSearchesRow, isMobile && styles.recentSearchesRowMobile]}>
+                <Text style={styles.recentSearchesLabel}>PESQUISAS RECENTES:</Text>
+                <View style={styles.recentPillsWrapper}>
+                  {recentSearches.map((item, idx) => (
+                    <Pressable
+                      key={`${item.label}-${idx}`}
+                      accessibilityRole="button"
+                      onPress={() => handleRecentSearch(item.query, item.tab)}
+                      style={({ pressed }) => [
+                        styles.recentPill,
+                        pressed && styles.recentPillPressed,
+                      ]}
+                    >
+                      <Text style={styles.recentPillText}>{item.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
-            </View>
+            </ScrollRevealView>
 
-            <View style={[styles.catGrid, isCompactCards && styles.catGridCompact]}>
-              {CATEGORIA_CARDS.map((card) => (
-                <CategoryCardItem
-                  key={card.tab}
-                  card={card}
-                  ativo={activeTab === card.tab}
-                  isCompact={isCompactCards}
-                  reducedMotion={reducedMotion}
-                  onPress={() => selecionarCardCategoria(card.tab)}
-                />
-              ))}
-            </View>
+            {!cardsHiddenByFilter ? (
+              <Animated.View
+                pointerEvents={showFilterTray ? 'none' : 'auto'}
+                style={[
+                  styles.catGridAnimatedWrap,
+                  {
+                    opacity: filterTrayAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [1, 0],
+                    }),
+                    transform: [
+                      {
+                        translateY: filterTrayAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0, reducedMotion ? 0 : 14],
+                        }),
+                      },
+                      {
+                        scale: filterTrayAnim.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [1, reducedMotion ? 1 : 0.97],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <View style={[styles.catGrid, isCompactCards && styles.catGridCompact]}>
+                  {CATEGORIA_CARDS.map((card, idx) => (
+                    <ScrollRevealView
+                      key={card.tab}
+                      delayMs={240 + idx * 75}
+                      offsetY={20}
+                      style={[
+                        styles.catCardReveal,
+                        isCompactCards && styles.catCardRevealCompact,
+                      ]}
+                    >
+                      <CategoryCardItem
+                        card={card}
+                        ativo={activeTab === card.tab}
+                        isCompact={isCompactCards}
+                        reducedMotion={reducedMotion}
+                        onPress={() => selecionarCardCategoria(card.tab)}
+                      />
+                    </ScrollRevealView>
+                  ))}
+                </View>
+              </Animated.View>
+            ) : null}
           </>
         ) : null}
 
@@ -1314,7 +1452,7 @@ const styles = StyleSheet.create({
   },
   centerContainer: {
     width: '100%',
-    maxWidth: 960,
+    maxWidth: 1120,
     alignItems: 'center',
     position: 'relative',
     zIndex: 2,
@@ -1350,7 +1488,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     letterSpacing: -0.5,
     marginBottom: 10,
-    maxWidth: 680,
+    maxWidth: 480,
+    ...(Platform.OS === 'web' ? ({ textWrap: 'balance' } as object) : {}),
   },
   mainTitleMobile: {
     fontSize: 24,
@@ -1374,7 +1513,7 @@ const styles = StyleSheet.create({
   },
   searchBoxCard: {
     width: '100%',
-    maxWidth: 820,
+    maxWidth: 920,
     backgroundColor: theme.colors.white,
     borderWidth: 2,
     borderColor: theme.colors.dark,
@@ -1388,6 +1527,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...(Platform.OS === 'web' ? ({ boxShadow: '4.5px 4.5px 0px #1F1F1F' } as object) : {}),
   },
+  searchBoxCardOpen: {
+    overflow: 'visible',
+    zIndex: 30,
+  },
   searchBoxCardMobile: {
     shadowOffset: { width: 3, height: 3 },
     ...(Platform.OS === 'web' ? ({ boxShadow: '3px 3px 0px #1F1F1F' } as object) : {}),
@@ -1398,7 +1541,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     backgroundColor: theme.colors.white,
-    gap: 12,
+    borderTopLeftRadius: 2,
+    borderTopRightRadius: 2,
+    gap: 10,
+  },
+  inputAreaMobile: {
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  inlineActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
+  },
+  inlineActionsMobile: {
+    width: '100%',
+    justifyContent: 'space-between',
+  },
+  actionBtnFlex: {
+    flex: 1,
+    minWidth: 0,
   },
   searchIconWrapper: {
     justifyContent: 'center',
@@ -1430,6 +1593,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}),
   },
+  textInputMobile: {
+    fontSize: 14.5,
+  },
   slashHintPill: {
     width: 24,
     height: 24,
@@ -1449,125 +1615,76 @@ const styles = StyleSheet.create({
     padding: 4,
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
-  toolbarRow: {
+  metaStrip: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderTopWidth: 1.5,
-    borderTopColor: theme.colors.dark,
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 7,
     gap: 10,
     flexWrap: 'wrap',
   },
-  toolbarRowMobile: {
+  metaStripMobile: {
     flexDirection: 'column',
     alignItems: 'stretch',
-    gap: 10,
+    gap: 8,
   },
   toolbarLeftMeta: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
     flexWrap: 'wrap',
   },
-  semestreBadge: {
+  metaSemestreInline: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: theme.colors.white,
-    borderWidth: 1.5,
-    borderColor: theme.colors.dark,
-    borderRadius: 2,
-    paddingHorizontal: 10,
-    paddingVertical: 5.5,
+    gap: 5,
   },
-  semestreBadgeText: {
-    fontSize: 11,
-    fontWeight: '900',
+  metaSemestreText: {
+    fontSize: 11.5,
+    fontWeight: '800',
     color: theme.colors.dark,
-    letterSpacing: 0.6,
   },
-  escopoNeutroPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.72)',
-    borderWidth: 1,
-    borderColor: 'rgba(31,31,31,0.22)',
+  metaDot: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#9CA3AF',
   },
-  escopoNeutroText: {
-    fontSize: 11,
+  metaScopeText: {
+    fontSize: 11.5,
     fontWeight: '700',
     color: '#4B5563',
   },
   escopoAtivoPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 5.5,
-    borderRadius: 2,
-    borderWidth: 1.5,
-    borderColor: theme.colors.dark,
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 3,
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
   escopoAtivoText: {
     fontSize: 10.5,
-    fontWeight: '900',
+    fontWeight: '800',
     color: theme.colors.white,
-    letterSpacing: 0.6,
   },
-  toolbarRightActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    justifyContent: 'flex-end',
+  metaClearBtn: {
+    paddingVertical: 2,
+    paddingHorizontal: 4,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
-  toolbarRightActionsMobile: {
-    justifyContent: 'space-between',
-    width: '100%',
-  },
-  filtrosButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: theme.colors.white,
-    borderWidth: 1.8,
-    borderColor: theme.colors.dark,
-    borderRadius: 2,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    shadowColor: theme.colors.dark,
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 2,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '2px 2px 0px #1F1F1F',
-          cursor: 'pointer',
-          transitionProperty: 'transform, box-shadow',
-          transitionDuration: '150ms',
-        } as object)
-      : {}),
-  },
-  filtrosButtonActive: {
-    transform: [{ translateY: 1 }],
-  },
-  filtrosButtonPressed: {
-    opacity: 0.85,
-  },
-  filtrosButtonText: {
+  metaClearText: {
     fontSize: 11,
-    fontWeight: '900',
-    color: theme.colors.dark,
-    letterSpacing: 0.8,
+    fontWeight: '800',
+    color: '#DC2626',
   },
   filtrosCountBadge: {
     minWidth: 17,
     height: 17,
-    borderRadius: 2,
+    borderRadius: 3,
     paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1577,50 +1694,13 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: theme.colors.white,
   },
-  filtrosArrow: {
-    fontSize: 8.5,
-    fontWeight: '900',
-    color: theme.colors.dark,
-  },
-  pesquisarButton: {
-    backgroundColor: theme.colors.warning,
-    borderWidth: 1.8,
-    borderColor: theme.colors.dark,
-    borderRadius: 2,
-    paddingHorizontal: 18,
-    paddingVertical: 7,
-    shadowColor: theme.colors.dark,
-    shadowOffset: { width: 2.5, height: 2.5 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 2,
-    ...(Platform.OS === 'web'
-      ? ({
-          boxShadow: '2.5px 2.5px 0px #1F1F1F',
-          cursor: 'pointer',
-          transitionProperty: 'transform, box-shadow, background-color',
-          transitionDuration: '150ms',
-        } as object)
-      : {}),
-  },
-  pesquisarButtonHovered: {
-    backgroundColor: '#F6CD35',
-    transform: [{ translateY: -1.5 }],
-  },
-  pesquisarButtonPressed: {
-    transform: [{ translateY: 1 }],
-  },
-  pesquisarButtonText: {
-    color: theme.colors.dark,
-    fontSize: 11.5,
-    fontWeight: '900',
-    letterSpacing: 0.8,
-  },
   contextToolTray: {
     borderTopWidth: 1.5,
     borderTopColor: theme.colors.dark,
+    borderBottomLeftRadius: 2,
+    borderBottomRightRadius: 2,
     paddingHorizontal: 14,
-    paddingVertical: 14,
+    paddingVertical: 12,
   },
   resultsArea: {
     borderTopWidth: 1.5,
@@ -1659,27 +1739,6 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '700',
     color: '#6B7280',
-  },
-  groupSubheader: {
-    paddingHorizontal: 14,
-    paddingVertical: 5,
-    backgroundColor: '#EAF7F0',
-    borderBottomWidth: 1,
-    borderBottomColor: '#D1FAE5',
-  },
-  groupSubheaderPurple: {
-    backgroundColor: '#F5F0FF',
-    borderBottomColor: '#DDD6FE',
-  },
-  groupSubheaderBlue: {
-    backgroundColor: '#EEF4FF',
-    borderBottomColor: '#BFDBFE',
-  },
-  groupSubheaderText: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#065F46',
-    letterSpacing: 0.7,
   },
   noticeBox: {
     paddingHorizontal: 14,
@@ -1773,6 +1832,10 @@ const styles = StyleSheet.create({
     borderTopColor: theme.colors.dark,
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
+  catGridAnimatedWrap: {
+    width: '100%',
+    alignItems: 'center',
+  },
   verTodosFooterPressed: {
     backgroundColor: '#F3EBE4',
   },
@@ -1786,7 +1849,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     width: '100%',
-    maxWidth: 820,
+    maxWidth: 920,
     marginBottom: 22,
     flexWrap: 'wrap',
     gap: 10,
@@ -1836,7 +1899,7 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
     justifyContent: 'space-between',
     width: '100%',
-    maxWidth: 820,
+    maxWidth: 1080,
     gap: 14,
     marginBottom: 26,
   },
@@ -1844,9 +1907,28 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 12,
   },
-  catCard: {
+  searchRevealWrap: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  searchRevealWrapOpen: {
+    zIndex: 30,
+  },
+  recentRevealWrap: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  catCardReveal: {
     flex: 1,
     minWidth: 170,
+  },
+  catCardRevealCompact: {
+    flexBasis: '47%',
+    minWidth: 145,
+  },
+  catCard: {
+    width: '100%',
+    height: '100%',
     backgroundColor: theme.colors.white,
     borderWidth: 2,
     borderColor: theme.colors.dark,
@@ -1870,8 +1952,6 @@ const styles = StyleSheet.create({
       : {}),
   },
   catCardCompact: {
-    flexBasis: '47%',
-    minWidth: 145,
     minHeight: 138,
     paddingHorizontal: 13,
     paddingVertical: 13,

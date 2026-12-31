@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { Animated, SafeAreaView, StyleSheet } from 'react-native';
+import { Animated, Platform, SafeAreaView, StyleSheet, View } from 'react-native';
 import { theme } from '../../constants/theme';
 import { Navbar } from '../../components/Navbar';
 import { NewsBanner } from '../../components/NewsBanner';
 import { Footer } from '../../components/Footer';
 import { VidaUniversitariaStyles } from '../../components/vida-universitaria';
+import { useScrollToPendingSection } from '../../hooks/useScrollToPendingSection';
 import {
   ComoFuncionaHeroSection,
+  GuiaPesquisaSection,
   ModulosSection,
   AvaliacoesSincerasSection,
   MuralMinhocaoSection,
@@ -28,6 +30,22 @@ export function ComoFuncionaScreen({
   onNavigateExplore,
 }: ComoFuncionaScreenProps) {
   const [scrollY] = useState(() => new Animated.Value(0));
+
+  useScrollToPendingSection();
+
+  const handleTestarPesquisa = () => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem('unbook_pending_section', 'search-section');
+      } catch {
+        // Ignora erro de storage
+      }
+      onNavigateHome();
+      window.dispatchEvent(new CustomEvent('unbook:scrolltosection', { detail: 'search-section' }));
+      return;
+    }
+    onNavigateHome();
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -58,26 +76,39 @@ export function ComoFuncionaScreen({
         />
 
         {/* Avaliações sinceras: Texto à esquerda e Fan Stacked Cards à direita */}
-        <AvaliacoesSincerasSection />
+        <View nativeID="cf-avaliacoes">
+          <AvaliacoesSincerasSection />
+        </View>
+
+        {/* Guia visual do modo pesquisa */}
+        <GuiaPesquisaSection onTestarPesquisa={handleTestarPesquisa} />
 
         {/* Estrutura do Ecossistema */}
-        <ModulosSection
-          onSelectModulo={(modId) => {
-            if (modId === 'catalogo' || modId === 'busca') {
-              onNavigateHome();
-            } else if (onNavigateExplore) {
-              onNavigateExplore();
-            }
-          }}
-        />
+        <View nativeID="cf-modulos">
+          <ModulosSection
+            onSelectModulo={(modId) => {
+              if (modId === 'catalogo' || modId === 'busca') {
+                onNavigateHome();
+              } else if (onNavigateExplore) {
+                onNavigateExplore();
+              }
+            }}
+          />
+        </View>
 
         {/* Mural do Minhocão (trazido da antiga página Sobre) */}
-        <MuralMinhocaoSection />
+        <View nativeID="cf-minhocao">
+          <MuralMinhocaoSection />
+        </View>
 
         {/* Quem constrói o UnBook (trazido da antiga página Sobre) */}
-        <EquipeSection onPressJoinTeam={onNavigateComoAjudar} />
+        <View nativeID="cf-equipe">
+          <EquipeSection onPressJoinTeam={onNavigateComoAjudar} />
+        </View>
 
-        <FaqComoFuncionaSection />
+        <View nativeID="cf-faq">
+          <FaqComoFuncionaSection />
+        </View>
 
         <Footer
           onPressHowItWorks={() => {}}

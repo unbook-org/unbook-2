@@ -20,6 +20,28 @@ import { theme } from '../../../constants/theme';
 import { useInView } from '../../../hooks/useInView';
 import { useReducedMotion } from '../../../hooks/useReducedMotion';
 
+const SOM_RASGAR_PAPEL = require('../../../../assets/rasgar-papel.mp3') as
+  | string
+  | { uri?: string; default?: string };
+
+function tocarSomRasgarPapel() {
+  if (Platform.OS !== 'web' || typeof Audio === 'undefined') return;
+  const src =
+    typeof SOM_RASGAR_PAPEL === 'string'
+      ? SOM_RASGAR_PAPEL
+      : SOM_RASGAR_PAPEL?.default ?? SOM_RASGAR_PAPEL?.uri;
+  if (!src) return;
+  try {
+    const audio = new Audio(src);
+    audio.volume = 0.55;
+    void audio.play().catch(() => {
+      // Navegador pode bloquear autoplay sem interação prévia do usuário
+    });
+  } catch {
+    // Ignora falha silenciosa de áudio
+  }
+}
+
 interface StatCardProps {
   endNumber: number;
   prefix?: string;
@@ -160,6 +182,10 @@ export function FeaturesSection({
     if (reducedMotion || !cortinaAberta || !isVisible || hasStartedTearRef.current) return;
     hasStartedTearRef.current = true;
 
+    const sfxTimer = setTimeout(() => {
+      tocarSomRasgarPapel();
+    }, 80);
+
     const anim = Animated.sequence([
       Animated.delay(80),
       Animated.timing(tearAnim, {
@@ -172,7 +198,10 @@ export function FeaturesSection({
     anim.start(({ finished }) => {
       if (finished) setIsTornDone(true);
     });
-    return () => anim.stop();
+    return () => {
+      clearTimeout(sfxTimer);
+      anim.stop();
+    };
   }, [cortinaAberta, isVisible, reducedMotion, tearAnim]);
 
   const tossDistanceX = -Math.max(Math.round(width * 0.95), 900);
@@ -364,13 +393,21 @@ export function FeaturesSection({
           </View>
 
           <View style={[styles.infoBanner, isMobile && styles.infoBannerMobile]}>
-            <View style={styles.infoBannerLeft}>
-              <Text style={styles.infoBannerTitle}>Transparência Total e Código Aberto</Text>
-              <Text style={styles.infoBannerDesc}>
+            <View style={[styles.infoBannerLeft, isMobile && styles.infoBannerLeftMobile]}>
+              <Text style={[styles.infoBannerTitle, isMobile && styles.infoBannerTextMobile]}>
+                Transparência Total e Código Aberto
+              </Text>
+              <Text style={[styles.infoBannerDesc, isMobile && styles.infoBannerTextMobile]}>
                 Todos os scripts de extração, higienização e contagem estão disponíveis no repositório oficial do UnBook para auditoria da comunidade.
               </Text>
             </View>
-            <CartoonButton variant="primary" size="md" showSlideArrow onPress={handleOpenRepo}>
+            <CartoonButton
+              variant="primary"
+              size="md"
+              fullWidth={isMobile}
+              showSlideArrow
+              onPress={handleOpenRepo}
+            >
               VER REPOSITÓRIO
             </CartoonButton>
           </View>
@@ -655,11 +692,19 @@ const styles = StyleSheet.create({
   },
   infoBannerMobile: {
     flexDirection: 'column',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    padding: 18,
   },
   infoBannerLeft: {
     flex: 1,
     gap: 4,
+  },
+  infoBannerLeftMobile: {
+    width: '100%',
+    alignItems: 'center',
+  },
+  infoBannerTextMobile: {
+    textAlign: 'center',
   },
   infoBannerTitle: {
     fontSize: 17,

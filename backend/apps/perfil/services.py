@@ -9,9 +9,14 @@ from apps.perfil.auth import gerar_token
 from perfil.models import CarteiraUsuario, ListaMateriasAluno, PerfilEstudante, TransacaoToken
 from apps.perfil.schemas import (
     AtividadePerfilOut,
+    AtualizarMateriaStatusIn,
+    AtualizarMateriaStatusOut,
     AtualizarPerfilIn,
     AuthResponseOut,
+    ContextoAcademicoOut,
+    ContextoAvaliacaoOut,
     LoginIn,
+    MateriaStatusAlunoOut,
     MinhaAvaliacaoOut,
     PerfilUsuarioOut,
     RegisterIn,
@@ -224,6 +229,7 @@ def obter_atividade_usuario(user) -> AtividadePerfilOut:
         MinhaAvaliacaoOut(
             id=a.id,
             materia_id=a.materia_id,
+            turma_id=a.turma_id,
             codigo_materia=a.materia.codigo_materia,
             materia_nome=a.materia.nome,
             nivel_de_ensino=a.materia.nivel_de_ensino,
@@ -244,4 +250,118 @@ def obter_atividade_usuario(user) -> AtividadePerfilOut:
         unbookins=carteira.tokens_simulacao,
         transacoes=transacoes,
         avaliacoes=avaliacoes,
+    )
+
+
+def obter_contexto_academico_usuario(user) -> ContextoAcademicoOut:
+    from catalog.models import CursoGraduacao, MatrizCurricular
+    from review.models import Avaliacao
+
+    from apps.review.services import gerar_hash_estudante
+
+    perfil, _ = _garantir_perfil_e_carteira(user)
+    hash_anon = gerar_hash_estudante(perfil.usuario_id)
+
+    avaliacoes_qs = (
+        Avaliacao.objects.filter(hash_anonimo=hash_anon)
+        .select_related("materia", "professor")
+        .order_by("-criado_em")
+    )
+    avaliacoes = [
+        ContextoAvaliacaoOut(
+            id=a.id,
+            codigo_materia=a.materia.codigo_materia.upper(),
+            professor_slug=a.professor.slug if a.professor else None,
+            turma_id=a.turma_id,
+            status_aprovacao=a.status_aprovacao,
+            nota_didatica=a.nota_didatica,
+            emoji_vibe=a.emoji_vibe,
+            semestre_cursado=a.semestre_cursado,
+        )
+        for a in avaliacoes_qs
+    ]
+
+    materias_qs = ListaMateriasAluno.objects.filter(
+        perfil_estudante=perfil
+    ).select_related("materia")
+    materias_status = [
+        MateriaStatusAlunoOut(
+            codigo_materia=item.materia.codigo_materia.upper(),
+            status=item.status,
+            mencao_obtida=item.mencao_obtida,
+        )
+        for item in materias_qs
+    ]
+
+    curso_obj = perfil.curso
+    if curso_obj is None and (perfil.curso_nome or "").strip():
+        curso_obj = CursoGraduacao.objects.filter(
+            nome__iexact=perfil.curso_nome.strip()
+        ).first()
+
+    naturezas_curso: dict[str, str] = {}
+    if curso_obj is not None:
+        naturezas_curso = {
+            codigo.upper(): natureza
+            for codigo, natureza in MatrizCurricular.objects.filter(
+                curso=curso_obj
+            ).values_list("materia__codigo_materia", "natureza")
+        }
+
+    return ContextoAcademicoOut(
+        curso_nome=perfil.curso_nome or "",
+        avaliacoes=avaliacoes,
+        materias_status=materias_status,
+        naturezas_curso=naturezas_curso,
+    )
+
+
+def atualizar_status_materia_usuario(
+    user, payload: AtualizarMateriaStatusIn
+) -> AtualizarMateriaStatusOut:
+    from catalog.models import Materia
+
+    perfil, _ = _garantir_perfil_e_carteira(user)
+    codigo = (payload.codigo_materia or "").strip().upper()
+    if not codigo:
+        raise UnBookException("Informe o código da disciplina.", status_code=400)
+
+    status = (payload.status or "").strip().lower()
+    if status not in {"concluida", "cursando", "planejada", "remover"}:
+        raise UnBookException("Status inválido para a disciplina.", status_code=400)
+
+    if status == "remover":
+        ListaMateriasAluno.objects.filter(
+            perfil_estudante=perfil,
+            materia__codigo_materia__iexact=codigo,
+        ).delete()
+        return AtualizarMateriaStatusOut(
+            codigo_materia=codigo,
+            status=None,
+            mencao_obtida=None,
+        )
+
+    candidatas = list(Materia.objects.filter(codigo_materia__iexact=codigo))
+    if not candidatas:
+        raise UnBookException(f"Disciplina {codigo} não encontrada.", status_code=404)
+
+    materia = candidatas[0]
+    for cand in candidatas:
+        nivel = (cand.nivel_de_ensino or "").strip().upper()
+        if "GRADUA" in nivel or not nivel:
+            materia = cand
+            break
+
+    registro, _ = ListaMateriasAluno.objects.update_or_create(
+        perfil_estudante=perfil,
+        materia=materia,
+        defaults={
+            "status": status,
+            "mencao_obtida": (payload.mencao_obtida or None),
+        },
+    )
+    return AtualizarMateriaStatusOut(
+        codigo_materia=materia.codigo_materia.upper(),
+        status=registro.status,
+        mencao_obtida=registro.mencao_obtida,
     )

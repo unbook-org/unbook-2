@@ -7,7 +7,9 @@ import {
   useWindowDimensions,
   Platform,
 } from 'react-native';
+import { Coffee } from 'lucide-react-native';
 import Svg, { Rect, Path } from 'react-native-svg';
+import { CartoonButton } from '../../../components/CartoonButton';
 
 interface TicketsDoacaoSectionProps {
   onSelectTicket: (ticketTitle: string, amount: string) => void;
@@ -255,19 +257,16 @@ export function TicketsDoacaoSection({
           <Text style={styles.customAmountPrompt}>
             Deseja contribuir com outro valor?
           </Text>
-          <Pressable
-            accessibilityRole="button"
+          <CartoonButton
+            variant="warning"
+            size="md"
+            leftIcon={<Coffee size={16} color="#1F1F1F" strokeWidth={2.5} />}
+            showSlideArrow
             accessibilityLabel="Abrir PIX com valor livre"
             onPress={onSelectCustomAmount}
-            style={({ pressed }) => [
-              styles.customAmountBtn,
-              pressed && styles.customAmountBtnPressed,
-            ]}
           >
-            <Text style={styles.customAmountBtnText}>
-              CONTRIBUIR COM QUALQUER VALOR VIA PIX →
-            </Text>
-          </Pressable>
+            CONTRIBUIR COM QUALQUER VALOR VIA PIX
+          </CartoonButton>
         </View>
       </View>
     </View>
@@ -428,7 +427,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderWidth: 2,
     borderColor: '#181818',
-    borderRadius: 8,
+    borderRadius: 6,
     paddingVertical: 10,
     paddingHorizontal: 16,
     width: '100%',

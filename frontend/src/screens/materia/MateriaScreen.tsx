@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -24,6 +24,12 @@ import { theme } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { useConsulta } from '../../hooks/useConsulta';
 import { ApiError, getMateria } from '../../services/api';
+import {
+  atualizarStatusMateriaApi,
+  buscarContextoAcademicoApi,
+  type ContextoAcademico,
+  type ContextoAvaliacao,
+} from '../../services/auth';
 import type { MateriaDetalhe, Turma } from '../../types/materia';
 import { formatarNomeProfessor } from '../../utils/formatadorTexto';
 import { nivelDaApi, type NivelEnsino } from '../../utils/nivelEnsino';
@@ -32,10 +38,10 @@ import {
   CabecalhoMateria,
   DocentesSection,
   FeedbacksSection,
+  ModalJaFizMateria,
   PerguntasSection,
   RequisitosSection,
   SECOES_SUMARIO,
-  SumarioFlutuante,
   TurmasSection,
   type SecaoMateria,
 } from './sections';
@@ -47,6 +53,16 @@ interface MateriaScreenProps {
   onSelectMateria: (codigo: string, nivel: NivelEnsino) => void;
   onSelectProfessor?: (identifier: string, origemNome?: string) => void;
   onSelectTurma?: (turma: Turma) => void;
+  onSelectTurmaDocente?: (
+    codigoMateria: string,
+    nivel: NivelEnsino,
+    professorSlug: string,
+    opts?: {
+      turmaId?: string | null;
+      abrirAvaliacao?: boolean;
+      semestreInicial?: string | null;
+    },
+  ) => void;
   onNavigateLogin?: () => void;
   onNavigateCadastro?: () => void;
 }
@@ -72,11 +88,15 @@ export function MateriaScreen({
   onSelectMateria,
   onSelectProfessor,
   onSelectTurma,
+  onSelectTurmaDocente,
   onNavigateLogin,
   onNavigateCadastro,
 }: MateriaScreenProps) {
-  const { autenticado } = useAuth();
+  const { autenticado, token } = useAuth();
   const scrollRef = useRef<ScrollView>(null);
+  const [contextoAluno, setContextoAluno] = useState<ContextoAcademico | null>(null);
+  const [salvandoRequisitoCodigo, setSalvandoRequisitoCodigo] = useState<string | null>(null);
+  const [modalJaFizAberto, setModalJaFizAberto] = useState(false);
 
   const irParaLogin = () => {
     if (onNavigateLogin) {
@@ -96,8 +116,6 @@ export function MateriaScreen({
     }
   };
   const [secaoAtiva, setSecaoAtiva] = useState<SecaoMateria>('ementa');
-  const [mostrarSumario, setMostrarSumario] = useState(false);
-  const [navbarBottom, setNavbarBottom] = useState(64);
   const [filtroProfessor, setFiltroProfessor] = useState<{
     nome: string;
     chave: number;
@@ -124,13 +142,6 @@ export function MateriaScreen({
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const navEl = document.getElementById('materia-navbar-wrapper');
     const navBottom = navEl ? Math.max(0, Math.round(navEl.getBoundingClientRect().bottom)) : 64;
-    setNavbarBottom(navBottom);
-
-    const ementaEl = document.getElementById('secao-ementa');
-    const passouCabecalho = ementaEl
-      ? ementaEl.getBoundingClientRect().bottom < navBottom + 24
-      : (typeof window !== 'undefined' ? window.scrollY > 360 : false);
-    setMostrarSumario(passouCabecalho);
 
     const linhaReferencia = navBottom + 110;
     let ativa: SecaoMateria = 'ementa';
@@ -181,6 +192,100 @@ export function MateriaScreen({
     outputRange: [32, 32, 0],
   });
 
+  useEffect(() => {
+    if (!autenticado || !token) return;
+    const controller = new AbortController();
+    let ativo = true;
+
+    buscarContextoAcademicoApi(token, controller.signal)
+      .then((dados) => {
+        if (ativo) setContextoAluno(dados);
+      })
+      .catch(() => {
+        // Aprimoramento progressivo: falha silenciosa
+      });
+
+    return () => {
+      ativo = false;
+      controller.abort();
+    };
+  }, [autenticado, token]);
+
+  const contextoAtivo = autenticado ? contextoAluno : null;
+
+  const avaliacoesPorCodigo = useMemo(() => {
+    const mapa = new Map<string, ContextoAvaliacao>();
+    if (!contextoAtivo) return mapa;
+    for (const av of contextoAtivo.avaliacoes) {
+      const cod = av.codigo_materia.trim().toUpperCase();
+      const atual = mapa.get(cod);
+      if (!atual || av.status_aprovacao === 'passei') {
+        mapa.set(cod, av);
+      }
+    }
+    return mapa;
+  }, [contextoAtivo]);
+
+  const concluidasManualmente = useMemo(() => {
+    const set = new Set<string>();
+    if (!contextoAtivo) return set;
+    for (const item of contextoAtivo.materias_status) {
+      if (item.status === 'concluida') {
+        set.add(item.codigo_materia.trim().toUpperCase());
+      }
+    }
+    return set;
+  }, [contextoAtivo]);
+
+  const codigosConcluidos = useMemo(() => {
+    const set = new Set<string>(concluidasManualmente);
+    if (!contextoAtivo) return set;
+    for (const av of contextoAtivo.avaliacoes) {
+      if (av.status_aprovacao === 'passei') {
+        set.add(av.codigo_materia.trim().toUpperCase());
+      }
+    }
+    return set;
+  }, [contextoAtivo, concluidasManualmente]);
+
+  const handleAlternarRequisitoConcluido = useCallback(
+    async (codigoRequisito: string, marcarConcluida: boolean) => {
+      if (!token) return;
+      const cod = codigoRequisito.trim().toUpperCase();
+      setSalvandoRequisitoCodigo(cod);
+      try {
+        const res = await atualizarStatusMateriaApi(token, {
+          codigo_materia: cod,
+          status: marcarConcluida ? 'concluida' : 'remover',
+        });
+        setContextoAluno((prev) => {
+          const base: ContextoAcademico = prev ?? {
+            curso_nome: '',
+            avaliacoes: [],
+            materias_status: [],
+            naturezas_curso: {},
+          };
+          const restantes = base.materias_status.filter(
+            (item) => item.codigo_materia.trim().toUpperCase() !== cod,
+          );
+          if (res.status) {
+            restantes.push({
+              codigo_materia: cod,
+              status: res.status,
+              mencao_obtida: res.mencao_obtida,
+            });
+          }
+          return { ...base, materias_status: restantes };
+        });
+      } catch {
+        // Mantém estado atual em caso de falha
+      } finally {
+        setSalvandoRequisitoCodigo(null);
+      }
+    },
+    [token],
+  );
+
   // Os requisitos guardam só o código: abrem no mesmo nível da matéria exibida.
   const nivelAtual = nivelDaApi(materia?.nivel_de_ensino) ?? nivel;
   const naoEncontrada = !carregando && !erro && materia === null;
@@ -199,7 +304,7 @@ export function MateriaScreen({
 
     const navEl = document.getElementById('materia-navbar-wrapper');
     const navBottom = navEl ? Math.max(0, navEl.getBoundingClientRect().bottom) : 64;
-    const offset = navBottom + 56;
+    const offset = navBottom + 16;
 
     if (node && node.scrollHeight > node.clientHeight + 4) {
       const targetY =
@@ -231,6 +336,15 @@ export function MateriaScreen({
     }
   };
 
+  const codigoMateriaUpper = materia?.codigo_materia.trim().toUpperCase() ?? '';
+  const statusMateriaAtual: 'avaliada' | 'cursada' | 'nao_feita' = !autenticado
+    ? 'nao_feita'
+    : codigoMateriaUpper && avaliacoesPorCodigo.has(codigoMateriaUpper)
+      ? 'avaliada'
+      : codigoMateriaUpper && concluidasManualmente.has(codigoMateriaUpper)
+        ? 'cursada'
+        : 'nao_feita';
+
   const temDocentes = (materia?.turmas ?? []).some((t) =>
     Boolean(t.professor?.slug || (t.professores && t.professores.some((p) => Boolean(p?.slug)))),
   );
@@ -238,17 +352,6 @@ export function MateriaScreen({
   return (
     <SafeAreaView style={styles.tela}>
       <CartoonAnimationStyles />
-      {!carregando && materia ? (
-        <SumarioFlutuante
-          codigo={materia.codigo_materia}
-          nomeMateria={formatarNomeProfessor(materia.nome)}
-          secaoAtiva={secaoAtiva}
-          visivel={mostrarSumario}
-          mostrarTurmas={temDocentes}
-          topOffset={navbarBottom}
-          onSelecionarSecao={handleRolarParaSecao}
-        />
-      ) : null}
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.conteudo}
@@ -294,6 +397,8 @@ export function MateriaScreen({
               materia={materia}
               secaoAtiva={secaoAtiva}
               mostrarTurmas={temDocentes}
+              statusMateriaAluno={statusMateriaAtual}
+              onAbrirJaFiz={() => setModalJaFizAberto(true)}
               onVoltar={onVoltar}
               onRolarParaSecao={handleRolarParaSecao}
             />
@@ -305,6 +410,13 @@ export function MateriaScreen({
             >
               <RequisitosSection
                 materia={materia}
+                autenticado={autenticado}
+                codigosConcluidos={codigosConcluidos}
+                avaliacoesPorCodigo={avaliacoesPorCodigo}
+                concluidasManualmente={concluidasManualmente}
+                salvandoCodigo={salvandoRequisitoCodigo}
+                onAlternarConcluido={handleAlternarRequisitoConcluido}
+                onNavigateLogin={irParaLogin}
                 onSelectMateria={(codigoRequisito) =>
                   onSelectMateria(codigoRequisito, nivelAtual)
                 }
@@ -406,6 +518,33 @@ export function MateriaScreen({
         <View style={styles.espacador} />
         <Footer />
       </ScrollView>
+
+      {!carregando && materia ? (
+        <ModalJaFizMateria
+          visible={modalJaFizAberto}
+          materia={materia}
+          autenticado={autenticado}
+          jaAvaliouMateria={autenticado && statusMateriaAtual === 'avaliada'}
+          concluidaManual={
+            autenticado && concluidasManualmente.has(codigoMateriaUpper)
+          }
+          salvandoCursada={salvandoRequisitoCodigo === codigoMateriaUpper}
+          onMarcarCursadaSemDocente={async () => {
+            await handleAlternarRequisitoConcluido(materia.codigo_materia, true);
+            setModalJaFizAberto(false);
+          }}
+          onAbrirTurmaDocente={(profSlug, opts) => {
+            setModalJaFizAberto(false);
+            if (onSelectTurmaDocente) {
+              onSelectTurmaDocente(materia.codigo_materia, nivelAtual, profSlug, opts);
+            } else if (onSelectProfessor) {
+              onSelectProfessor(profSlug, formatarNomeProfessor(materia.nome));
+            }
+          }}
+          onNavigateLogin={irParaLogin}
+          onClose={() => setModalJaFizAberto(false)}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
