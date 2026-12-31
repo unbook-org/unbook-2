@@ -151,11 +151,87 @@ class ReacaoAvaliacao(models.Model):
         return f"{self.tipo_reacao} em {self.avaliacao_id}"
 
 
+class ComentarioTurma(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    materia = models.ForeignKey(
+        "catalog.Materia",
+        on_delete=models.CASCADE,
+        related_name="comentarios_turma",
+    )
+    professor = models.ForeignKey(
+        "catalog.Professor",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="comentarios_turma",
+    )
+    turma = models.ForeignKey(
+        "catalog.Turma",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="comentarios_turma",
+    )
+    semestre_cursado = models.CharField(max_length=10, blank=True, default="")
+    hash_anonimo = models.CharField(max_length=64, db_index=True)
+    autor_exibicao = models.CharField(max_length=80, blank=True, default="")
+    curso_autor = models.CharField(max_length=120, blank=True, default="")
+    texto = models.TextField(blank=True, default="")
+    gif_id = models.CharField(max_length=40, blank=True, default="")
+    editado_em = models.DateTimeField(null=True, blank=True)
+    status_moderacao = models.CharField(
+        max_length=15,
+        choices=Avaliacao.StatusModeracao.choices,
+        default=Avaliacao.StatusModeracao.PUBLICADA,
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "comentarios_turma"
+        ordering = ["-criado_em"]
+        verbose_name = "Comentário de Turma"
+        verbose_name_plural = "Comentários de Turmas"
+
+    def __str__(self):
+        return f"Comentário em {self.materia.codigo_materia} por {self.autor_exibicao}"
+
+
+class ReacaoComentario(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    comentario = models.ForeignKey(
+        ComentarioTurma,
+        on_delete=models.CASCADE,
+        related_name="reacoes",
+    )
+    hash_reator = models.CharField(max_length=64, db_index=True)
+    tipo_reacao = models.CharField(
+        max_length=10,
+        choices=ReacaoAvaliacao.TipoReacao.choices,
+        default=ReacaoAvaliacao.TipoReacao.UPVOTE,
+    )
+
+    class Meta:
+        db_table = "reacoes_comentario"
+        unique_together = ("comentario", "hash_reator")
+
+    def __str__(self):
+        return f"{self.tipo_reacao} em comentário {self.comentario_id}"
+
+
 class RespostaAvaliacao(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     avaliacao = models.ForeignKey(
         Avaliacao,
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="respostas",
+    )
+    comentario = models.ForeignKey(
+        ComentarioTurma,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="respostas",
     )
     mencionado_autor = models.CharField(max_length=80, blank=True, default="")
@@ -210,6 +286,13 @@ class DenunciaComentario(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     avaliacao = models.ForeignKey(
         Avaliacao,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="denuncias",
+    )
+    comentario = models.ForeignKey(
+        ComentarioTurma,
         on_delete=models.CASCADE,
         null=True,
         blank=True,

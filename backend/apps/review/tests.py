@@ -131,11 +131,16 @@ class ReviewApiTestCase(TestCase):
 
         av_id = b3["id"]
 
-        # 5. Bloqueia auto-like / auto-dislike (400)
+        # 5. Permite curtir e remover curtida do próprio comentário
         r_self = self._post(
             f"/api/reviews/avaliacoes/{av_id}/reagir", {"tipo": "like"}, token=self.token_a
         )
-        self.assertEqual(r_self.status_code, 400)
+        self.assertEqual(r_self.status_code, 200)
+        self.assertEqual(r_self.json(), {"likes": 1, "dislikes": 0, "minha_reacao": "like"})
+        r_self_off = self._post(
+            f"/api/reviews/avaliacoes/{av_id}/reagir", {"tipo": "like"}, token=self.token_a
+        )
+        self.assertEqual(r_self_off.json(), {"likes": 0, "dislikes": 0, "minha_reacao": None})
 
         # Outro estudante (B) pode curtir/descurtir livremente
         r1 = self._post(
@@ -238,14 +243,15 @@ class ReviewApiTestCase(TestCase):
         self.assertEqual(resp_reply.json()["mencionado_autor"], "Calouro UnB")
         self.assertEqual(resp_reply.json()["gif_id"], "spongebob")
 
-        # B não pode curtir própria resposta (400), mas A pode (200)
-        self.assertEqual(
-            self._post(f"/api/reviews/respostas/{rid}/reagir", {"tipo": "like"}, token=self.token_b).status_code,
-            400,
+        # B pode curtir/desfazer na própria resposta e A também pode curtir
+        r_self_rep = self._post(
+            f"/api/reviews/respostas/{rid}/reagir", {"tipo": "like"}, token=self.token_b
         )
+        self.assertEqual(r_self_rep.status_code, 200)
+        self.assertEqual(r_self_rep.json()["likes"], 1)
         self.assertEqual(
             self._post(f"/api/reviews/respostas/{rid}/reagir", {"tipo": "like"}, token=self.token_a).json()["likes"],
-            1,
+            2,
         )
 
         # B edita e A denuncia resposta
@@ -286,3 +292,88 @@ class ReviewApiTestCase(TestCase):
             ).json()["unbookins"],
             40,
         )
+
+    def test_multiplos_comentarios_livres_nao_sobrescrevem_e_suportam_interacoes(self):
+        # A publica 2 comentários livres na mesma turma sem sobrescrever o anterior
+        c1 = self._post(
+            "/api/reviews/comentarios",
+            {
+                "materia_id": str(self.materia.id),
+                "professor_slug": self.professor.slug,
+                "turma_id": str(self.turma.id),
+                "texto": "Primeiro comentário sobre as listas",
+            },
+            token=self.token_a,
+        )
+        self.assertEqual(c1.status_code, 200)
+        c1_id = c1.json()["id"]
+
+        c2 = self._post(
+            "/api/reviews/comentarios",
+            {
+                "materia_id": str(self.materia.id),
+                "professor_slug": self.professor.slug,
+                "turma_id": str(self.turma.id),
+                "texto": "Segundo comentário sobre a P2",
+                "gif_id": "nick_wilde",
+            },
+            token=self.token_a,
+        )
+        self.assertEqual(c2.status_code, 200)
+        c2_id = c2.json()["id"]
+        self.assertNotEqual(c1_id, c2_id)
+
+        resumo = self.client.get(
+            f"/api/reviews/turma?materia_id={self.materia.id}&professor_slug={self.professor.slug}",
+            HTTP_AUTHORIZATION=f"Bearer {self.token_a}",
+        ).json()
+        # Comentários livres não inflam o total_avaliacoes do Raio-X
+        self.assertEqual(resumo["total_avaliacoes"], 0)
+        ids = {c["id"] for c in resumo["comentarios"]}
+        self.assertEqual(ids, {c1_id, c2_id})
+
+        # B curte, responde e denuncia o comentário 2
+        reacao = self._post(
+            f"/api/reviews/avaliacoes/{c2_id}/reagir",
+            {"tipo": "like"},
+            token=self.token_b,
+        )
+        self.assertEqual(reacao.status_code, 200)
+        self.assertEqual(reacao.json()["likes"], 1)
+
+        resp_reply = self._post(
+            f"/api/reviews/avaliacoes/{c2_id}/respostas",
+            {"texto": "Valeu pela dica!", "mencionado_autor": "Calouro UnB"},
+            token=self.token_b,
+        )
+        self.assertEqual(resp_reply.status_code, 200)
+        self.assertEqual(resp_reply.json()["avaliacao_id"], c2_id)
+
+        resp_den = self._post(
+            f"/api/reviews/avaliacoes/{c2_id}/denunciar",
+            {"motivo": "spam"},
+            token=self.token_b,
+        )
+        self.assertEqual(resp_den.status_code, 200)
+
+        # A edita comentário 1 e exclui comentário 2; comentário 1 continua intacto
+        resp_ed = self._patch(
+            f"/api/reviews/avaliacoes/{c1_id}/comentario",
+            {"texto": "Primeiro comentário atualizado"},
+            token=self.token_a,
+        )
+        self.assertEqual(resp_ed.status_code, 200)
+        self.assertTrue(resp_ed.json()["editado"])
+
+        resp_del = self._delete(
+            f"/api/reviews/avaliacoes/{c2_id}/comentario", token=self.token_a
+        )
+        self.assertEqual(resp_del.status_code, 200)
+
+        resumo_final = self.client.get(
+            f"/api/reviews/turma?materia_id={self.materia.id}&professor_slug={self.professor.slug}",
+            HTTP_AUTHORIZATION=f"Bearer {self.token_a}",
+        ).json()
+        self.assertEqual(len(resumo_final["comentarios"]), 1)
+        self.assertEqual(resumo_final["comentarios"][0]["id"], c1_id)
+        self.assertEqual(resumo_final["comentarios"][0]["texto"], "Primeiro comentário atualizado")
