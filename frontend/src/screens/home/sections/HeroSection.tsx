@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,15 @@ import { CartoonButton } from '../../../components/CartoonButton';
 import { NotebookBackground } from '../../../components/NotebookBackground';
 import { UnbookLogo } from '../../../components/UnbookLogo';
 import { HeroTornPaper, getTransitionHeight } from '../../../components/HeroTornPaper';
+import {
+  readSeasonalDisabled,
+  resolveSeasonalTheme,
+  writeSeasonalDisabled,
+} from '../../../constants/seasonalTheme';
+import {
+  HeroSeasonalToggle,
+  HeroStringLights,
+} from './HeroSeasonalDecor';
 
 export interface HeroSectionProps {
   onPressStart?: () => void;
@@ -32,18 +41,55 @@ export function HeroSection({ onPressStart, onPressAbout }: HeroSectionProps) {
 
   const transitionHeight = getTransitionHeight(width);
 
+  const seasonalTheme = useMemo(() => resolveSeasonalTheme(), []);
+  const [seasonalEnabled, setSeasonalEnabled] = useState<boolean>(
+    () => !readSeasonalDisabled()
+  );
+
+  const showSeasonal = Boolean(seasonalTheme && seasonalEnabled);
+
+  const handleToggleSeasonal = useCallback(() => {
+    setSeasonalEnabled((prev) => {
+      const next = !prev;
+      writeSeasonalDisabled(!next);
+      return next;
+    });
+  }, []);
+
   return (
     <View style={styles.outerContainer}>
-      <NotebookBackground style={[styles.section, isMobile && styles.sectionMobile]}>
+      <NotebookBackground
+        style={[
+          styles.section,
+          isMobile && styles.sectionMobile,
+          showSeasonal && (isMobile ? styles.sectionSeasonalMobile : styles.sectionSeasonal),
+        ]}
+      >
+        {showSeasonal && seasonalTheme ? (
+          <HeroStringLights
+            width={width}
+            bulbColors={seasonalTheme.bulbColors}
+            isMobile={isMobile}
+          />
+        ) : null}
+
         <View style={styles.content}>
           {/* Tag superior neo-brutalista de boas-vindas */}
           <View
             nativeID="hero-welcome-pill"
             // @ts-ignore
             id="hero-welcome-pill"
-            style={[styles.welcomePill, styles.welcomePillEntrance]}
+            style={[
+              styles.welcomePill,
+              showSeasonal && styles.welcomePillSeasonal,
+              styles.welcomePillEntrance,
+            ]}
           >
-            <Text style={styles.welcomePillText}>BEM-VINDO AO SEMESTRE 2027.1</Text>
+            <Text style={styles.welcomePillText}>
+              {showSeasonal && seasonalTheme
+                ? seasonalTheme.pillText
+                : 'BEM-VINDO AO SEMESTRE 2027.1'}
+            </Text>
           </View>
 
           {/* Logo Oficial Vetorial Responsivo */}
@@ -119,6 +165,15 @@ export function HeroSection({ onPressStart, onPressAbout }: HeroSectionProps) {
             </View>
           </View>
         </View>
+
+        {seasonalTheme ? (
+          <HeroSeasonalToggle
+            label={seasonalTheme.toggleLabel}
+            enabled={seasonalEnabled}
+            onToggle={handleToggleSeasonal}
+            isMobile={isMobile}
+          />
+        ) : null}
       </NotebookBackground>
 
       {/* Borda inferior rasgada do Hero (Top-Down rasgado autêntico) */}
@@ -147,6 +202,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: theme.spacing.xl,
   },
+  sectionSeasonal: {
+    paddingTop: theme.spacing.xxxl + 42,
+  },
+  sectionSeasonalMobile: {
+    paddingTop: theme.spacing.xl + 34,
+  },
   tornBottomContainer: {
     width: '100%',
     position: 'relative',
@@ -159,6 +220,11 @@ const styles = StyleSheet.create({
     maxWidth: 1360, // Estendido para respirar da esquerda para a direita
     alignItems: 'center',
     paddingVertical: theme.spacing.lg,
+    position: 'relative',
+    zIndex: 2,
+  },
+  welcomePillSeasonal: {
+    backgroundColor: theme.colors.cream,
   },
   welcomePill: {
     backgroundColor: '#FFFFFF',
