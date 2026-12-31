@@ -756,9 +756,9 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
                   'Voltar para o login',
                 )}
 
-                <View style={styles.formHeader}>
-                  <Text style={styles.titulo}>Recuperar senha</Text>
-                  <Text style={styles.subtitulo}>
+                <View style={[styles.formHeader, isMobile && styles.formHeaderMobile]}>
+                  <Text style={[styles.titulo, isMobile && styles.tituloMobile]}>Recuperar senha</Text>
+                  <Text style={[styles.subtitulo, isMobile && styles.subtituloMobile]}>
                     Informe sua matrícula para receber as instruções em @aluno.unb.br.
                   </Text>
                 </View>
@@ -799,9 +799,9 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
               <View style={styles.camposStack}>
                 {renderBotaoVoltar(onVoltar, 'Voltar para a página anterior')}
 
-                <View style={styles.formHeader}>
-                  <Text style={styles.titulo}>Entrar</Text>
-                  <Text style={styles.subtitulo}>
+                <View style={[styles.formHeader, isMobile && styles.formHeaderMobile]}>
+                  <Text style={[styles.titulo, isMobile && styles.tituloMobile]}>Entrar</Text>
+                  <Text style={[styles.subtitulo, isMobile && styles.subtituloMobile]}>
                     Acesse sua conta com sua matrícula da UnB.
                   </Text>
                 </View>
@@ -919,8 +919,8 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
                     },
                   ]}
                 >
-                  <View style={styles.cadastroTopoRow}>
-                    <Text style={[styles.titulo, styles.tituloCadastro]}>
+                  <View style={[styles.cadastroTopoRow, isMobile && styles.cadastroTopoRowMobile]}>
+                    <Text style={[styles.titulo, styles.tituloCadastro, isMobile && styles.tituloCadastroMobile]}>
                       {cabecalhoCadastro.titulo}
                     </Text>
                     <View style={styles.etapaBadge}>
@@ -929,7 +929,7 @@ export function AuthScreen({ modoInicial, onChangeModo, onVoltar }: AuthScreenPr
                       </Text>
                     </View>
                   </View>
-                  <Text style={styles.subtitulo}>
+                  <Text style={[styles.subtitulo, isMobile && styles.subtituloMobile]}>
                     {cabecalhoCadastro.subtitulo}
                   </Text>
                 </Animated.View>
@@ -1183,9 +1183,10 @@ const styles = StyleSheet.create({
     paddingVertical: 32,
   },
   scrollContentMobile: {
-    justifyContent: 'flex-start',
+    justifyContent: 'center',
+    alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 20,
+    paddingVertical: 24,
   },
   card: {
     width: '100%',
@@ -1204,8 +1205,8 @@ const styles = StyleSheet.create({
     minHeight: 540,
   },
   cardMobile: {
-    paddingHorizontal: 24,
-    paddingVertical: 30,
+    paddingHorizontal: 22,
+    paddingVertical: 28,
   },
   camposStack: {
     gap: 18,
@@ -1218,6 +1219,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 10,
+  },
+  cadastroTopoRowMobile: {
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: 6,
   },
   etapaBadge: {
     flexShrink: 0,
@@ -1279,22 +1285,40 @@ const styles = StyleSheet.create({
     gap: 4,
     marginBottom: 2,
   },
+  formHeaderMobile: {
+    alignItems: 'center',
+  },
   titulo: {
     fontSize: 32,
     fontWeight: '900',
     color: theme.colors.dark,
     letterSpacing: -0.5,
   },
+  tituloMobile: {
+    fontSize: 25,
+    textAlign: 'center',
+  },
   tituloCadastro: {
     flex: 1,
     fontSize: 29,
     lineHeight: 35,
+  },
+  tituloCadastroMobile: {
+    flex: undefined,
+    fontSize: 24,
+    lineHeight: 30,
+    textAlign: 'center',
   },
   subtitulo: {
     fontSize: 13.5,
     fontWeight: '500',
     color: '#6B7280',
     lineHeight: 20,
+  },
+  subtituloMobile: {
+    fontSize: 14.5,
+    lineHeight: 21,
+    textAlign: 'center',
   },
   tituloCentro: {
     fontSize: 26,

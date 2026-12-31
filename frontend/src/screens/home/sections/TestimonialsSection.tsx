@@ -12,6 +12,7 @@ import {
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import Svg, { Path, Line } from 'react-native-svg';
 import { CartoonButton } from '../../../components/CartoonButton';
+import { SwipeSnapCarousel } from '../../../components/SwipeSnapCarousel';
 import { useInView } from '../../../hooks/useInView';
 import { useReducedMotion } from '../../../hooks/useReducedMotion';
 
@@ -180,8 +181,6 @@ export function TestimonialsSection() {
     setMobileIdx((prev) => (prev + 1) % DEPOIMENTOS.length);
   };
 
-  const depAtualMobile = DEPOIMENTOS[mobileIdx];
-
   const handleSubmitFeedback = () => {
     if (!feedbackText.trim()) return;
     setFeedbackSent(true);
@@ -210,19 +209,32 @@ export function TestimonialsSection() {
           Milhares de estudantes da UnB já planejam seus semestres com o UnBook.
         </Text>
 
-        {/* Mobile: carrossel compacto de 1 card por vez (leitura confortável) | Desktop: marquee suave */}
+        {/* Mobile: carrossel deslizável com snap fixo (arraste ou setas) | Desktop: marquee suave */}
         {isMobile ? (
           <View style={styles.mobileCarouselWrap}>
-            <TestimonialCard
-              quote={depAtualMobile.quote}
-              author={depAtualMobile.author}
-              course={depAtualMobile.course}
-              initials={depAtualMobile.initials}
-              badgeBg={depAtualMobile.badgeBg}
-              index={mobileIdx}
-              isVisible={isVisible}
-              isMobile
-              onPress={() => setPausado((p) => !p)}
+            <SwipeSnapCarousel
+              count={DEPOIMENTOS.length}
+              activeIndex={mobileIdx}
+              onIndexChange={setMobileIdx}
+              onUserDrag={() => setPausado(true)}
+              renderSlide={(idx) => {
+                const dep = DEPOIMENTOS[idx];
+                return (
+                  <View style={styles.mobileSlidePad}>
+                    <TestimonialCard
+                      quote={dep.quote}
+                      author={dep.author}
+                      course={dep.course}
+                      initials={dep.initials}
+                      badgeBg={dep.badgeBg}
+                      index={idx}
+                      isVisible={isVisible}
+                      isMobile
+                      onPress={() => setPausado((p) => !p)}
+                    />
+                  </View>
+                );
+              }}
             />
 
             <View style={styles.mobileControlsRow}>
@@ -479,7 +491,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   mainTitleMobile: {
-    fontSize: 24,
+    fontSize: 25,
+    lineHeight: 31,
   },
   sliderViewport: {
     width: '100%',
@@ -523,6 +536,10 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: 14,
     marginBottom: 28,
+  },
+  mobileSlidePad: {
+    paddingHorizontal: 3,
+    paddingBottom: 6,
   },
   mobileControlsRow: {
     flexDirection: 'row',
@@ -580,7 +597,9 @@ const styles = StyleSheet.create({
     marginBottom: 44,
   },
   mainSubtitleMobile: {
-    marginBottom: 24,
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 22,
   },
   cardsGrid: {
     flexDirection: 'row',

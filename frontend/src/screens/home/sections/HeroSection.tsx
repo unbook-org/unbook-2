@@ -1,5 +1,6 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Animated,
   View,
   Text,
   StyleSheet,
@@ -12,6 +13,7 @@ import { CartoonButton } from '../../../components/CartoonButton';
 import { NotebookBackground } from '../../../components/NotebookBackground';
 import { UnbookLogo } from '../../../components/UnbookLogo';
 import { HeroTornPaper, getTransitionHeight } from '../../../components/HeroTornPaper';
+import { useReducedMotion } from '../../../hooks/useReducedMotion';
 import {
   readSeasonalDisabled,
   resolveSeasonalTheme,
@@ -34,10 +36,61 @@ export function HeroSection({ onPressStart, onPressAbout }: HeroSectionProps) {
 
   // Largura responsiva do logo para ocupar presença nobre sem estourar em smartphones
   const logoWidth = isMobile
-    ? Math.min(width - 48, 380)
+    ? Math.min(width - 96, 240)
     : isTablet
     ? Math.min(width - 64, 520)
     : 660;
+
+  const trustItems = useMemo(
+    () => [
+      '100% Anônimo & Seguro',
+      'Sincronizado com SIGAA',
+      '+12.400 Estudantes da UnB',
+    ],
+    []
+  );
+  const reducedMotion = useReducedMotion();
+  const [trustIndex, setTrustIndex] = useState(0);
+  const [trustOpacity] = useState(() => new Animated.Value(1));
+  const [trustTranslateY] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (!isMobile) return;
+    const interval = setInterval(() => {
+      if (reducedMotion) {
+        setTrustIndex((prev) => (prev + 1) % trustItems.length);
+        return;
+      }
+      Animated.parallel([
+        Animated.timing(trustOpacity, {
+          toValue: 0,
+          duration: 160,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+        Animated.timing(trustTranslateY, {
+          toValue: -6,
+          duration: 160,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+      ]).start(() => {
+        setTrustIndex((prev) => (prev + 1) % trustItems.length);
+        trustTranslateY.setValue(8);
+        Animated.parallel([
+          Animated.timing(trustOpacity, {
+            toValue: 1,
+            duration: 240,
+            useNativeDriver: Platform.OS !== 'web',
+          }),
+          Animated.timing(trustTranslateY, {
+            toValue: 0,
+            duration: 240,
+            useNativeDriver: Platform.OS !== 'web',
+          }),
+        ]).start();
+      });
+    }, 10000);
+    return () => clearInterval(interval);
+  }, [isMobile, reducedMotion, trustItems.length, trustOpacity, trustTranslateY]);
 
   const transitionHeight = getTransitionHeight(width);
 
@@ -85,9 +138,13 @@ export function HeroSection({ onPressStart, onPressAbout }: HeroSectionProps) {
               styles.welcomePillEntrance,
             ]}
           >
-            <Text style={styles.welcomePillText}>
+            <Text style={[styles.welcomePillText, isMobile && styles.welcomePillTextMobile]}>
               {showSeasonal && seasonalTheme
-                ? seasonalTheme.pillText
+                ? isMobile
+                  ? seasonalTheme.pillTextMobile
+                  : seasonalTheme.pillText
+                : isMobile
+                ? 'SEMESTRE 2027.1'
                 : 'BEM-VINDO AO SEMESTRE 2027.1'}
             </Text>
           </View>
@@ -115,8 +172,9 @@ export function HeroSection({ onPressStart, onPressAbout }: HeroSectionProps) {
             id="hero-description"
             style={[styles.description, isMobile && styles.descriptionMobile, styles.descriptionEntrance]}
           >
-            Planeje sua grade semestral, consulte ementas reais e avalie matérias com total
-            anonimato e transparência para toda a comunidade da UnB.
+            {isMobile
+              ? 'Monte sua grade, veja ementas reais e avalie matérias da UnB com anonimato.'
+              : 'Planeje sua grade semestral, consulte ementas reais e avalie matérias com total anonimato e transparência para toda a comunidade da UnB.'}
           </Text>
 
           {/* Botões de Ação no molde neo-brutalista */}
@@ -133,9 +191,9 @@ export function HeroSection({ onPressStart, onPressAbout }: HeroSectionProps) {
             <CartoonButton
               variant="primary"
               size="lg"
-              height={isMobile ? 48 : 54}
-              minWidth={isMobile ? 220 : 280}
-              leftIcon={<Search size={isMobile ? 16 : 18} color="#FFFFFF" strokeWidth={2.5} />}
+              height={isMobile ? 52 : 54}
+              minWidth={isMobile ? Math.min(width - 48, 280) : 280}
+              leftIcon={<Search size={isMobile ? 17 : 18} color="#FFFFFF" strokeWidth={2.5} />}
               showSlideArrow
               accessibilityLabel="Começar agora no UnBook"
               onPress={onPressStart}
@@ -146,24 +204,41 @@ export function HeroSection({ onPressStart, onPressAbout }: HeroSectionProps) {
           </View>
 
           {/* Indicadores de Confiança e Comunidade Acadêmica */}
-          <View
-            nativeID="hero-trust-row"
-            // @ts-ignore
-            id="hero-trust-row"
-            style={[styles.trustRow, isMobile && styles.trustRowMobile, styles.trustRowEntrance]}
-          >
-            <View style={[styles.trustItem, styles.trustItemHoverable]}>
-              <Text style={styles.trustItemText}>100% Anônimo & Seguro</Text>
+          {isMobile ? (
+            <Animated.View
+              nativeID="hero-trust-row"
+              // @ts-ignore
+              id="hero-trust-row"
+              style={[
+                styles.trustMobileSingle,
+                {
+                  opacity: trustOpacity,
+                  transform: [{ translateY: trustTranslateY }],
+                },
+              ]}
+            >
+              <Text style={styles.trustMobileText}>{trustItems[trustIndex]}</Text>
+            </Animated.View>
+          ) : (
+            <View
+              nativeID="hero-trust-row"
+              // @ts-ignore
+              id="hero-trust-row"
+              style={[styles.trustRow, styles.trustRowEntrance]}
+            >
+              <View style={[styles.trustItem, styles.trustItemHoverable]}>
+                <Text style={styles.trustItemText}>100% Anônimo & Seguro</Text>
+              </View>
+              <View style={styles.trustDivider} />
+              <View style={[styles.trustItem, styles.trustItemHoverable]}>
+                <Text style={styles.trustItemText}>Sincronizado com SIGAA</Text>
+              </View>
+              <View style={styles.trustDivider} />
+              <View style={[styles.trustItem, styles.trustItemHoverable]}>
+                <Text style={styles.trustItemText}>+12.400 Estudantes da UnB</Text>
+              </View>
             </View>
-            {!isMobile ? <View style={styles.trustDivider} /> : null}
-            <View style={[styles.trustItem, styles.trustItemHoverable]}>
-              <Text style={styles.trustItemText}>Sincronizado com SIGAA</Text>
-            </View>
-            {!isMobile ? <View style={styles.trustDivider} /> : null}
-            <View style={[styles.trustItem, styles.trustItemHoverable]}>
-              <Text style={styles.trustItemText}>+12.400 Estudantes da UnB</Text>
-            </View>
-          </View>
+          )}
         </View>
 
         {seasonalTheme ? (
@@ -200,13 +275,14 @@ const styles = StyleSheet.create({
   },
   sectionMobile: {
     paddingHorizontal: 16,
-    paddingTop: theme.spacing.xl,
+    paddingTop: theme.spacing.lg,
+    paddingBottom: 56,
   },
   sectionSeasonal: {
     paddingTop: theme.spacing.xxxl + 42,
   },
   sectionSeasonalMobile: {
-    paddingTop: theme.spacing.xl + 34,
+    paddingTop: theme.spacing.lg + 18,
   },
   tornBottomContainer: {
     width: '100%',
@@ -263,6 +339,10 @@ const styles = StyleSheet.create({
     color: '#1F1F1F',
     letterSpacing: 1,
   },
+  welcomePillTextMobile: {
+    fontSize: 11,
+    letterSpacing: 0.7,
+  },
   logoContainer: {
     marginBottom: theme.spacing.lg,
     alignItems: 'center',
@@ -300,9 +380,10 @@ const styles = StyleSheet.create({
     maxWidth: 680,
   },
   descriptionMobile: {
-    fontSize: 14.5,
+    fontSize: 15,
     lineHeight: 22,
-    marginBottom: theme.spacing.xl,
+    maxWidth: 320,
+    marginBottom: 24,
     paddingHorizontal: theme.spacing.xs,
   },
   descriptionEntrance: {
@@ -495,10 +576,19 @@ const styles = StyleSheet.create({
     gap: 16,
     flexWrap: 'wrap',
   },
-  trustRowMobile: {
-    flexDirection: 'column',
-    gap: 8,
-    marginTop: 24,
+  trustMobileSingle: {
+    marginTop: 20,
+    minHeight: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  trustMobileText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#4B5563',
+    textAlign: 'center',
+    letterSpacing: 0.2,
   },
   trustRowEntrance: {
     ...(Platform.OS === 'web'

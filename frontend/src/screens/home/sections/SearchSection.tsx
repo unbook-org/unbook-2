@@ -159,12 +159,14 @@ function CategoryCardItem({
   card,
   ativo,
   isCompact,
+  isMobile,
   reducedMotion,
   onPress,
 }: {
   card: CategoriaCardDef;
   ativo: boolean;
   isCompact: boolean;
+  isMobile: boolean;
   reducedMotion: boolean;
   onPress: () => void;
 }) {
@@ -182,6 +184,39 @@ function CategoryCardItem({
     }
     return <Zap size={17} color="#FFFFFF" strokeWidth={2.4} />;
   };
+
+  if (isMobile) {
+    return (
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityState={{ selected: ativo }}
+        accessibilityLabel={`Pesquisar em ${card.titulo}`}
+        style={({ pressed }) => [
+          styles.catCard,
+          styles.catCardMobile,
+          ativo && { backgroundColor: card.bgAtivo, borderColor: card.cor },
+          pressed && styles.catCardPress,
+        ]}
+      >
+        <View style={styles.catCardMobileTopRow}>
+          <View style={[styles.catCardIconBox, { backgroundColor: card.cor }]}>
+            {renderIcone()}
+          </View>
+          {ativo ? (
+            <View style={[styles.catAtivoBadge, { backgroundColor: card.cor }]}>
+              <Text style={styles.catAtivoBadgeText}>ATIVO</Text>
+            </View>
+          ) : (
+            <ChevronRight size={16} color="#6B7280" strokeWidth={2.6} />
+          )}
+        </View>
+        <Text style={styles.catCardTitleMobile} numberOfLines={1}>
+          {card.titulo}
+        </Text>
+      </Pressable>
+    );
+  }
 
   return (
     <Pressable
@@ -964,6 +999,7 @@ export function SearchSection({
             <Animated.View
               style={[
                 styles.contextToolTray,
+                isMobile && styles.contextToolTrayMobile,
                 {
                   backgroundColor: categoryColors.bg,
                   opacity: filterTrayAnim,
@@ -1407,6 +1443,7 @@ export function SearchSection({
                         card={card}
                         ativo={activeTab === card.tab}
                         isCompact={isCompactCards}
+                        isMobile={isMobile}
                         reducedMotion={reducedMotion}
                         onPress={() => selecionarCardCategoria(card.tab)}
                       />
@@ -1492,8 +1529,8 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' ? ({ textWrap: 'balance' } as object) : {}),
   },
   mainTitleMobile: {
-    fontSize: 24,
-    lineHeight: 32,
+    fontSize: 25,
+    lineHeight: 31,
   },
   mainTitleGreen: {
     color: theme.colors.secondary,
@@ -1508,7 +1545,8 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   mainSubtitleMobile: {
-    fontSize: 13,
+    fontSize: 14,
+    lineHeight: 20,
     marginBottom: 22,
   },
   searchBoxCard: {
@@ -1594,7 +1632,7 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}),
   },
   textInputMobile: {
-    fontSize: 14.5,
+    fontSize: 16,
   },
   slashHintPill: {
     width: 24,
@@ -1701,6 +1739,11 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 2,
     paddingHorizontal: 14,
     paddingVertical: 12,
+    overflow: 'visible',
+    zIndex: 25,
+  },
+  contextToolTrayMobile: {
+    padding: 12,
   },
   resultsArea: {
     borderTopWidth: 1.5,
@@ -1859,7 +1902,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   recentSearchesLabel: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '900',
     color: '#6B7280',
     letterSpacing: 0.8,
@@ -1890,7 +1933,7 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.97 }],
   },
   recentPillText: {
-    fontSize: 11.5,
+    fontSize: 12.5,
     fontWeight: '700',
     color: theme.colors.dark,
   },
@@ -1923,8 +1966,10 @@ const styles = StyleSheet.create({
     minWidth: 170,
   },
   catCardRevealCompact: {
-    flexBasis: '47%',
-    minWidth: 145,
+    width: '48%',
+    flexBasis: '48%',
+    minWidth: 136,
+    flexGrow: 0,
   },
   catCard: {
     width: '100%',
@@ -1955,6 +2000,24 @@ const styles = StyleSheet.create({
     minHeight: 138,
     paddingHorizontal: 13,
     paddingVertical: 13,
+  },
+  catCardMobile: {
+    minHeight: 82,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    justifyContent: 'center',
+    gap: 8,
+  },
+  catCardMobileTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  catCardTitleMobile: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: theme.colors.dark,
   },
   catCardHover: {
     transform: [{ translateY: -2 }],
@@ -2016,10 +2079,10 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
   captureInfoText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     color: '#6B7280',
-    letterSpacing: 1,
+    letterSpacing: 0.8,
     textAlign: 'center',
   },
   captureInfoLink: {

@@ -2284,7 +2284,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   headerPillTxtMobile: {
-    fontSize: 10.5,
+    fontSize: 11.5,
   },
   barraTitulo: {
     backgroundColor: 'transparent',
@@ -2310,7 +2310,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   codigoDarkPillTxt: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '900',
     color: theme.colors.white,
     letterSpacing: 0.5,
@@ -2324,7 +2324,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   codigoPillTxt: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '900',
     color: theme.colors.dark,
     letterSpacing: 0.4,
@@ -2391,10 +2391,10 @@ const styles = StyleSheet.create({
     color: theme.colors.dark,
   },
   ajudaTxt: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '600',
     color: theme.colors.darkCharcoal,
-    lineHeight: 18,
+    lineHeight: 19,
   },
   ajudaBold: {
     fontWeight: '900',
