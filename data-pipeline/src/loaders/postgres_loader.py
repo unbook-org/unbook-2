@@ -43,6 +43,7 @@ try:
         LEGACY_PROCESSED_FILE,
         SIGAA_CLASSES_FILE,
         SIGAA_CLASSES_PROCESSED_FILE,
+        SIGAA_CURRICULOS_FILE,
         SIGAA_PROCESSED_FILE,
     )
 except ImportError:
@@ -59,6 +60,7 @@ except ImportError:
         LEGACY_PROCESSED_FILE,
         SIGAA_CLASSES_FILE,
         SIGAA_CLASSES_PROCESSED_FILE,
+        SIGAA_CURRICULOS_FILE,
         SIGAA_PROCESSED_FILE,
     )
 
@@ -1227,6 +1229,263 @@ def load_turmas(
     return inserted
 
 
+def _normalizar_chave_texto(valor: str) -> str:
+    if not valor:
+        return ""
+    norm = unicodedata.normalize("NFKD", str(valor)).encode("ASCII", "ignore").decode("utf-8")
+    return re.sub(r"\s+", " ", norm).strip().upper()
+
+
+def loader_curriculos_supabase(
+    data_curriculos: Any,
+    only_latest: bool = True,
+    batch_size: int = 200,
+) -> dict[str, int]:
+    """
+    Carrega estruturas curriculares para cursos_graduacao e matrizes_curriculares no PostgreSQL.
+    """
+    inicio_tempo = time.time()
+    hora_inicio = datetime.now().strftime("%H:%M:%S")
+
+    if isinstance(data_curriculos, (str, Path)):
+        with open(data_curriculos, "r", encoding="utf-8") as f:
+            data_curriculos = json.load(f)
+
+    if not data_curriculos:
+        print("⚠️ Nenhum currículo para processar.")
+        return {"cursos": 0, "matrizes": 0, "sem_match": 0, "erros": 0}
+
+    if only_latest and any(c.get("mais_recente") is True for c in data_curriculos):
+        registros = [c for c in data_curriculos if c.get("mais_recente") is True]
+    else:
+        registros = list(data_curriculos)
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    total = len(registros)
+    print("\n==========================================")
+    print(f"🚀 [INÍCIO LOADER CURRÍCULOS] às {hora_inicio}")
+    print(f"📦 Currículos a processar: {total} (only_latest={only_latest})")
+    print("==========================================")
+
+    # Carrega departamentos e matérias em memória
+    cursor.execute("SELECT id, UPPER(TRIM(codigo)), nome FROM departamentos;")
+    depto_por_codigo: dict[str, str] = {}
+    depto_por_nome: dict[str, str] = {}
+    fallback_depto_id: Optional[str] = None
+    for did, dcod, dnome in cursor.fetchall():
+        depto_por_codigo[dcod] = did
+        nome_norm = _normalizar_chave_texto(dnome)
+        if nome_norm:
+            depto_por_nome[nome_norm] = did
+        if dcod == "DEG" or fallback_depto_id is None:
+            fallback_depto_id = did
+
+    depto_aliases = {"FCTE": "FGA", "FCTS": "FCE"}
+
+    cursor.execute(
+        """
+        SELECT UPPER(TRIM(codigo_materia)),
+               COALESCE(NULLIF(UPPER(TRIM(nivel_de_ensino)), ''), 'GRADUAÇÃO'),
+               id,
+               departamento_id
+        FROM materias;
+        """
+    )
+    materia_map: dict[str, tuple[str, str]] = {}
+    for cod, nivel, mid, did in cursor.fetchall():
+        nivel_norm = _normalizar_chave_texto(nivel)
+        if cod not in materia_map or nivel_norm == "GRADUACAO":
+            materia_map[cod] = (mid, did)
+
+    sql_upsert_curso = """
+        INSERT INTO cursos_graduacao (
+            id, codigo, nome,
+            sigaa_curso_id, grau, turno, modalidade, matriz_curricular_nome, periodo_entrada_vigor,
+            ch_total_minima, ch_obrigatoria, ch_optativa_minima, ch_complementar_minima,
+            prazo_minimo, prazo_medio, prazo_maximo,
+            total_creditos_obrigatorios, total_creditos_optativos, departamento_id
+        )
+        VALUES (
+            %s, %s, %s,
+            %s, %s, %s, %s, %s, %s,
+            %s, %s, %s, %s,
+            %s, %s, %s,
+            %s, %s, %s
+        )
+        ON CONFLICT (codigo) DO UPDATE SET
+            nome = EXCLUDED.nome,
+            sigaa_curso_id = EXCLUDED.sigaa_curso_id,
+            grau = EXCLUDED.grau,
+            turno = EXCLUDED.turno,
+            modalidade = EXCLUDED.modalidade,
+            matriz_curricular_nome = EXCLUDED.matriz_curricular_nome,
+            periodo_entrada_vigor = EXCLUDED.periodo_entrada_vigor,
+            ch_total_minima = EXCLUDED.ch_total_minima,
+            ch_obrigatoria = EXCLUDED.ch_obrigatoria,
+            ch_optativa_minima = EXCLUDED.ch_optativa_minima,
+            ch_complementar_minima = EXCLUDED.ch_complementar_minima,
+            prazo_minimo = EXCLUDED.prazo_minimo,
+            prazo_medio = EXCLUDED.prazo_medio,
+            prazo_maximo = EXCLUDED.prazo_maximo,
+            total_creditos_obrigatorios = EXCLUDED.total_creditos_obrigatorios,
+            total_creditos_optativos = EXCLUDED.total_creditos_optativos,
+            departamento_id = EXCLUDED.departamento_id
+        RETURNING id;
+    """
+
+    sql_upsert_matriz = """
+        INSERT INTO matrizes_curriculares (id, curso_id, materia_id, semestre_ideal, natureza)
+        VALUES (%s, %s, %s, %s, %s)
+        ON CONFLICT (curso_id, materia_id) DO UPDATE SET
+            semestre_ideal = EXCLUDED.semestre_ideal,
+            natureza = EXCLUDED.natureza;
+    """
+
+    cursos_ok = 0
+    matrizes_ok = 0
+    erros = 0
+    codigos_usados: dict[str, str] = {}
+    codigos_sem_match: Counter[str] = Counter()
+
+    for idx, curr in enumerate(registros, 1):
+        sigaa_curso_id = str(curr.get("sigaa_curso_id") or "")
+        codigo_raw = str(curr.get("codigo") or "").strip()
+        if not codigo_raw:
+            codigo_raw = f"CUR{sigaa_curso_id}"
+        codigo_db = codigo_raw[:20]
+
+        dono_codigo = codigos_usados.get(codigo_db)
+        if dono_codigo is not None and dono_codigo != sigaa_curso_id:
+            sufixo = sigaa_curso_id[-6:] if sigaa_curso_id else str(idx)
+            codigo_db = f"{codigo_raw[:13]}-{sufixo}"[:20]
+        codigos_usados[codigo_db] = sigaa_curso_id
+
+        nome_curso = (curr.get("nome_exibicao") or curr.get("nome") or codigo_db).strip()[:150]
+        ch_obrig = int(curr.get("ch_obrigatoria") or 0)
+        ch_opt = int(curr.get("ch_optativa_minima") or 0)
+        cred_obrig = round(ch_obrig / 15) if ch_obrig > 0 else 0
+        cred_opt = round(ch_opt / 15) if ch_opt > 0 else 0
+
+        componentes = curr.get("componentes") or []
+        mats_por_id: dict[str, tuple[int, str]] = {}
+        deptos_obrig: Counter[str] = Counter()
+
+        for comp in componentes:
+            cod_mat = str(comp.get("codigo_materia") or "").strip().upper()
+            if not cod_mat:
+                continue
+            hit = materia_map.get(cod_mat)
+            if not hit:
+                codigos_sem_match[cod_mat] += 1
+                continue
+
+            mid, mdid = hit
+            natureza = "obrigatoria" if comp.get("natureza") == "obrigatoria" else "optativa"
+            semestre_ideal = max(0, int(comp.get("semestre_ideal") or 0))
+            if natureza == "obrigatoria" and mdid:
+                deptos_obrig[mdid] += 1
+
+            atual = mats_por_id.get(mid)
+            if atual is None:
+                mats_por_id[mid] = (semestre_ideal, natureza)
+            else:
+                atual_sem, atual_nat = atual
+                if (natureza == "obrigatoria" and atual_nat != "obrigatoria") or (
+                    natureza == atual_nat and semestre_ideal > 0 and atual_sem == 0
+                ):
+                    mats_por_id[mid] = (semestre_ideal, natureza)
+
+        # Resolução de departamento: sigla (+alias) -> nome normalizado -> maioria obrigatórias -> fallback
+        sigla_raw = str(curr.get("departamento_sigla") or "").strip().upper()
+        sigla_res = depto_aliases.get(sigla_raw, sigla_raw)
+        depto_id = depto_por_codigo.get(sigla_raw) or depto_por_codigo.get(sigla_res)
+        if not depto_id:
+            depto_nome_norm = _normalizar_chave_texto(curr.get("departamento_nome") or "")
+            depto_id = depto_por_nome.get(depto_nome_norm)
+        if not depto_id and deptos_obrig:
+            depto_id = deptos_obrig.most_common(1)[0][0]
+        if not depto_id:
+            depto_id = fallback_depto_id
+            print(f"  ⚠️ [{idx}/{total}] Depto fallback para {codigo_db} ({nome_curso})")
+
+        if not depto_id:
+            erros += 1
+            print(f"  ❌ [{idx}/{total}] Sem departamentos no banco para vincular {codigo_db}.")
+            continue
+
+        try:
+            cursor.execute(
+                sql_upsert_curso,
+                (
+                    str(uuid.uuid4()),
+                    codigo_db,
+                    nome_curso,
+                    sigaa_curso_id[:20],
+                    str(curr.get("grau") or "").strip()[:60],
+                    str(curr.get("turno") or "").strip()[:30],
+                    str(curr.get("modalidade") or "").strip()[:40],
+                    str(curr.get("matriz_curricular") or "").strip()[:200],
+                    str(curr.get("periodo_entrada_vigor") or "").strip()[:15],
+                    max(0, int(curr.get("ch_total_minima") or 0)),
+                    max(0, ch_obrig),
+                    max(0, ch_opt),
+                    max(0, int(curr.get("ch_complementar_minima") or 0)),
+                    max(0, int(curr.get("prazo_minimo") or 0)),
+                    max(0, int(curr.get("prazo_medio") or 0)),
+                    max(0, int(curr.get("prazo_maximo") or 0)),
+                    cred_obrig,
+                    cred_opt,
+                    depto_id,
+                ),
+            )
+            curso_uuid = cursor.fetchone()[0]
+
+            if mats_por_id:
+                batch_rows = [
+                    (str(uuid.uuid4()), curso_uuid, mid, sem, nat)
+                    for mid, (sem, nat) in mats_por_id.items()
+                ]
+                execute_batch(cursor, sql_upsert_matriz, batch_rows, page_size=batch_size)
+                cursor.execute(
+                    """
+                    DELETE FROM matrizes_curriculares
+                    WHERE curso_id = %s AND NOT (materia_id = ANY(%s::uuid[]));
+                    """,
+                    (curso_uuid, list(mats_por_id.keys())),
+                )
+                matrizes_ok += len(batch_rows)
+
+            conn.commit()
+            cursos_ok += 1
+        except Exception as err:
+            erros += 1
+            conn.rollback()
+            print(f"  ❌ [{idx}/{total}] Erro ao carregar currículo {codigo_db} ({nome_curso}): {err}")
+
+    cursor.close()
+    conn.close()
+
+    duracao = time.time() - inicio_tempo
+    print("\n==========================================")
+    print("🎉 [LOADER CURRÍCULOS CONCLUÍDO]")
+    print(
+        f"⏱️ {duracao:.2f}s | Cursos: {cursos_ok} | Matrizes: {matrizes_ok} | "
+        f"Códigos sem match: {len(codigos_sem_match)} | Erros: {erros}"
+    )
+    if codigos_sem_match:
+        exemplos = ", ".join(f"{cod}({cnt})" for cod, cnt in codigos_sem_match.most_common(15))
+        print(f"ℹ️ Exemplos sem match em materias: {exemplos}")
+    print("==========================================")
+    return {
+        "cursos": cursos_ok,
+        "matrizes": matrizes_ok,
+        "sem_match": len(codigos_sem_match),
+        "erros": erros,
+    }
+
+
 ################################################################################
 # ORQUESTRADOR GLOBAL DE CARGA (SUPORTE A main.py E CLI)
 ################################################################################
@@ -1300,6 +1559,16 @@ def run_loader(limit: Optional[int] = None, semestre: str = "2026.2") -> dict[st
         turmas_inseridas = loader_turmas_supabase(turmas_data, semestre=semestre)
         stats["turmas"] = turmas_inseridas
 
+    # 6. Currículos / Matrizes Curriculares
+    if SIGAA_CURRICULOS_FILE.exists():
+        with open(SIGAA_CURRICULOS_FILE, "r", encoding="utf-8") as f:
+            curr_data = json.load(f)
+        if limit:
+            curr_data = curr_data[:limit]
+        stats_curr = loader_curriculos_supabase(curr_data)
+        stats["cursos"] = stats_curr["cursos"]
+        stats["matrizes"] = stats_curr["matrizes"]
+
     print("=========================================")
     print(" ✅ CARGA CONCLUÍDA NO SUPABASE          ")
     print(f" Resumo: {stats}")
@@ -1315,7 +1584,9 @@ def main():
     parser.add_argument("--deptos", action="store_true", help="Executa apenas a carga dos departamentos")
     parser.add_argument("--materias", action="store_true", help="Executa apenas a carga das matérias")
     parser.add_argument("--professores", action="store_true", help="Executa apenas a carga dos professores")
-    parser.add_argument("--file", type=str, default=None, help="Caminho específico do arquivo de turmas")
+    parser.add_argument("--curriculos", action="store_true", help="Executa apenas a carga das estruturas curriculares")
+    parser.add_argument("--all-active-curriculos", action="store_true", help="Carrega todos os currículos ativos (não apenas o mais recente)")
+    parser.add_argument("--file", type=str, default=None, help="Caminho específico do arquivo de turmas ou currículos")
     parser.add_argument("--semestre", type=str, default="2027.1", help="Semestre das turmas (padrão: 2027.1)")
     parser.add_argument("--limit", type=int, default=None, help="Limite de registros para teste rápido")
     parser.add_argument("--target", choices=["auto", "local", "supabase"], default=None, help="Alvo do banco de dados (sobrescreve DB_TARGET do .env)")
@@ -1323,6 +1594,19 @@ def main():
     args = parser.parse_args()
     if args.target:
         os.environ["DB_TARGET"] = args.target
+
+    if args.curriculos:
+        caminho_curr = Path(args.file) if args.file else SIGAA_CURRICULOS_FILE
+        if not caminho_curr.exists():
+            print(f"❌ Arquivo de currículos não encontrado: {caminho_curr}")
+            return
+        print(f"📁 Lendo currículos de: {caminho_curr}")
+        with open(caminho_curr, "r", encoding="utf-8") as f:
+            data_curr = json.load(f)
+        if args.limit:
+            data_curr = data_curr[:args.limit]
+        loader_curriculos_supabase(data_curr, only_latest=not args.all_active_curriculos)
+        return
 
     # Se a flag específica de turmas ou arquivo foi informada
     if args.turmas or args.file:
