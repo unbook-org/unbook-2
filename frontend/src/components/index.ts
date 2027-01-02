@@ -31,3 +31,4 @@ export * from './ConteudoRestritoBlur';
 export * from './UnBookinsToast';
 export * from './EmDesenvolvimento';
 export * from './SwipeSnapCarousel';
+export * from './fluxograma';

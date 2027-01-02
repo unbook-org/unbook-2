@@ -97,8 +97,9 @@ const NAV_TAB_SECTIONS: Record<AbaNav, NavTabSectionConfig> = {
   catalogo: {
     route: '/catalogo',
     items: [
-      { id: 'catalogo-busca', label: 'Filtrar Disciplinas', icon: 'search' },
-      { id: 'catalogo-lista', label: 'Lista de Matérias', icon: 'book' },
+      { id: 'catalogo-estantes', label: 'Estantes BCE', icon: 'book' },
+      { id: 'catalogo-cursos', label: 'Cursos & Fluxogramas', icon: 'layers' },
+      { id: 'catalogo-busca', label: 'Busca Completa', icon: 'search' },
     ],
   },
   grade: {
@@ -175,7 +176,12 @@ function lerAbaAtivaWeb(): AbaNav | null {
   }
   const path = window.location.pathname.toLowerCase();
   if (path === '/' || path.startsWith('/busca')) return 'explorar';
-  if (path.startsWith('/catalogo') || path.startsWith('/materias') || path.startsWith('/professor')) {
+  if (
+    path.startsWith('/catalogo') ||
+    path.startsWith('/curso') ||
+    path.startsWith('/materias') ||
+    path.startsWith('/professor')
+  ) {
     return 'catalogo';
   }
   if (path.startsWith('/grade')) return 'grade';

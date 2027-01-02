@@ -227,6 +227,51 @@ export function CabecalhoMateria({
                     : 'UNIVERSIDADE DE BRASÍLIA'}
                 </Text>
               </View>
+
+              {/* Ementa posicionada dentro da coluna do título */}
+              {blocosEmenta.length > 0 ? (
+                <View nativeID="secao-ementa" style={styles.blocoEmenta}>
+                  {topicos.length > 0 ? (
+                    <View style={styles.topicosBloco}>
+                      <Text style={styles.rotuloTopicos}>TÓPICOS PRINCIPAIS</Text>
+                      <View style={styles.topicosLista}>
+                        {topicos.map((topico, idx) => (
+                          <View key={`${topico}-${idx}`} style={styles.chipTopico}>
+                            <Text style={styles.textoChipTopico}>{topico}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.ementaContinuacao}>
+                    {blocosEmenta.map((p, i) => (
+                      <Text key={i} style={styles.textoEmenta}>
+                        {p}
+                      </Text>
+                    ))}
+                  </View>
+
+                  {temResumoIA ? (
+                    <View style={styles.rodapeEmenta}>
+                      <Pressable
+                        onPress={() => setModoOriginal((prev) => !prev)}
+                        style={styles.botaoAlternarIA}
+                        accessibilityRole="button"
+                      >
+                        <Text style={styles.textoAlternarIA}>
+                          {modoOriginal ? '✦ VER RESUMO IA' : 'VER ORIGINAL SIGAA'}
+                        </Text>
+                      </Pressable>
+                      {exibirIA ? (
+                        <Text style={styles.notaIA}>
+                          Ementa sintetizada por IA a partir do texto oficial do SIGAA.
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
             </View>
 
             <View style={[styles.colunaMetricas, isCompacto && styles.colunaMetricasLarga]}>
@@ -298,53 +343,8 @@ export function CabecalhoMateria({
               ) : null}
             </View>
           </View>
-
-          {/* Ementa completa abaixo das colunas de título e métricas */}
-          {blocosEmenta.length > 0 ? (
-            <View nativeID="secao-ementa" style={styles.blocoEmenta}>
-              {topicos.length > 0 ? (
-                <View style={styles.topicosBloco}>
-                  <Text style={styles.rotuloTopicos}>TÓPICOS PRINCIPAIS</Text>
-                  <View style={styles.topicosLista}>
-                    {topicos.map((topico, idx) => (
-                      <View key={`${topico}-${idx}`} style={styles.chipTopico}>
-                        <Text style={styles.textoChipTopico}>{topico}</Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              ) : null}
-
-              <View style={styles.ementaContinuacao}>
-                {blocosEmenta.map((p, i) => (
-                  <Text key={i} style={styles.textoEmenta}>
-                    {p}
-                  </Text>
-                ))}
-              </View>
-            </View>
-          ) : null}
-
-            {temResumoIA ? (
-              <View style={styles.rodapeEmenta}>
-                <Pressable
-                  onPress={() => setModoOriginal((prev) => !prev)}
-                  style={styles.botaoAlternarIA}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.textoAlternarIA}>
-                    {modoOriginal ? '✦ VER RESUMO IA' : 'VER ORIGINAL SIGAA'}
-                  </Text>
-                </Pressable>
-                {exibirIA ? (
-                  <Text style={styles.notaIA}>
-                    Ementa sintetizada por IA a partir do texto oficial do SIGAA.
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
-          </View>
         </View>
+      </View>
     </View>
   );
 }
@@ -597,6 +597,7 @@ const styles = StyleSheet.create({
   blocoEmenta: {
     width: '100%',
     gap: 12,
+    marginTop: 10,
   },
   topicosBloco: {
     gap: 8,

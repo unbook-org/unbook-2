@@ -115,6 +115,7 @@ export function HeroTurmaSection({
   const isMobile = width < 768;
   const isDesktop = width >= 980;
   const [profCardHover, setProfCardHover] = useState(false);
+  const [ementaExpandida, setEmentaExpandida] = useState(false);
 
   const nomeMateria = formatarNomeProfessor(materia.nome);
   const deptoNome = formatarNomeDepartamentoLimpo(
@@ -122,6 +123,9 @@ export function HeroTurmaSection({
   );
   const deptoCodigo =
     perfilProfessor?.departamento?.codigo ?? materia.departamento?.codigo ?? 'UNB';
+
+  const textoEmenta = (materia.resumo_ia?.resumo_claro || materia.ementa || '').trim();
+  const ementaLonga = textoEmenta.length > 220;
 
   const profPrincipal = professores[0];
 
@@ -226,6 +230,29 @@ export function HeroTurmaSection({
               ) : (
                 <Text style={styles.subtituloProfessor}>Docente a definir</Text>
               )}
+
+              {textoEmenta ? (
+                <View style={styles.ementaCompactaBox}>
+                  <Text style={styles.ementaCompactaLabel}>EMENTA</Text>
+                  <Text
+                    style={styles.ementaCompactaTxt}
+                    numberOfLines={ementaExpandida ? undefined : 3}
+                  >
+                    {textoEmenta}
+                  </Text>
+                  {ementaLonga ? (
+                    <Pressable
+                      onPress={() => setEmentaExpandida((v) => !v)}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [styles.ementaToggleBtn, pressed && { opacity: 0.7 }]}
+                    >
+                      <Text style={styles.ementaToggleTxt}>
+                        {ementaExpandida ? 'Ver menos' : 'Ver mais'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
             </View>
 
             {/* Coluna Direita: Título do semestre + Métricas da matéria + CTA Avaliar */}
@@ -408,6 +435,33 @@ const styles = StyleSheet.create({
     borderLeftWidth: 2,
     borderLeftColor: 'rgba(31, 31, 31, 0.16)',
     paddingLeft: 28,
+    paddingTop: 0,
+  },
+  ementaCompactaBox: {
+    width: '100%',
+    marginTop: 4,
+    gap: 6,
+  },
+  ementaCompactaLabel: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: theme.colors.text.secondary,
+    letterSpacing: 0.8,
+  },
+  ementaCompactaTxt: {
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: theme.colors.text.primary,
+    fontWeight: '500',
+  },
+  ementaToggleBtn: {
+    alignSelf: 'flex-start',
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  ementaToggleTxt: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: theme.colors.primary,
   },
   colDireitaHeader: {
     flexDirection: 'row',
