@@ -482,7 +482,7 @@ export function ModalJaFizMateria({
                   pressed && styles.docenteBannerEscuroPressed,
                 ]}
               >
-                <View style={styles.docenteBannerLeft}>
+                <View style={[styles.docenteBannerLeft, isMobile && styles.docenteBannerLeftMobile]}>
                   <View style={styles.docenteBannerBackBox}>
                     <ArrowLeft size={16} color={theme.colors.dark} strokeWidth={2.6} />
                   </View>
@@ -500,7 +500,7 @@ export function ModalJaFizMateria({
                     </Text>
                   </View>
                 </View>
-                <View style={styles.docenteBannerRight}>
+                <View style={[styles.docenteBannerRight, isMobile && styles.docenteBannerRightMobile]}>
                   <Text style={styles.docenteBannerCount}>
                     {docenteSelecionado.turmas.length}{' '}
                     {docenteSelecionado.turmas.length === 1
@@ -538,14 +538,14 @@ export function ModalJaFizMateria({
                     styles.bigChoiceBtn,
                     !isMobile && styles.bigChoiceBtnDesktop,
                     isMobile && styles.bigChoiceBtnMobile,
-                    styles.bigChoiceCream,
+                    styles.bigChoiceWhite,
                     hoverVerAval && styles.bigChoiceHover,
                     pressed && styles.bigChoicePressed,
                   ]}
                 >
                   <View style={styles.choiceTopRow}>
-                    <View style={[styles.choiceIconBox, styles.choiceIconMint]}>
-                      <Eye size={21} color="#065F46" strokeWidth={2.5} />
+                    <View style={[styles.choiceIconBox, styles.choiceIconCream]}>
+                      <Eye size={21} color={theme.colors.dark} strokeWidth={2.5} />
                     </View>
                     <ArrowRight size={21} color={theme.colors.dark} strokeWidth={2.6} />
                   </View>
@@ -581,7 +581,7 @@ export function ModalJaFizMateria({
                     styles.bigChoiceBtn,
                     !isMobile && styles.bigChoiceBtnDesktop,
                     isMobile && styles.bigChoiceBtnMobile,
-                    styles.bigChoiceBlue,
+                    styles.bigChoiceDark,
                     hoverFazerAval && styles.bigChoiceHover,
                     pressed && styles.bigChoicePressed,
                   ]}
@@ -785,10 +785,11 @@ export function ModalJaFizMateria({
                 accessibilityLabel="Voltar para trocar o docente"
                 style={({ pressed }) => [
                   styles.docenteBannerEscuro,
+                  isMobile && styles.docenteBannerEscuroMobile,
                   pressed && styles.docenteBannerEscuroPressed,
                 ]}
               >
-                <View style={styles.docenteBannerLeft}>
+                <View style={[styles.docenteBannerLeft, isMobile && styles.docenteBannerLeftMobile]}>
                   <View style={styles.docenteBannerBackBox}>
                     <ArrowLeft size={16} color={theme.colors.dark} strokeWidth={2.6} />
                   </View>
@@ -807,7 +808,7 @@ export function ModalJaFizMateria({
                   </View>
                 </View>
                 {profExterno.departamento?.codigo ? (
-                  <View style={styles.docenteBannerRight}>
+                  <View style={[styles.docenteBannerRight, isMobile && styles.docenteBannerRightMobile]}>
                     <Text style={styles.docenteBannerCount}>
                       {profExterno.departamento.codigo}
                     </Text>
@@ -889,7 +890,7 @@ export function ModalJaFizMateria({
                 style={isMobile ? styles.choiceFullMobile : styles.choiceFlex}
               >
                 <CartoonButton
-                  variant="primary"
+                  variant="dark"
                   size="lg"
                   fullWidth
                   showSlideArrow
@@ -940,7 +941,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   codigoTxt: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '900',
     color: theme.colors.white,
     letterSpacing: 0.4,
@@ -954,7 +955,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   metaPillTxt: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '900',
     color: theme.colors.dark,
     letterSpacing: 0.4,
@@ -972,11 +973,11 @@ const styles = StyleSheet.create({
     lineHeight: 28,
   },
   heroSub: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '600',
     color: 'rgba(255, 255, 255, 0.92)',
     textAlign: 'center',
-    lineHeight: 21,
+    lineHeight: 20,
     maxWidth: 620,
   },
   docentesFlexGrid: {
@@ -1026,8 +1027,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(6, 56, 36, 0.9)',
   },
   docenteBannerEscuroMobile: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 11,
   },
   docenteBannerLeft: {
     flexDirection: 'row',
@@ -1035,6 +1039,10 @@ const styles = StyleSheet.create({
     gap: 12,
     flexShrink: 1,
     minWidth: 0,
+  },
+  docenteBannerLeftMobile: {
+    flex: 1,
+    width: '100%',
   },
   docenteBannerBackBox: {
     width: 34,
@@ -1052,10 +1060,10 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   docenteBannerLabel: {
-    fontSize: 10,
+    fontSize: 11.5,
     fontWeight: '900',
     color: '#A7F3D0',
-    letterSpacing: 0.7,
+    letterSpacing: 0.5,
   },
   docenteBannerNome: {
     fontSize: 16,
@@ -1066,14 +1074,23 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 2,
   },
+  docenteBannerRightMobile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.16)',
+  },
   docenteBannerCount: {
-    fontSize: 11.5,
+    fontSize: 12.5,
     fontWeight: '900',
     color: theme.colors.white,
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   docenteBannerTurmas: {
-    fontSize: 10.5,
+    fontSize: 12,
     fontWeight: '700',
     color: '#A7F3D0',
   },
@@ -1217,11 +1234,11 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 12,
   },
-  bigChoiceCream: {
-    backgroundColor: '#FAF9F5',
+  bigChoiceWhite: {
+    backgroundColor: theme.colors.white,
   },
-  bigChoiceBlue: {
-    backgroundColor: theme.colors.primary,
+  bigChoiceDark: {
+    backgroundColor: theme.colors.dark,
   },
   bigChoiceHover: {
     transform: [{ translateY: -3 }],
@@ -1246,8 +1263,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  choiceIconMint: {
-    backgroundColor: '#D1FAE5',
+  choiceIconCream: {
+    backgroundColor: theme.colors.cream,
   },
   choiceIconYellow: {
     backgroundColor: theme.colors.warning,
@@ -1266,10 +1283,10 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   recomendadoTxt: {
-    fontSize: 9.5,
+    fontSize: 11.5,
     fontWeight: '900',
     color: theme.colors.dark,
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   choiceTextBlock: {
     gap: 5,

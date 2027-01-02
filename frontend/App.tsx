@@ -11,6 +11,7 @@ import { ComoAjudarScreen } from "./src/screens/como-ajudar/ComoAjudarScreen";
 import { GradeScreen } from "./src/screens/grade/GradeScreen";
 import { BuscaScreen } from "./src/screens/busca";
 import { CatalogoScreen } from "./src/screens/catalogo";
+import { CursoScreen } from "./src/screens/curso";
 import { ScraperScreen } from "./src/screens/scraper/ScraperScreen";
 import type { FiltrosBuscaAvancados, SearchTab } from "./src/constants/filtrosBusca";
 import type { AutocompleteTurmaItem } from "./src/services/api";
@@ -39,10 +40,16 @@ interface TurmaSelecionada {
   semestreInicial?: string | null;
 }
 
+interface CursoSelecionado {
+  codigo: string;
+  nome?: string;
+}
+
 export type TipoTela =
   | "home"
   | "busca"
   | "catalogo"
+  | "curso"
   | "grade"
   | "como-funciona"
   | "como-ajudar"
@@ -60,6 +67,7 @@ interface EstadoRota {
   turma: TurmaSelecionada | null;
   professorIdentifier: string | null;
   busca: FiltrosBuscaAvancados | null;
+  curso?: CursoSelecionado | null;
 }
 
 function lerRotaAtual(): EstadoRota {
@@ -122,6 +130,22 @@ function lerRotaAtual(): EstadoRota {
 
   // Rota de Catálogo Geral: /catalogo
   if (pathname.match(/^\/catalogo\/?$/i)) {
+    return { tipo: "catalogo", materia: null, turma: null, professorIdentifier: null, busca: null };
+  }
+
+  // Rota de Curso / Fluxograma em tela cheia: /curso?codigo=6360/2
+  if (pathname.match(/^\/cursos?\/?$/i)) {
+    const codParam = (params.get("codigo") ?? "").trim();
+    if (codParam) {
+      return {
+        tipo: "curso",
+        materia: null,
+        turma: null,
+        professorIdentifier: null,
+        busca: null,
+        curso: { codigo: codParam, nome: params.get("nome") ?? undefined },
+      };
+    }
     return { tipo: "catalogo", materia: null, turma: null, professorIdentifier: null, busca: null };
   }
 
@@ -319,6 +343,9 @@ function AppConteudo() {
   const [filtrosBusca, setFiltrosBusca] = useState<FiltrosBuscaAvancados | null>(
     rotaInicial.busca,
   );
+  const [cursoSelecionado, setCursoSelecionado] = useState<CursoSelecionado | null>(
+    rotaInicial.curso ?? null,
+  );
   const [origemProfessorNome, setOrigemProfessorNome] = useState<string | undefined>(undefined);
   const transitionRef = useRef<PageColorTransitionHandle | null>(null);
 
@@ -351,6 +378,7 @@ function AppConteudo() {
         setTurmaSelecionada(novaRota.turma);
         setProfessorIdentifier(novaRota.professorIdentifier);
         setFiltrosBusca(novaRota.busca);
+        setCursoSelecionado(novaRota.curso ?? null);
         if (!novaRota.professorIdentifier) {
           setOrigemProfessorNome(undefined);
         }
@@ -437,9 +465,27 @@ function AppConteudo() {
       setProfessorIdentifier(null);
       setOrigemProfessorNome(undefined);
       setMateria(null);
+      setCursoSelecionado(null);
       atualizarUrlNavegador("/catalogo");
     });
   }, [telaAtiva, executarComTransicao]);
+
+  const selecionarCurso = useCallback(
+    (codigo: string, nome?: string) => {
+      const codLimpo = codigo.trim();
+      if (!codLimpo) return;
+      executarComTransicao(() => {
+        setTelaAtiva("curso");
+        setCursoSelecionado({ codigo: codLimpo, nome });
+        setProfessorIdentifier(null);
+        setOrigemProfessorNome(undefined);
+        setMateria(null);
+        setTurmaSelecionada(null);
+        atualizarUrlNavegador(`/curso?codigo=${encodeURIComponent(codLimpo)}`);
+      });
+    },
+    [executarComTransicao],
+  );
 
   const navegarParaGrade = useCallback(() => {
     if (telaAtiva === "grade") return;
@@ -640,6 +686,22 @@ function AppConteudo() {
         <CatalogoScreen
           onVoltarHome={voltarParaHome}
           onSelectMateria={selecionarMateria}
+          onSelectCurso={selecionarCurso}
+          onNavigateGrade={navegarParaGrade}
+          onNavigateComoFunciona={navegarParaComoFunciona}
+          onNavigateComoAjudar={navegarParaComoAjudar}
+          onNavigateLogin={navegarParaLogin}
+          onNavigateCadastro={navegarParaCadastro}
+        />
+      )}
+
+      {telaAtiva === "curso" && cursoSelecionado !== null && (
+        <CursoScreen
+          cursoCodigo={cursoSelecionado.codigo}
+          cursoNomeInicial={cursoSelecionado.nome}
+          onVoltarCatalogo={navegarParaCatalogo}
+          onVoltarHome={voltarParaHome}
+          onSelectMateria={selecionarMateria}
           onNavigateGrade={navegarParaGrade}
           onNavigateComoFunciona={navegarParaComoFunciona}
           onNavigateComoAjudar={navegarParaComoAjudar}
@@ -702,6 +764,15 @@ function AppConteudo() {
           onAbrirMateria={(codigo, nivelRaw) =>
             selecionarMateria(codigo, nivelDaApi(nivelRaw) ?? NIVEL_PADRAO)
           }
+          onAbrirFluxogramaCatalogo={() => {
+            executarComTransicao(() => {
+              setTelaAtiva("catalogo");
+              setProfessorIdentifier(null);
+              setOrigemProfessorNome(undefined);
+              setMateria(null);
+              atualizarUrlNavegador("/catalogo?aba=fluxograma");
+            });
+          }}
           onAbrirTurmaAvaliada={(av) => {
             const nivel = nivelDaApi(av.nivel_de_ensino) ?? NIVEL_PADRAO;
             if (av.professor_slug || av.turma_id) {

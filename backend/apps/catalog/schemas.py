@@ -162,3 +162,58 @@ class ProfessorProfileOut(Schema):
     turmas: List[TurmaOut] = []
     resumo_didatica: ResumoDidaticaOut
     resumo_ia: Optional[ResumoIADocenteOut] = None
+
+
+class CursoResumoOut(Schema):
+    id: UUID
+    codigo: str
+    nome: str
+    grau: str = ""
+    turno: str = ""
+    modalidade: str = ""
+    periodo_entrada_vigor: str = ""
+    departamento: Optional[DepartamentoResumoOut] = None
+    campus_sigla: Optional[str] = None
+    total_creditos_obrigatorios: int = 0
+    total_creditos_optativos: int = 0
+    ch_total_minima: int = 0
+    ch_obrigatoria: int = 0
+    ch_optativa_minima: int = 0
+    ch_complementar_minima: int = 0
+    prazo_minimo: int = 0
+    prazo_medio: int = 0
+    prazo_maximo: int = 0
+    total_obrigatorias: int = 0
+    total_optativas: int = 0
+
+
+class FluxogramaMateriaOut(Schema):
+    id: UUID
+    codigo_materia: str
+    nome: str
+    slug: str
+    creditos: int
+    carga_horaria: int
+    nivel_de_ensino: Optional[str] = None
+    departamento_codigo: Optional[str] = None
+    semestre_ideal: int
+    natureza: str
+    pre_requisitos: List[RequisitoOut] = []
+    co_requisitos: List[RequisitoOut] = []
+    equivalencias: List[RequisitoOut] = []
+    pre_requisito_arvore: Optional[Any] = None
+    co_requisito_arvore: Optional[Any] = None
+    desbloqueia: List[str] = []
+
+
+class FluxogramaSemestreOut(Schema):
+    semestre: int
+    total_creditos: int
+    total_ch: int
+    materias: List[FluxogramaMateriaOut] = []
+
+
+class FluxogramaCursoOut(Schema):
+    curso: CursoResumoOut
+    semestres: List[FluxogramaSemestreOut] = []
+    optativas: List[FluxogramaMateriaOut] = []

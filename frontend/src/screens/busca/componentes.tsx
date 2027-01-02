@@ -145,8 +145,8 @@ export function PainelFiltrosBusca({
   return (
     <View style={styles.trayContent}>
       {/* Linha 1: Departamento | Seu Curso */}
-      <View style={[styles.gridRow, isMobile && styles.gridRowMobile]}>
-        <View style={[styles.gridCol, styles.gridColTopLeft]}>
+      <View style={[styles.gridRow, styles.gridRowTop, isMobile && styles.gridRowMobile]}>
+        <View style={[styles.gridCol, !isMobile && styles.gridColDesktop, styles.gridColTopLeft]}>
           <Text style={styles.blocoLabel}>DEPARTAMENTO</Text>
           <View style={styles.deptoRow}>
             <Pressable
@@ -210,7 +210,7 @@ export function PainelFiltrosBusca({
           ) : null}
         </View>
 
-        <View style={[styles.gridCol, styles.gridColTopRight]}>
+        <View style={[styles.gridCol, !isMobile && styles.gridColDesktop, styles.gridColTopRight]}>
           <View style={styles.blocoLabelRow}>
             <Text style={styles.blocoLabel}>SEU CURSO</Text>
             <View style={styles.microChipsInline}>
@@ -237,8 +237,8 @@ export function PainelFiltrosBusca({
       </View>
 
       {/* Linha 2: Nível de Ensino | Carga Horária */}
-      <View style={[styles.gridRow, isMobile && styles.gridRowMobile]}>
-        <View style={styles.gridCol}>
+      <View style={[styles.gridRow, styles.gridRowBottom, isMobile && styles.gridRowMobile]}>
+        <View style={[styles.gridCol, !isMobile && styles.gridColDesktop]}>
           <Text style={styles.blocoLabel}>NÍVEL DE ENSINO</Text>
           <View style={styles.chipsGroup}>
             {OPCOES_NIVEL_ENSINO.map((opcao) => {
@@ -264,7 +264,7 @@ export function PainelFiltrosBusca({
           </View>
         </View>
 
-        <View style={styles.gridCol}>
+        <View style={[styles.gridCol, !isMobile && styles.gridColDesktop]}>
           <Text style={styles.blocoLabel}>CARGA HORÁRIA</Text>
           <View style={styles.chipsGroup}>
             {OPCOES_CARGA_HORARIA.map((opcao) => {
@@ -480,7 +480,10 @@ export function ItemMateriaCard({
       </View>
 
       <View style={styles.detailsCol}>
-        <Text style={styles.itemTitle} numberOfLines={isMobile ? 2 : 1}>
+        <Text
+          style={[styles.itemTitle, isMobile && styles.itemTitleMobile]}
+          numberOfLines={1}
+        >
           {nomeFormatado}
         </Text>
         <View style={styles.metaRow}>
@@ -501,20 +504,20 @@ export function ItemMateriaCard({
           </View>
           {deptoFormatado ? (
             <Text style={styles.deptText} numberOfLines={1}>
-              {deptoFormatado} ({materia.departamento!.codigo})
+              {isMobile ? materia.departamento!.codigo : `${deptoFormatado} (${materia.departamento!.codigo})`}
             </Text>
           ) : null}
-          {typeof materia.creditos === 'number' && materia.creditos > 0 ? (
+          {!isMobile && typeof materia.creditos === 'number' && materia.creditos > 0 ? (
             <View style={styles.miniPill}>
               <Text style={styles.miniPillText}>{`${materia.creditos}cr`}</Text>
             </View>
           ) : null}
-          {typeof materia.carga_horaria === 'number' && materia.carga_horaria > 0 ? (
+          {!isMobile && typeof materia.carga_horaria === 'number' && materia.carga_horaria > 0 ? (
             <View style={styles.miniPill}>
               <Text style={styles.miniPillText}>{`${materia.carga_horaria}h`}</Text>
             </View>
           ) : null}
-          {typeof materia.total_turmas === 'number' && materia.total_turmas > 0 ? (
+          {!isMobile && typeof materia.total_turmas === 'number' && materia.total_turmas > 0 ? (
             <View style={[styles.miniPill, styles.miniPillTurmas]}>
               <Text style={styles.miniPillTurmasText}>
                 {`${materia.total_turmas} ${materia.total_turmas === 1 ? 'turma' : 'turmas'}`}
@@ -522,7 +525,7 @@ export function ItemMateriaCard({
             </View>
           ) : null}
         </View>
-        {showEmenta && materia.ementa ? (
+        {!isMobile && showEmenta && materia.ementa ? (
           <Text style={styles.ementaPreview} numberOfLines={2}>
             {materia.ementa}
           </Text>
@@ -598,56 +601,76 @@ export function ItemTurmaCard({
       </View>
 
       <View style={styles.detailsCol}>
-        <View style={styles.turmaHeaderLine}>
-          <Text style={[styles.itemTitle, styles.itemTitleFlex]} numberOfLines={isMobile ? 2 : 1}>
-            {nomeMateria}
-          </Text>
-          <View style={styles.turmaPill}>
-            <Layers size={10} color="#5B21B6" strokeWidth={2.4} />
-            <Text style={styles.turmaPillText}>{`Turma ${turma.codigo_turma}`}</Text>
-          </View>
-          <View style={styles.semestrePill}>
-            <Calendar size={10} color="#065F46" strokeWidth={2.3} />
-            <Text style={styles.semestrePillText}>{turma.semestre}</Text>
-          </View>
-        </View>
-
-        <View style={styles.metaRow}>
-          {showTypeBadge ? (
-            <View style={[styles.typeBadge, styles.typeBadgePurple]}>
-              <Text style={[styles.typeBadgeText, styles.typeBadgeTextPurple]}>TURMA</Text>
-            </View>
-          ) : null}
-          <View style={styles.metaInline}>
-            <Users size={11} color="#4B5563" strokeWidth={2.2} />
-            <Text style={styles.deptText} numberOfLines={1}>
-              {nomesProfs}
+        {isMobile ? (
+          <>
+            <Text style={[styles.itemTitle, styles.itemTitleMobile]} numberOfLines={1}>
+              {nomeMateria}
             </Text>
-          </View>
-          {turma.horario_bruto ? (
-            <View style={styles.metaInline}>
-              <Clock size={11} color="#5B21B6" strokeWidth={2.2} />
-              <Text style={styles.horarioText}>{turma.horario_bruto}</Text>
-            </View>
-          ) : null}
-          {turma.local_sala ? (
-            <View style={styles.metaInline}>
-              <MapPin size={11} color="#4B5563" strokeWidth={2.2} />
+            <View style={styles.metaRow}>
+              <View style={[styles.typeBadge, styles.typeBadgePurple]}>
+                <Text style={[styles.typeBadgeText, styles.typeBadgeTextPurple]}>
+                  {showTypeBadge ? 'TURMA' : `TURMA ${turma.codigo_turma}`}
+                </Text>
+              </View>
               <Text style={styles.deptText} numberOfLines={1}>
-                {turma.local_sala}
+                {nomesProfs}
               </Text>
             </View>
-          ) : null}
-          {turma.vagas_ofertadas > 0 ? (
-            <View style={[styles.miniPill, vagasDisponiveis === 0 && styles.miniPillCheia]}>
-              <Text
-                style={[styles.miniPillText, vagasDisponiveis === 0 && styles.miniPillCheiaText]}
-              >
-                {`${turma.vagas_ocupadas}/${turma.vagas_ofertadas} vagas`}
+          </>
+        ) : (
+          <>
+            <View style={styles.turmaHeaderLine}>
+              <Text style={[styles.itemTitle, styles.itemTitleFlex]} numberOfLines={1}>
+                {nomeMateria}
               </Text>
+              <View style={styles.turmaPill}>
+                <Layers size={10} color="#5B21B6" strokeWidth={2.4} />
+                <Text style={styles.turmaPillText}>{`Turma ${turma.codigo_turma}`}</Text>
+              </View>
+              <View style={styles.semestrePill}>
+                <Calendar size={10} color="#065F46" strokeWidth={2.3} />
+                <Text style={styles.semestrePillText}>{turma.semestre}</Text>
+              </View>
             </View>
-          ) : null}
-        </View>
+
+            <View style={styles.metaRow}>
+              {showTypeBadge ? (
+                <View style={[styles.typeBadge, styles.typeBadgePurple]}>
+                  <Text style={[styles.typeBadgeText, styles.typeBadgeTextPurple]}>TURMA</Text>
+                </View>
+              ) : null}
+              <View style={styles.metaInline}>
+                <Users size={11} color="#4B5563" strokeWidth={2.2} />
+                <Text style={styles.deptText} numberOfLines={1}>
+                  {nomesProfs}
+                </Text>
+              </View>
+              {turma.horario_bruto ? (
+                <View style={styles.metaInline}>
+                  <Clock size={11} color="#5B21B6" strokeWidth={2.2} />
+                  <Text style={styles.horarioText}>{turma.horario_bruto}</Text>
+                </View>
+              ) : null}
+              {turma.local_sala ? (
+                <View style={styles.metaInline}>
+                  <MapPin size={11} color="#4B5563" strokeWidth={2.2} />
+                  <Text style={styles.deptText} numberOfLines={1}>
+                    {turma.local_sala}
+                  </Text>
+                </View>
+              ) : null}
+              {turma.vagas_ofertadas > 0 ? (
+                <View style={[styles.miniPill, vagasDisponiveis === 0 && styles.miniPillCheia]}>
+                  <Text
+                    style={[styles.miniPillText, vagasDisponiveis === 0 && styles.miniPillCheiaText]}
+                  >
+                    {`${turma.vagas_ocupadas}/${turma.vagas_ofertadas} vagas`}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          </>
+        )}
       </View>
 
       {!isMobile ? (
@@ -702,7 +725,7 @@ export function ItemProfessorCard({
       accessibilityRole="button"
       accessibilityLabel={`Ver perfil do docente ${nomeFormatado}`}
     >
-      <View style={styles.profAvatar}>
+      <View style={[styles.profAvatar, isMobile && styles.profAvatarMobile]}>
         {temFoto ? (
           <Image
             source={{ uri: professor.url_foto! }}
@@ -712,42 +735,62 @@ export function ItemProfessorCard({
           />
         ) : (
           <View style={styles.profAvatarFallback}>
-            <Text style={styles.profAvatarInitials}>{iniciais}</Text>
+            <Text style={[styles.profAvatarInitials, isMobile && styles.profAvatarInitialsMobile]}>
+              {iniciais}
+            </Text>
           </View>
         )}
       </View>
 
       <View style={styles.detailsCol}>
-        <Text style={styles.itemTitle} numberOfLines={isMobile ? 2 : 1}>
+        <Text
+          style={[styles.itemTitle, isMobile && styles.itemTitleMobile]}
+          numberOfLines={1}
+        >
           {nomeFormatado}
         </Text>
-        {professor.departamento ? (
-          <Text style={styles.deptText} numberOfLines={1}>
-            {deptoFormatado}
-          </Text>
-        ) : null}
-        <View style={styles.metaRow}>
-          {showTypeBadge ? (
+        {isMobile ? (
+          <View style={styles.metaRow}>
             <View style={[styles.typeBadge, styles.typeBadgeBlue]}>
               <Text style={[styles.typeBadgeText, styles.typeBadgeTextBlue]}>DOCENTE</Text>
             </View>
-          ) : null}
-          {professor.total_turmas > 0 ? (
-            <View style={styles.profTurmasBadge}>
-              <Text style={styles.profTurmasBadgeText}>
-                {`${professor.total_turmas} ${professor.total_turmas === 1 ? 'TURMA' : 'TURMAS'}`}
+            {professor.departamento ? (
+              <Text style={styles.deptText} numberOfLines={1}>
+                {deptoFormatado}
               </Text>
-            </View>
-          ) : null}
-          {professor.email_institucional ? (
-            <View style={styles.metaInline}>
-              <Mail size={11} color="#6B7280" strokeWidth={2.1} />
-              <Text style={styles.emailText} numberOfLines={1}>
-                {professor.email_institucional}
+            ) : null}
+          </View>
+        ) : (
+          <>
+            {professor.departamento ? (
+              <Text style={styles.deptText} numberOfLines={1}>
+                {deptoFormatado}
               </Text>
+            ) : null}
+            <View style={styles.metaRow}>
+              {showTypeBadge ? (
+                <View style={[styles.typeBadge, styles.typeBadgeBlue]}>
+                  <Text style={[styles.typeBadgeText, styles.typeBadgeTextBlue]}>DOCENTE</Text>
+                </View>
+              ) : null}
+              {professor.total_turmas > 0 ? (
+                <View style={styles.profTurmasBadge}>
+                  <Text style={styles.profTurmasBadgeText}>
+                    {`${professor.total_turmas} ${professor.total_turmas === 1 ? 'TURMA' : 'TURMAS'}`}
+                  </Text>
+                </View>
+              ) : null}
+              {professor.email_institucional ? (
+                <View style={styles.metaInline}>
+                  <Mail size={11} color="#6B7280" strokeWidth={2.1} />
+                  <Text style={styles.emailText} numberOfLines={1}>
+                    {professor.email_institucional}
+                  </Text>
+                </View>
+              ) : null}
             </View>
-          ) : null}
-        </View>
+          </>
+        )}
       </View>
 
       {!isMobile ? (
@@ -813,17 +856,25 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 14,
   },
+  gridRowTop: {
+    zIndex: 30,
+  },
+  gridRowBottom: {
+    zIndex: 10,
+  },
   gridRowMobile: {
     flexDirection: 'column',
-    gap: 10,
+    gap: 12,
   },
   gridCol: {
-    flex: 1,
     width: '100%',
     gap: 6,
   },
+  gridColDesktop: {
+    flex: 1,
+  },
   gridColTopLeft: {
-    zIndex: 20,
+    zIndex: 35,
   },
   gridColTopRight: {
     zIndex: 25,
@@ -874,7 +925,7 @@ const styles = StyleSheet.create({
   },
   deptBtn: {
     flex: 1,
-    height: 38,
+    height: 42,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -905,8 +956,8 @@ const styles = StyleSheet.create({
     color: theme.colors.dark,
   },
   clearMiniBtn: {
-    width: 34,
-    height: 38,
+    width: 36,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: theme.colors.white,
@@ -924,8 +975,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   filterChip: {
-    paddingHorizontal: 9,
-    paddingVertical: 4.5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     backgroundColor: theme.colors.white,
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
@@ -1009,9 +1060,9 @@ const styles = StyleSheet.create({
       : {}),
   },
   itemCardMobile: {
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    gap: 9,
   },
   itemCardDivider: {
     borderBottomWidth: 1,
@@ -1043,9 +1094,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   codeBadgeMobile: {
-    minWidth: 70,
-    paddingHorizontal: 7,
-    paddingVertical: 6,
+    minWidth: 66,
+    paddingHorizontal: 6,
+    paddingVertical: 5,
   },
   codeBadgePurple: {
     backgroundColor: '#7C3AED',
@@ -1071,6 +1122,9 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     fontWeight: '800',
     color: theme.colors.dark,
+  },
+  itemTitleMobile: {
+    fontSize: 14,
   },
   itemTitleFlex: {
     flexShrink: 1,
@@ -1249,6 +1303,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#EEF4FF',
   },
+  profAvatarMobile: {
+    width: 38,
+    height: 38,
+  },
   profAvatarImg: {
     width: '100%',
     height: '100%',
@@ -1263,6 +1321,9 @@ const styles = StyleSheet.create({
     color: theme.colors.white,
     fontSize: 14,
     fontWeight: '900',
+  },
+  profAvatarInitialsMobile: {
+    fontSize: 12.5,
   },
   profTurmasBadge: {
     backgroundColor: '#DBEAFE',

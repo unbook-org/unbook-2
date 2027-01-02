@@ -424,8 +424,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   titleMobile: {
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: 25,
+    lineHeight: 31,
   },
   titleHighlight: {
     color: '#1349EB',
@@ -439,7 +439,7 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
   subtitleMobile: {
-    fontSize: 13.5,
+    fontSize: 14,
     lineHeight: 20,
   },
   cubesRowsWrap: {

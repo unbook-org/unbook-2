@@ -8,6 +8,7 @@ export interface PerfilUsuario {
   email: string;
   apelido_anonimo: string;
   curso_nome: string;
+  curso_codigo?: string | null;
   sticker_avatar: string;
   semestre_ingresso: string;
   exibir_curso_avaliacoes: boolean;
@@ -73,6 +74,7 @@ export interface MateriaStatusAluno {
 
 export interface ContextoAcademico {
   curso_nome: string;
+  curso_codigo?: string | null;
   avaliacoes: ContextoAvaliacao[];
   materias_status: MateriaStatusAluno[];
   naturezas_curso: Record<string, string>;
@@ -88,6 +90,7 @@ export interface RegisterPayload {
   email: string;
   senha: string;
   curso_nome?: string;
+  curso_codigo?: string | null;
   semestre_ingresso?: string;
 }
 
@@ -99,6 +102,7 @@ export interface LoginPayload {
 export interface AtualizarPerfilPayload {
   apelido_anonimo?: string;
   curso_nome?: string;
+  curso_codigo?: string | null;
   semestre_ingresso?: string;
   sticker_avatar?: string;
   exibir_curso_avaliacoes?: boolean;

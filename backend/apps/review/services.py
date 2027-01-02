@@ -5,6 +5,7 @@ from uuid import UUID
 
 from catalog.models import Materia, Professor, Turma
 from django.conf import settings
+from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 from perfil.models import CarteiraUsuario, PerfilEstudante, TransacaoToken
@@ -19,6 +20,11 @@ from review.models import (
 )
 
 from apps.core.exceptions import NotFoundException, UnBookException
+from apps.review.cache_utils import (
+    invalidate_review_caches,
+    make_panorama_cache_key,
+    make_review_turma_cache_key,
+)
 from apps.review.schemas import (
     AvaliacaoComentarioOut,
     CriarAvaliacaoIn,
@@ -76,10 +82,24 @@ def gerar_hash_estudante(usuario_id) -> str:
 def _obter_hash_usuario(user) -> str | None:
     if not user or not getattr(user, "is_authenticated", False):
         return None
+    cache_key = f"review:user_hash:{user.pk}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
     perfil = PerfilEstudante.objects.filter(user=user).only("usuario_id").first()
     if perfil is None:
         return None
-    return gerar_hash_estudante(perfil.usuario_id)
+    hashed = gerar_hash_estudante(perfil.usuario_id)
+    cache.set(cache_key, hashed, timeout=3600)
+    return hashed
+
+
+def _materia_id_da_resposta(resp: RespostaAvaliacao):
+    if resp.avaliacao_id and resp.avaliacao is not None:
+        return resp.avaliacao.materia_id
+    if resp.comentario_id and resp.comentario is not None:
+        return resp.comentario.materia_id
+    return None
 
 
 def _normalizar_gif_id(gif_id: str | None) -> str:
@@ -110,133 +130,184 @@ def _identidade_publica(perfil: PerfilEstudante, hash_anonimo: str) -> tuple[str
     return autor[:80], curso
 
 
+def _montar_reacoes_snapshot(reacoes) -> tuple[int, int, dict[str, str]]:
+    likes = 0
+    dislikes = 0
+    por_hash: dict[str, str] = {}
+    for r in reacoes:
+        if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.UPVOTE:
+            likes += 1
+            por_hash[r.hash_reator] = "like"
+        elif r.tipo_reacao == ReacaoAvaliacao.TipoReacao.DOWNVOTE:
+            dislikes += 1
+            por_hash[r.hash_reator] = "dislike"
+    return likes, dislikes, por_hash
+
+
+def _montar_snapshot_resposta(resp: RespostaAvaliacao) -> dict:
+    likes, dislikes, reacoes_por_hash = _montar_reacoes_snapshot(resp.reacoes.all())
+    denunciantes = [d.hash_denunciante for d in resp.denuncias.all()]
+    autor = (resp.autor_exibicao or "").strip() or f"Anônimo #{resp.hash_anonimo[:4].upper()}"
+    return {
+        "id": str(resp.id),
+        "avaliacao_id": str(resp.avaliacao_id or resp.comentario_id),
+        "autor": autor,
+        "curso": (resp.curso_autor or "").strip() or "Estudante UnB",
+        "mencionado_autor": (resp.mencionado_autor or "").strip() or None,
+        "texto": (resp.texto or "").strip(),
+        "gif_id": (resp.gif_id or "").strip() or None,
+        "likes": likes,
+        "dislikes": dislikes,
+        "editado": bool(resp.editado_em),
+        "timestamp": int(resp.criado_em.timestamp() * 1000),
+        "_hash_anonimo": resp.hash_anonimo,
+        "_reacoes_por_hash": reacoes_por_hash,
+        "_denunciantes": denunciantes,
+    }
+
+
+def _hidratar_resposta(snap: dict, hash_usuario: str | None) -> RespostaComentarioOut:
+    return RespostaComentarioOut(
+        id=snap["id"],
+        avaliacao_id=snap["avaliacao_id"],
+        autor=snap["autor"],
+        curso=snap["curso"],
+        mencionado_autor=snap["mencionado_autor"],
+        texto=snap["texto"],
+        gif_id=snap["gif_id"],
+        likes=snap["likes"],
+        dislikes=snap["dislikes"],
+        minha_reacao=(
+            snap["_reacoes_por_hash"].get(hash_usuario) if hash_usuario else None
+        ),
+        eh_meu=bool(hash_usuario and snap["_hash_anonimo"] == hash_usuario),
+        editado=snap["editado"],
+        denunciado_por_mim=bool(
+            hash_usuario and hash_usuario in snap["_denunciantes"]
+        ),
+        timestamp=snap["timestamp"],
+    )
+
+
+def _montar_snapshot_comentario_avaliacao(av: Avaliacao) -> dict:
+    likes, dislikes, reacoes_por_hash = _montar_reacoes_snapshot(av.reacoes.all())
+    denunciantes = [d.hash_denunciante for d in av.denuncias.all()]
+    respostas = [_montar_snapshot_resposta(resp) for resp in av.respostas.all()]
+    palavra = (av.palavra_percepcao or "").lstrip("#").strip()
+    autor = (av.autor_exibicao or "").strip() or f"Anônimo #{av.hash_anonimo[:4].upper()}"
+    sem = (av.semestre_cursado or "2026.2").strip()
+    return {
+        "id": str(av.id),
+        "autor": autor,
+        "curso": (av.curso_autor or "").strip() or "Estudante UnB",
+        "semestre": sem,
+        "nota": float(av.nota_didatica or 0),
+        "palavra_chave": palavra or None,
+        "texto": (av.comentario or "").strip(),
+        "gif_id": (av.gif_id or "").strip() or None,
+        "likes": likes,
+        "dislikes": dislikes,
+        "editado": bool(av.editado_em),
+        "respostas": respostas,
+        "timestamp": int(av.criado_em.timestamp() * 1000),
+        "_hash_anonimo": av.hash_anonimo,
+        "_reacoes_por_hash": reacoes_por_hash,
+        "_denunciantes": denunciantes,
+    }
+
+
+def _montar_snapshot_comentario_turma(com: ComentarioTurma) -> dict:
+    likes, dislikes, reacoes_por_hash = _montar_reacoes_snapshot(com.reacoes.all())
+    denunciantes = [d.hash_denunciante for d in com.denuncias.all()]
+    respostas = [_montar_snapshot_resposta(resp) for resp in com.respostas.all()]
+    autor = (com.autor_exibicao or "").strip() or f"Anônimo #{com.hash_anonimo[:4].upper()}"
+    return {
+        "id": str(com.id),
+        "autor": autor,
+        "curso": (com.curso_autor or "").strip() or "Estudante UnB",
+        "semestre": (com.semestre_cursado or "").strip(),
+        "nota": 0.0,
+        "palavra_chave": None,
+        "texto": (com.texto or "").strip(),
+        "gif_id": (com.gif_id or "").strip() or None,
+        "likes": likes,
+        "dislikes": dislikes,
+        "editado": bool(com.editado_em),
+        "respostas": respostas,
+        "timestamp": int(com.criado_em.timestamp() * 1000),
+        "_hash_anonimo": com.hash_anonimo,
+        "_reacoes_por_hash": reacoes_por_hash,
+        "_denunciantes": denunciantes,
+    }
+
+
+def _hidratar_comentario(snap: dict, hash_usuario: str | None) -> AvaliacaoComentarioOut:
+    return AvaliacaoComentarioOut(
+        id=snap["id"],
+        autor=snap["autor"],
+        curso=snap["curso"],
+        semestre=snap["semestre"],
+        nota=snap["nota"],
+        palavra_chave=snap["palavra_chave"],
+        texto=snap["texto"],
+        gif_id=snap["gif_id"],
+        likes=snap["likes"],
+        dislikes=snap["dislikes"],
+        minha_reacao=(
+            snap["_reacoes_por_hash"].get(hash_usuario) if hash_usuario else None
+        ),
+        eh_meu=bool(hash_usuario and snap["_hash_anonimo"] == hash_usuario),
+        editado=snap["editado"],
+        denunciado_por_mim=bool(
+            hash_usuario and hash_usuario in snap["_denunciantes"]
+        ),
+        respostas=[
+            _hidratar_resposta(r, hash_usuario) for r in snap["respostas"]
+        ],
+        timestamp=snap["timestamp"],
+    )
+
+
+def _hidratar_resumo_turma(
+    snapshot: dict, hash_usuario: str | None
+) -> ResumoTurmaAvaliacoesOut:
+    return ResumoTurmaAvaliacoesOut(
+        total_avaliacoes=snapshot["total_avaliacoes"],
+        emoji_principal=snapshot["emoji_principal"],
+        emoji_contagens=dict(snapshot["emoji_contagens"]),
+        resultados=EstatisticasResultadoOut(**snapshot["resultados"]),
+        desfechos_por_semestre=[
+            DesfechoSemestreOut(**d) for d in snapshot["desfechos_por_semestre"]
+        ],
+        indicadores=[
+            IndicadorMetodologiaOut(**ind) for ind in snapshot["indicadores"]
+        ],
+        palavras_chave=list(snapshot["palavras_chave"]),
+        comentarios=[
+            _hidratar_comentario(c, hash_usuario) for c in snapshot["comentarios"]
+        ],
+        ja_avaliou=bool(
+            hash_usuario and hash_usuario in snapshot["_avaliadores_hashes"]
+        ),
+    )
+
+
 def _serializar_resposta(
     resp: RespostaAvaliacao, hash_usuario: str | None
 ) -> RespostaComentarioOut:
-    reacoes = list(resp.reacoes.all())
-    likes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.UPVOTE)
-    dislikes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.DOWNVOTE)
-    minha_reacao = None
-    if hash_usuario:
-        for r in reacoes:
-            if r.hash_reator == hash_usuario:
-                if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.UPVOTE:
-                    minha_reacao = "like"
-                elif r.tipo_reacao == ReacaoAvaliacao.TipoReacao.DOWNVOTE:
-                    minha_reacao = "dislike"
-                break
-
-    denuncias = list(resp.denuncias.all())
-    denunciado_por_mim = bool(
-        hash_usuario and any(d.hash_denunciante == hash_usuario for d in denuncias)
-    )
-    autor = (resp.autor_exibicao or "").strip() or f"Anônimo #{resp.hash_anonimo[:4].upper()}"
-    return RespostaComentarioOut(
-        id=resp.id,
-        avaliacao_id=resp.avaliacao_id or resp.comentario_id,
-        autor=autor,
-        curso=(resp.curso_autor or "").strip() or "Estudante UnB",
-        mencionado_autor=(resp.mencionado_autor or "").strip() or None,
-        texto=(resp.texto or "").strip(),
-        gif_id=(resp.gif_id or "").strip() or None,
-        likes=likes,
-        dislikes=dislikes,
-        minha_reacao=minha_reacao,
-        eh_meu=bool(hash_usuario and resp.hash_anonimo == hash_usuario),
-        editado=bool(resp.editado_em),
-        denunciado_por_mim=denunciado_por_mim,
-        timestamp=int(resp.criado_em.timestamp() * 1000),
-    )
+    return _hidratar_resposta(_montar_snapshot_resposta(resp), hash_usuario)
 
 
 def _serializar_comentario_avaliacao(
     av: Avaliacao, hash_usuario: str | None
 ) -> AvaliacaoComentarioOut:
-    reacoes = list(av.reacoes.all())
-    likes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.UPVOTE)
-    dislikes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.DOWNVOTE)
-    minha_reacao = None
-    if hash_usuario:
-        for r in reacoes:
-            if r.hash_reator == hash_usuario:
-                if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.UPVOTE:
-                    minha_reacao = "like"
-                elif r.tipo_reacao == ReacaoAvaliacao.TipoReacao.DOWNVOTE:
-                    minha_reacao = "dislike"
-                break
-
-    denuncias = list(av.denuncias.all())
-    denunciado_por_mim = bool(
-        hash_usuario and any(d.hash_denunciante == hash_usuario for d in denuncias)
-    )
-    respostas = [
-        _serializar_resposta(resp, hash_usuario) for resp in av.respostas.all()
-    ]
-    palavra = (av.palavra_percepcao or "").lstrip("#").strip()
-    autor = (av.autor_exibicao or "").strip() or f"Anônimo #{av.hash_anonimo[:4].upper()}"
-    sem = (av.semestre_cursado or "2026.2").strip()
-    return AvaliacaoComentarioOut(
-        id=av.id,
-        autor=autor,
-        curso=(av.curso_autor or "").strip() or "Estudante UnB",
-        semestre=sem,
-        nota=float(av.nota_didatica or 0),
-        palavra_chave=palavra or None,
-        texto=(av.comentario or "").strip(),
-        gif_id=(av.gif_id or "").strip() or None,
-        likes=likes,
-        dislikes=dislikes,
-        minha_reacao=minha_reacao,
-        eh_meu=bool(hash_usuario and av.hash_anonimo == hash_usuario),
-        editado=bool(av.editado_em),
-        denunciado_por_mim=denunciado_por_mim,
-        respostas=respostas,
-        timestamp=int(av.criado_em.timestamp() * 1000),
-    )
+    return _hidratar_comentario(_montar_snapshot_comentario_avaliacao(av), hash_usuario)
 
 
 def _serializar_comentario_turma(
     com: ComentarioTurma, hash_usuario: str | None
 ) -> AvaliacaoComentarioOut:
-    reacoes = list(com.reacoes.all())
-    likes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.UPVOTE)
-    dislikes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.DOWNVOTE)
-    minha_reacao = None
-    if hash_usuario:
-        for r in reacoes:
-            if r.hash_reator == hash_usuario:
-                if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.UPVOTE:
-                    minha_reacao = "like"
-                elif r.tipo_reacao == ReacaoAvaliacao.TipoReacao.DOWNVOTE:
-                    minha_reacao = "dislike"
-                break
-
-    denuncias = list(com.denuncias.all())
-    denunciado_por_mim = bool(
-        hash_usuario and any(d.hash_denunciante == hash_usuario for d in denuncias)
-    )
-    respostas = [
-        _serializar_resposta(resp, hash_usuario) for resp in com.respostas.all()
-    ]
-    autor = (com.autor_exibicao or "").strip() or f"Anônimo #{com.hash_anonimo[:4].upper()}"
-    return AvaliacaoComentarioOut(
-        id=com.id,
-        autor=autor,
-        curso=(com.curso_autor or "").strip() or "Estudante UnB",
-        semestre=(com.semestre_cursado or "").strip(),
-        nota=0.0,
-        palavra_chave=None,
-        texto=(com.texto or "").strip(),
-        gif_id=(com.gif_id or "").strip() or None,
-        likes=likes,
-        dislikes=dislikes,
-        minha_reacao=minha_reacao,
-        eh_meu=bool(hash_usuario and com.hash_anonimo == hash_usuario),
-        editado=bool(com.editado_em),
-        denunciado_por_mim=denunciado_por_mim,
-        respostas=respostas,
-        timestamp=int(com.criado_em.timestamp() * 1000),
-    )
+    return _hidratar_comentario(_montar_snapshot_comentario_turma(com), hash_usuario)
 
 
 def _label_dificuldade(media: float) -> str:
@@ -293,11 +364,10 @@ def _indicadores_base(
     ]
 
 
-def obter_resumo_turma(
+def _construir_snapshot_resumo_turma(
     materia_id: UUID,
     professor_slug: str | None = None,
-    user=None,
-) -> ResumoTurmaAvaliacoesOut:
+) -> dict:
     qs = (
         Avaliacao.objects.filter(
             materia_id=materia_id,
@@ -310,7 +380,6 @@ def obter_resumo_turma(
         qs = qs.filter(professor__slug=professor_slug.strip())
 
     avaliacoes = list(qs)
-    hash_usuario = _obter_hash_usuario(user)
 
     emoji_contagens = {e: 0 for e in EMOJIS_SUPORTADOS}
     resultados = {"passei": 0, "tranquei": 0, "reprovei": 0}
@@ -324,12 +393,12 @@ def obter_resumo_turma(
     chamada_sim = chamada_desc = chamada_nao = 0
     monitoria_sim = monitoria_nao = 0
 
-    ja_avaliou = False
-    comentarios: list[AvaliacaoComentarioOut] = []
+    avaliadores_hashes: list[str] = []
+    comentarios: list[dict] = []
 
     for av in avaliacoes:
-        if hash_usuario and av.hash_anonimo == hash_usuario:
-            ja_avaliou = True
+        if av.hash_anonimo:
+            avaliadores_hashes.append(av.hash_anonimo)
 
         emoji = av.emoji_vibe if av.emoji_vibe in emoji_contagens else "😎"
         emoji_contagens[emoji] += 1
@@ -369,7 +438,7 @@ def obter_resumo_turma(
         texto = (av.comentario or "").strip()
         gif_id = (av.gif_id or "").strip()
         if texto or gif_id:
-            comentarios.append(_serializar_comentario_avaliacao(av, hash_usuario))
+            comentarios.append(_montar_snapshot_comentario_avaliacao(av))
 
     qs_comentarios_livres = (
         ComentarioTurma.objects.filter(
@@ -386,31 +455,26 @@ def obter_resumo_turma(
 
     for com in qs_comentarios_livres:
         if (com.texto or "").strip() or (com.gif_id or "").strip():
-            comentarios.append(_serializar_comentario_turma(com, hash_usuario))
+            comentarios.append(_montar_snapshot_comentario_turma(com))
 
-    comentarios.sort(key=lambda c: c.timestamp, reverse=True)
+    comentarios.sort(key=lambda c: c["timestamp"], reverse=True)
 
     total = len(avaliacoes)
     emoji_principal = (
         max(EMOJIS_SUPORTADOS, key=lambda e: emoji_contagens[e]) if total > 0 else "😎"
     )
     desfechos = [
-        DesfechoSemestreOut(
-            semestre=sem,
-            passei=vals["passei"],
-            tranquei=vals["tranquei"],
-            reprovei=vals["reprovei"],
-        )
+        {
+            "semestre": sem,
+            "passei": vals["passei"],
+            "tranquei": vals["tranquei"],
+            "reprovei": vals["reprovei"],
+        }
         for sem, vals in sorted(por_semestre.items())
     ]
-
-    return ResumoTurmaAvaliacoesOut(
-        total_avaliacoes=total,
-        emoji_principal=emoji_principal,
-        emoji_contagens=emoji_contagens,
-        resultados=EstatisticasResultadoOut(**resultados),
-        desfechos_por_semestre=desfechos,
-        indicadores=_indicadores_base(
+    indicadores = [
+        ind.model_dump()
+        for ind in _indicadores_base(
             provas_sim=provas_sim,
             provas_nao=provas_nao,
             material_sim=material_sim,
@@ -420,11 +484,34 @@ def obter_resumo_turma(
             chamada_nao=chamada_nao,
             monitoria_sim=monitoria_sim,
             monitoria_nao=monitoria_nao,
-        ),
-        palavras_chave=[p for p, _ in palavras_counter.most_common(8)],
-        comentarios=comentarios,
-        ja_avaliou=ja_avaliou,
-    )
+        )
+    ]
+
+    return {
+        "total_avaliacoes": total,
+        "emoji_principal": emoji_principal,
+        "emoji_contagens": emoji_contagens,
+        "resultados": resultados,
+        "desfechos_por_semestre": desfechos,
+        "indicadores": indicadores,
+        "palavras_chave": [p for p, _ in palavras_counter.most_common(8)],
+        "comentarios": comentarios,
+        "_avaliadores_hashes": list(set(avaliadores_hashes)),
+    }
+
+
+def obter_resumo_turma(
+    materia_id: UUID,
+    professor_slug: str | None = None,
+    user=None,
+) -> ResumoTurmaAvaliacoesOut:
+    cache_key = make_review_turma_cache_key(materia_id, professor_slug)
+    snapshot = cache.get(cache_key)
+    if snapshot is None:
+        snapshot = _construir_snapshot_resumo_turma(materia_id, professor_slug)
+        cache.set(cache_key, snapshot, timeout=300)
+    hash_usuario = _obter_hash_usuario(user)
+    return _hidratar_resumo_turma(snapshot, hash_usuario)
 
 
 def criar_ou_atualizar_avaliacao(user, payload: CriarAvaliacaoIn) -> CriarAvaliacaoOut:
@@ -589,6 +676,11 @@ def criar_ou_atualizar_avaliacao(user, payload: CriarAvaliacaoIn) -> CriarAvalia
 
         saldo = carteira.tokens_simulacao
 
+    invalidate_review_caches(
+        materia.id,
+        materia_codigo=materia.codigo_materia,
+        professor=professor,
+    )
     resumo = obter_resumo_turma(
         materia_id=materia.id,
         professor_slug=professor.slug if professor else payload.professor_slug,
@@ -648,6 +740,7 @@ def criar_comentario_turma(
         gif_id=gif_id,
         status_moderacao=Avaliacao.StatusModeracao.PUBLICADA,
     )
+    invalidate_review_caches(materia.id)
     com = (
         ComentarioTurma.objects.filter(id=com.id)
         .prefetch_related("reacoes", "denuncias", "respostas__reacoes", "respostas__denuncias")
@@ -688,6 +781,7 @@ def editar_comentario_avaliacao(
         comentario_livre.gif_id = novo_gif
         comentario_livre.editado_em = timezone.now()
         comentario_livre.save(update_fields=["texto", "gif_id", "editado_em"])
+        invalidate_review_caches(comentario_livre.materia_id)
         return _serializar_comentario_turma(comentario_livre, hash_usuario)
 
     avaliacao = (
@@ -718,6 +812,7 @@ def editar_comentario_avaliacao(
     avaliacao.gif_id = novo_gif
     avaliacao.editado_em = timezone.now()
     avaliacao.save(update_fields=["comentario", "gif_id", "editado_em"])
+    invalidate_review_caches(avaliacao.materia_id)
     return _serializar_comentario_avaliacao(avaliacao, hash_usuario)
 
 
@@ -732,7 +827,9 @@ def deletar_comentario_avaliacao(user, avaliacao_id: UUID) -> OkOut:
     if comentario_livre is not None:
         if comentario_livre.hash_anonimo != hash_usuario:
             raise UnBookException("Você só pode excluir seu próprio comentário.", status_code=403)
+        materia_id = comentario_livre.materia_id
         comentario_livre.delete()
+        invalidate_review_caches(materia_id)
         return OkOut(ok=True)
 
     avaliacao = Avaliacao.objects.filter(id=avaliacao_id).first()
@@ -746,6 +843,7 @@ def deletar_comentario_avaliacao(user, avaliacao_id: UUID) -> OkOut:
     avaliacao.gif_id = ""
     avaliacao.editado_em = None
     avaliacao.save(update_fields=["comentario", "gif_id", "editado_em"])
+    invalidate_review_caches(avaliacao.materia_id)
     return OkOut(ok=True)
 
 
@@ -782,6 +880,7 @@ def reagir_avaliacao(user, avaliacao_id: UUID, tipo: str) -> ReacaoOut:
                 hash_reator=hash_reator,
                 tipo_reacao=tipo_normalizado,
             )
+        invalidate_review_caches(comentario_livre.materia_id)
         reacoes = list(ReacaoComentario.objects.filter(comentario=comentario_livre))
         likes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.UPVOTE)
         dislikes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.DOWNVOTE)
@@ -812,6 +911,7 @@ def reagir_avaliacao(user, avaliacao_id: UUID, tipo: str) -> ReacaoOut:
             tipo_reacao=tipo_normalizado,
         )
 
+    invalidate_review_caches(avaliacao.materia_id)
     reacoes = list(ReacaoAvaliacao.objects.filter(avaliacao=avaliacao))
     likes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.UPVOTE)
     dislikes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.DOWNVOTE)
@@ -845,6 +945,7 @@ def denunciar_avaliacao(
             hash_denunciante=hash_denunciante,
             defaults={"motivo": motivo, "detalhe": detalhe},
         )
+        invalidate_review_caches(comentario_livre.materia_id)
         return DenunciaOut(ok=True, denunciado_por_mim=True)
 
     avaliacao = Avaliacao.objects.filter(id=avaliacao_id).first()
@@ -861,6 +962,7 @@ def denunciar_avaliacao(
         hash_denunciante=hash_denunciante,
         defaults={"motivo": motivo, "detalhe": detalhe},
     )
+    invalidate_review_caches(avaliacao.materia_id)
     return DenunciaOut(ok=True, denunciado_por_mim=True)
 
 
@@ -894,6 +996,9 @@ def criar_resposta_avaliacao(
         texto=texto,
         gif_id=gif_id,
     )
+    invalidate_review_caches(
+        comentario_livre.materia_id if comentario_livre is not None else avaliacao.materia_id
+    )
     resp = (
         RespostaAvaliacao.objects.filter(id=resp.id)
         .prefetch_related("reacoes", "denuncias")
@@ -909,6 +1014,7 @@ def editar_resposta_avaliacao(
 
     resp = (
         RespostaAvaliacao.objects.filter(id=resposta_id)
+        .select_related("avaliacao", "comentario")
         .prefetch_related("reacoes", "denuncias")
         .first()
     )
@@ -935,13 +1041,20 @@ def editar_resposta_avaliacao(
     resp.gif_id = novo_gif
     resp.editado_em = timezone.now()
     resp.save(update_fields=["texto", "gif_id", "editado_em"])
+    materia_id = _materia_id_da_resposta(resp)
+    if materia_id:
+        invalidate_review_caches(materia_id)
     return _serializar_resposta(resp, hash_usuario)
 
 
 def deletar_resposta_avaliacao(user, resposta_id: UUID) -> OkOut:
     from apps.perfil.services import _garantir_perfil_e_carteira
 
-    resp = RespostaAvaliacao.objects.filter(id=resposta_id).first()
+    resp = (
+        RespostaAvaliacao.objects.filter(id=resposta_id)
+        .select_related("avaliacao", "comentario")
+        .first()
+    )
     if resp is None:
         raise NotFoundException("Resposta não encontrada.")
 
@@ -950,14 +1063,21 @@ def deletar_resposta_avaliacao(user, resposta_id: UUID) -> OkOut:
     if resp.hash_anonimo != hash_usuario:
         raise UnBookException("Você só pode excluir sua própria resposta.", status_code=403)
 
+    materia_id = _materia_id_da_resposta(resp)
     resp.delete()
+    if materia_id:
+        invalidate_review_caches(materia_id)
     return OkOut(ok=True)
 
 
 def reagir_resposta_avaliacao(user, resposta_id: UUID, tipo: str) -> ReacaoOut:
     from apps.perfil.services import _garantir_perfil_e_carteira
 
-    resp = RespostaAvaliacao.objects.filter(id=resposta_id).first()
+    resp = (
+        RespostaAvaliacao.objects.filter(id=resposta_id)
+        .select_related("avaliacao", "comentario")
+        .first()
+    )
     if resp is None:
         raise NotFoundException("Resposta não encontrada.")
 
@@ -990,6 +1110,10 @@ def reagir_resposta_avaliacao(user, resposta_id: UUID, tipo: str) -> ReacaoOut:
             tipo_reacao=tipo_normalizado,
         )
 
+    materia_id = _materia_id_da_resposta(resp)
+    if materia_id:
+        invalidate_review_caches(materia_id)
+
     reacoes = list(ReacaoResposta.objects.filter(resposta=resp))
     likes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.UPVOTE)
     dislikes = sum(1 for r in reacoes if r.tipo_reacao == ReacaoAvaliacao.TipoReacao.DOWNVOTE)
@@ -1006,7 +1130,11 @@ def denunciar_resposta_avaliacao(
 ) -> DenunciaOut:
     from apps.perfil.services import _garantir_perfil_e_carteira
 
-    resp = RespostaAvaliacao.objects.filter(id=resposta_id).first()
+    resp = (
+        RespostaAvaliacao.objects.filter(id=resposta_id)
+        .select_related("avaliacao", "comentario")
+        .first()
+    )
     if resp is None:
         raise NotFoundException("Resposta não encontrada.")
 
@@ -1025,10 +1153,18 @@ def denunciar_resposta_avaliacao(
         hash_denunciante=hash_denunciante,
         defaults={"motivo": motivo, "detalhe": detalhe},
     )
+    materia_id = _materia_id_da_resposta(resp)
+    if materia_id:
+        invalidate_review_caches(materia_id)
     return DenunciaOut(ok=True, denunciado_por_mim=True)
 
 
 def obter_panorama_materia(materia_id: UUID) -> PanoramaMateriaOut:
+    cache_key = make_panorama_cache_key(materia_id)
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return PanoramaMateriaOut(**cached)
+
     avaliacoes = list(
         Avaliacao.objects.filter(
             materia_id=materia_id,
@@ -1037,15 +1173,16 @@ def obter_panorama_materia(materia_id: UUID) -> PanoramaMateriaOut:
     )
     total = len(avaliacoes)
     if total == 0:
-        return PanoramaMateriaOut(total_avaliacoes=0)
-
-    media_didatica = sum(a.nota_didatica for a in avaliacoes) / total
-    media_dificuldade = sum(a.nota_dificuldade for a in avaliacoes) / total
-    aprovados = sum(1 for a in avaliacoes if a.status_aprovacao == "passei")
-
-    return PanoramaMateriaOut(
-        total_avaliacoes=total,
-        didatico_percentual=round((media_didatica / 5.0) * 100),
-        dificuldade_label=_label_dificuldade(media_dificuldade),
-        moleza_percentual=round((aprovados / total) * 100),
-    )
+        result = PanoramaMateriaOut(total_avaliacoes=0)
+    else:
+        media_didatica = sum(a.nota_didatica for a in avaliacoes) / total
+        media_dificuldade = sum(a.nota_dificuldade for a in avaliacoes) / total
+        aprovados = sum(1 for a in avaliacoes if a.status_aprovacao == "passei")
+        result = PanoramaMateriaOut(
+            total_avaliacoes=total,
+            didatico_percentual=round((media_didatica / 5.0) * 100),
+            dificuldade_label=_label_dificuldade(media_dificuldade),
+            moleza_percentual=round((aprovados / total) * 100),
+        )
+    cache.set(cache_key, result.model_dump(), timeout=600)
+    return result

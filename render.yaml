@@ -3,7 +3,7 @@ services:
     name: unbook-backend
     runtime: docker
     rootDir: backend
-    preDeployCommand: python manage.py migrate --noinput
+    preDeployCommand: POSTGRES_STATEMENT_TIMEOUT_MS=0 python manage.py migrate --noinput
     healthCheckPath: /api/catalog/health
     autoDeploy: true
     envVars:
@@ -16,7 +16,7 @@ services:
       - key: POSTGRES_SSLMODE
         value: require
       - key: POSTGRES_CONN_MAX_AGE
-        value: "0"
+        value: "60"
       - key: POSTGRES_DISABLE_SERVER_SIDE_CURSORS
         value: "True"
       - key: POSTGRES_CONNECT_TIMEOUT

@@ -55,15 +55,6 @@ import { PreviewMateriaDocenteModal } from './sections/PreviewMateriaDocenteModa
 const IMG_UNB = require('../../../assets/unb-foto.png');
 const DIAS_SEMANA = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
 
-type SecaoProfessor = 'resumo' | 'aulas' | 'materias' | 'turmas';
-
-const SECOES_PROF: { id: SecaoProfessor; label: string }[] = [
-  { id: 'resumo', label: 'Resumo' },
-  { id: 'aulas', label: 'Como são as aulas' },
-  { id: 'materias', label: 'Matérias' },
-  { id: 'turmas', label: 'Turmas' },
-];
-
 interface ProfessorScreenProps {
   identifier: string;
   origemNome?: string;
@@ -114,7 +105,6 @@ export function ProfessorScreen({
   const scrollRef = useRef<ScrollView>(null);
   const [entradaAnim] = useState(() => new Animated.Value(0));
 
-  const [secaoAtiva, setSecaoAtiva] = useState<SecaoProfessor>('resumo');
   const [fotoExpandida, setFotoExpandida] = useState(false);
   const [materiaPreview, setMateriaPreview] = useState<MateriaDocente | null>(null);
   const [contextoAluno, setContextoAluno] = useState<ContextoAcademico | null>(null);
@@ -149,58 +139,6 @@ export function ProfessorScreen({
       useNativeDriver: Platform.OS !== 'web',
     }).start();
   }, [carregando, professor, entradaAnim]);
-
-  const atualizarScrollSpy = useCallback(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const navEl = document.getElementById('prof-navbar-wrapper');
-    const navBottom = navEl ? Math.max(0, Math.round(navEl.getBoundingClientRect().bottom)) : 64;
-
-    const linhaRef = navBottom + 110;
-    let ativa: SecaoProfessor = 'resumo';
-    for (const item of SECOES_PROF) {
-      const el = document.getElementById(`prof-secao-${item.id}`);
-      if (!el) continue;
-      if (el.getBoundingClientRect().top <= linhaRef) {
-        ativa = item.id;
-      }
-    }
-    setSecaoAtiva(ativa);
-  }, []);
-
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const onScroll = () => atualizarScrollSpy();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, [atualizarScrollSpy]);
-
-  const handleRolarParaSecao = (secao: SecaoProfessor) => {
-    setSecaoAtiva(secao);
-    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const elemento = document.getElementById(`prof-secao-${secao}`);
-    if (!elemento) return;
-
-    const scrollEl = scrollRef.current as unknown as {
-      getScrollableNode?: () => HTMLElement | null;
-      scrollTo?: (opts: { y: number; animated?: boolean }) => void;
-    } | null;
-    const node = scrollEl?.getScrollableNode?.();
-
-    const navEl = document.getElementById('prof-navbar-wrapper');
-    const navBottom = navEl ? Math.max(0, navEl.getBoundingClientRect().bottom) : 64;
-    const offset = navBottom + 16;
-
-    if (node && node.scrollHeight > node.clientHeight + 4) {
-      const targetY =
-        node.scrollTop +
-        (elemento.getBoundingClientRect().top - node.getBoundingClientRect().top) -
-        offset;
-      scrollEl?.scrollTo?.({ y: Math.max(0, targetY), animated: true });
-    } else if (typeof window !== 'undefined') {
-      const targetY = elemento.getBoundingClientRect().top + window.scrollY - offset;
-      window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
-    }
-  };
 
   const semestresDisponiveis = useMemo(() => {
     const unicos = [...new Set((professor?.turmas ?? []).map((t) => t.semestre))];
@@ -379,8 +317,6 @@ export function ProfessorScreen({
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.conteudo}
-        onScroll={atualizarScrollSpy}
-        scrollEventThrottle={32}
       >
         <NewsBanner />
         <View nativeID="prof-navbar-wrapper" style={styles.navbarWrapper}>
@@ -462,14 +398,14 @@ export function ProfessorScreen({
                       <AvatarDocente
                         nome={nomeFormatado}
                         urlFoto={professor.url_foto}
-                        tamanho={isMobile ? 112 : 152}
+                        tamanho={isMobile ? 76 : 152}
                         corBorda={theme.colors.secondary}
-                        espessuraBorda={5}
+                        espessuraBorda={isMobile ? 3 : 5}
                         rotuloSuperior="DOCENTE"
                       />
                     </Pressable>
 
-                    <View style={styles.colunaTitulo}>
+                    <View style={[styles.colunaTitulo, isMobile && styles.colunaTituloMobile]}>
                       <View style={styles.tagsTopo}>
                         <View style={styles.tagVerde}>
                           <Text style={styles.textoTagVerde}>
@@ -544,62 +480,45 @@ export function ProfessorScreen({
                           ))}
                         </View>
                       ) : null}
-
-                      {/* Barra "Nesta página" */}
-                      <View style={styles.barraAncoras}>
-                        <Text style={styles.rotuloAncoras}>Nesta página</Text>
-                        <View style={styles.linksAncoras}>
-                          {SECOES_PROF.map((item) => {
-                            const ativa = secaoAtiva === item.id;
-                            return (
-                              <Pressable
-                                key={item.id}
-                                onPress={() => handleRolarParaSecao(item.id)}
-                                style={[styles.linkAncora, ativa && styles.linkAncoraAtivo]}
-                                accessibilityRole="button"
-                              >
-                                <Text style={[styles.textoAncora, ativa && styles.textoAncoraAtivo]}>
-                                  {item.label}
-                                </Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
-                      </View>
                     </View>
                   </View>
 
-                  {/* 3 cartões de métricas empilhados à direita */}
+                  {/* 3 cartões de métricas empilhados à direita (linha 3 colunas no mobile) */}
                   <View style={[styles.colunaMetricas, isCompacto && styles.colunaMetricasLarga]}>
-                    <BlocoMetrica
-                      valor={
-                        professor.resumo_didatica.media_didatica != null
-                          ? `${professor.resumo_didatica.media_didatica.toFixed(1)}`
-                          : '—'
-                      }
-                      rotulo="DIDÁTICA MÉDIA"
-                      subrotulo={`${professor.resumo_didatica.total_avaliacoes} avaliações`}
-                      cor={theme.colors.warning}
-                      icone={<IconeDocumento tamanho={16} cor={theme.colors.dark} />}
-                    />
-                    <BlocoMetrica
-                      valor={String(professor.materias.length).padStart(2, '0')}
-                      rotulo="DISCIPLINAS"
-                      subrotulo="No catálogo da UnB"
-                      cor={coresMateria.horas}
-                      icone={<IconeCapelo tamanho={16} cor={theme.colors.dark} />}
-                    />
-                    <BlocoMetrica
-                      valor={String(turmasSemestreAtualCount).padStart(2, '0')}
-                      rotulo="TURMAS"
-                      subrotulo={
-                        semestresDisponiveis[0]
-                          ? `Em ${semestresDisponiveis[0]}`
-                          : 'Turmas registradas'
-                      }
-                      cor={theme.colors.secondary}
-                      icone={<IconeCapelo tamanho={16} cor={theme.colors.dark} />}
-                    />
+                    <View style={isMobile ? styles.metricasMobileRow : styles.metricasDesktopStack}>
+                      <BlocoMetrica
+                        valor={
+                          professor.resumo_didatica.media_didatica != null
+                            ? `${professor.resumo_didatica.media_didatica.toFixed(1)}`
+                            : '—'
+                        }
+                        rotulo={isMobile ? 'DIDÁTICA' : 'DIDÁTICA MÉDIA'}
+                        subrotulo={`${professor.resumo_didatica.total_avaliacoes} avaliações`}
+                        cor={theme.colors.warning}
+                        isMobile={isMobile}
+                        icone={<IconeDocumento tamanho={16} cor={theme.colors.dark} />}
+                      />
+                      <BlocoMetrica
+                        valor={String(professor.materias.length).padStart(2, '0')}
+                        rotulo="DISCIPLINAS"
+                        subrotulo="No catálogo da UnB"
+                        cor={coresMateria.horas}
+                        isMobile={isMobile}
+                        icone={<IconeCapelo tamanho={16} cor={theme.colors.dark} />}
+                      />
+                      <BlocoMetrica
+                        valor={String(turmasSemestreAtualCount).padStart(2, '0')}
+                        rotulo="TURMAS"
+                        subrotulo={
+                          semestresDisponiveis[0]
+                            ? `Em ${semestresDisponiveis[0]}`
+                            : 'Turmas registradas'
+                        }
+                        cor={theme.colors.secondary}
+                        isMobile={isMobile}
+                        icone={<IconeCapelo tamanho={16} cor={theme.colors.dark} />}
+                      />
+                    </View>
                   </View>
                 </View>
 
@@ -978,13 +897,28 @@ function BlocoMetrica({
   subrotulo,
   cor,
   icone,
+  isMobile = false,
 }: {
   valor: string;
   rotulo: string;
   subrotulo: string;
   cor: string;
   icone: React.ReactNode;
+  isMobile?: boolean;
 }) {
+  if (isMobile) {
+    return (
+      <View style={[styles.metricaCard, styles.metricaCardMobile, { backgroundColor: cor }]}>
+        <View style={styles.metricaIcone}>{icone}</View>
+        <Text style={styles.metricaValorMobile} numberOfLines={1}>
+          {valor}
+        </Text>
+        <Text style={styles.metricaRotuloMobile} numberOfLines={1}>
+          {rotulo}
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={[styles.metricaCard, { backgroundColor: cor }]}>
       <View style={styles.metricaEsquerda}>
@@ -1335,7 +1269,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   capaContainerMobile: {
-    height: 135,
+    height: 116,
   },
   capaImagem: {
     width: '100%',
@@ -1405,8 +1339,11 @@ const styles = StyleSheet.create({
     gap: 24,
   },
   identidadeMobile: {
-    flexDirection: 'column',
-    gap: 16,
+    flex: undefined,
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
   },
   avatarGrandeBorda: {
     borderRadius: 9999,
@@ -1414,11 +1351,16 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.dark,
     backgroundColor: theme.colors.dark,
     overflow: 'hidden',
+    flexShrink: 0,
   },
   colunaTitulo: {
     flex: 1,
     alignItems: 'flex-start',
     gap: 10,
+  },
+  colunaTituloMobile: {
+    minWidth: 0,
+    gap: 6,
   },
   tagsTopo: {
     flexDirection: 'row',
@@ -1461,8 +1403,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.7,
   },
   tituloCompacto: {
-    fontSize: 25,
-    lineHeight: 30,
+    fontSize: 22,
+    lineHeight: 27,
   },
   deptoLinha: {
     flexDirection: 'row',
@@ -1522,51 +1464,19 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: theme.colors.dark,
   },
-  barraAncoras: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginTop: 4,
-    paddingVertical: 10,
-    borderTopWidth: 1.5,
-    borderBottomWidth: 1.5,
-    borderColor: theme.colors.lightGray,
-  },
-  rotuloAncoras: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: theme.colors.text.secondary,
-  },
-  linksAncoras: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 14,
-  },
-  linkAncora: {
-    paddingVertical: 4,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
-    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
-  },
-  linkAncoraAtivo: {
-    borderBottomColor: theme.colors.dark,
-  },
-  textoAncora: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: theme.colors.darkCharcoal,
-  },
-  textoAncoraAtivo: {
-    fontWeight: '900',
-    color: theme.colors.dark,
-  },
   colunaMetricas: {
     width: 320,
     gap: 10,
   },
   colunaMetricasLarga: {
+    width: '100%',
+  },
+  metricasDesktopStack: {
+    gap: 10,
+  },
+  metricasMobileRow: {
+    flexDirection: 'row',
+    gap: 8,
     width: '100%',
   },
   metricaCard: {
@@ -1578,6 +1488,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     ...sombra(3),
+  },
+  metricaCardMobile: {
+    flex: 1,
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 10,
+    gap: 4,
+  },
+  metricaValorMobile: {
+    fontSize: 18,
+    fontWeight: '900',
+    letterSpacing: -0.3,
+  },
+  metricaRotuloMobile: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 0.3,
   },
   metricaEsquerda: {
     flexDirection: 'row',

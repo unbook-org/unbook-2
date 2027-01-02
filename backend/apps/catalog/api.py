@@ -8,10 +8,12 @@ from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.http import HttpResponse
 from ninja import Router
 
-from apps.catalog.cache_utils import make_catalog_cache_key
+from apps.catalog.cache_utils import get_entity_cache_version, make_catalog_cache_key
 from apps.catalog.meilisearch_client import buscar_autocomplete_meili
 from apps.catalog.schemas import (
+    CursoResumoOut,
     DepartamentoOpcaoOut,
+    FluxogramaCursoOut,
     MateriaBuscaOut,
     MateriaDetalheOut,
     ProfessorListItemOut,
@@ -22,7 +24,9 @@ from apps.catalog.services import (
     get_materia_por_codigo as fetch_materia_detalhe,
     get_professor_profile as fetch_professor_profile,
     list_professores as fetch_professores_list,
+    listar_cursos as fetch_cursos,
     listar_departamentos as fetch_departamentos,
+    obter_fluxograma_curso as fetch_fluxograma_curso,
 )
 from apps.core.pagination import PaginatedResponse
 
@@ -241,7 +245,7 @@ def autocomplete_catalogo(
         ch_limpa or "",
         str(limit_seguro),
     )
-    response["Cache-Control"] = "public, max-age=120, stale-while-revalidate=60"
+    response["Cache-Control"] = "public, max-age=300, stale-while-revalidate=120"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
@@ -655,7 +659,7 @@ def autocomplete_catalogo(
             "sugestao_tab": sugestao,
             "fonte": "meilisearch" if (res_mat or res_prof) else "postgres",
         }
-        cache.set(cache_key, payload, timeout=120)
+        cache.set(cache_key, payload, timeout=600)
         return payload
 
     resultado_meili = (
@@ -675,13 +679,15 @@ def autocomplete_catalogo(
             if tipo == "docentes"
             else [_map_materia(h) for h in resultado_meili["hits"]]
         )
-        return {
+        payload = {
             "items": items,
             "total_estimado": resultado_meili["total_estimado"],
             "tempo_ms": resultado_meili["tempo_ms"],
             "sugestao_tab": resultado_meili["sugestao_tab"],
             "fonte": "meilisearch",
         }
+        cache.set(cache_key, payload, timeout=600)
+        return payload
 
     # Fallback para PostgreSQL se o Meilisearch não responder
     if tipo == "docentes":
@@ -695,7 +701,7 @@ def autocomplete_catalogo(
             "sugestao_tab": sugestao,
             "fonte": "postgres",
         }
-        cache.set(cache_key, payload, timeout=120)
+        cache.set(cache_key, payload, timeout=600)
         return payload
 
     items, total_est, sugestao = _buscar_disciplinas_postgres(
@@ -708,7 +714,7 @@ def autocomplete_catalogo(
         "sugestao_tab": sugestao,
         "fonte": "postgres",
     }
-    cache.set(cache_key, payload, timeout=120)
+    cache.set(cache_key, payload, timeout=600)
     return payload
 
 
@@ -740,7 +746,7 @@ def busca_geral_catalogo(
         str(page),
         str(page_size),
     )
-    response["Cache-Control"] = "public, max-age=120, stale-while-revalidate=60"
+    response["Cache-Control"] = "public, max-age=300, stale-while-revalidate=120"
     cached_busca = cache.get(busca_cache_key)
     if cached_busca is not None:
         return cached_busca
@@ -1038,7 +1044,7 @@ def busca_geral_catalogo(
             "total_pages": total_pages,
         },
     }
-    cache.set(busca_cache_key, payload, timeout=120)
+    cache.set(busca_cache_key, payload, timeout=600)
     return payload
 
 
@@ -1058,7 +1064,7 @@ def listar_departamentos(request, response: HttpResponse):
         d.model_dump() if hasattr(d, "model_dump") else d
         for d in fetch_departamentos()
     ]
-    cache.set(cache_key, data, timeout=3600)
+    cache.set(cache_key, data, timeout=21600)
     return data
 
 
@@ -1087,14 +1093,19 @@ def buscar_materias(
 )
 def get_materia(request, response: HttpResponse, codigo: str, nivel: str | None = None):
     """Retorna todos os dados da matéria, incluindo pré-requisitos com nome e turmas."""
-    cache_key = make_catalog_cache_key("materia", codigo, nivel or "")
+    cache_key = make_catalog_cache_key(
+        "materia",
+        f"mv{get_entity_cache_version('materia', codigo)}",
+        codigo,
+        nivel or "",
+    )
     cached = cache.get(cache_key)
-    response["Cache-Control"] = "public, max-age=300, stale-while-revalidate=60"
+    response["Cache-Control"] = "public, max-age=300, stale-while-revalidate=120"
     if cached is not None:
         return cached
     result = fetch_materia_detalhe(codigo, nivel)
     payload = result.model_dump() if hasattr(result, "model_dump") else result
-    cache.set(cache_key, payload, timeout=300)
+    cache.set(cache_key, payload, timeout=1800)
     return payload
 
 
@@ -1137,7 +1148,7 @@ def list_professores(
         busca or "",
         search or "",
     )
-    response["Cache-Control"] = "public, max-age=120, stale-while-revalidate=60"
+    response["Cache-Control"] = "public, max-age=300, stale-while-revalidate=120"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
@@ -1150,7 +1161,7 @@ def list_professores(
         search=search,
     )
     payload = result.model_dump() if hasattr(result, "model_dump") else result
-    cache.set(cache_key, payload, timeout=120)
+    cache.set(cache_key, payload, timeout=600)
     return payload
 
 
@@ -1174,5 +1185,100 @@ def list_professores(
     response=ProfessorProfileOut,
     include_in_schema=False,
 )
-def get_professor_profile(request, identifier: str):
-    return fetch_professor_profile(identifier)
+def get_professor_profile(request, response: HttpResponse, identifier: str):
+    prof_ver = get_entity_cache_version("professor", identifier)
+    cache_key = make_catalog_cache_key("professor_profile", f"pv{prof_ver}", identifier)
+    response["Cache-Control"] = "public, max-age=300, stale-while-revalidate=120"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+    result = fetch_professor_profile(identifier)
+    payload = result.model_dump() if hasattr(result, "model_dump") else result
+    cache.set(cache_key, payload, timeout=1800)
+    return payload
+
+
+@router.get(
+    "/cursos",
+    response=list[CursoResumoOut],
+    summary="Lista cursos de graduação com matriz curricular ativa",
+)
+@router.get("/cursos/", response=list[CursoResumoOut], include_in_schema=False)
+def list_cursos(
+    request,
+    response: HttpResponse,
+    q: Optional[str] = None,
+    campus: Optional[str] = None,
+    grau: Optional[str] = None,
+    turno: Optional[str] = None,
+):
+    cache_key = make_catalog_cache_key(
+        "cursos",
+        q or "",
+        campus or "",
+        grau or "",
+        turno or "",
+    )
+    response["Cache-Control"] = "public, max-age=300, stale-while-revalidate=120"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+    cursos = fetch_cursos(q=q, campus=campus, grau=grau, turno=turno)
+    payload = [c.model_dump() for c in cursos]
+    cache.set(cache_key, payload, timeout=600)
+    return payload
+
+
+@router.get(
+    "/cursos/fluxograma",
+    response=FluxogramaCursoOut,
+    summary="Retorna o fluxograma curricular de um curso por código, ID ou nome",
+)
+@router.get(
+    "/cursos/fluxograma/",
+    response=FluxogramaCursoOut,
+    include_in_schema=False,
+)
+def get_fluxograma_curso_query(
+    request,
+    response: HttpResponse,
+    codigo: Optional[str] = None,
+    id: Optional[UUID] = None,
+    nome: Optional[str] = None,
+):
+    cache_key = make_catalog_cache_key(
+        "fluxograma",
+        str(id or ""),
+        codigo or "",
+        nome or "",
+    )
+    response["Cache-Control"] = "public, max-age=300, stale-while-revalidate=120"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+    fluxograma = fetch_fluxograma_curso(curso_id=id, codigo=codigo, nome=nome)
+    payload = fluxograma.model_dump()
+    cache.set(cache_key, payload, timeout=600)
+    return payload
+
+
+@router.get(
+    "/cursos/{curso_id}/fluxograma",
+    response=FluxogramaCursoOut,
+    summary="Retorna o fluxograma curricular de um curso pelo UUID",
+)
+@router.get(
+    "/cursos/{curso_id}/fluxograma/",
+    response=FluxogramaCursoOut,
+    include_in_schema=False,
+)
+def get_fluxograma_curso_by_id(request, response: HttpResponse, curso_id: UUID):
+    cache_key = make_catalog_cache_key("fluxograma_id", str(curso_id))
+    response["Cache-Control"] = "public, max-age=300, stale-while-revalidate=120"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+    fluxograma = fetch_fluxograma_curso(curso_id=curso_id)
+    payload = fluxograma.model_dump()
+    cache.set(cache_key, payload, timeout=600)
+    return payload

@@ -627,6 +627,55 @@ html, body {
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
 }
+
+/* Temas sazonais do Hero (apenas opacity acelerada por GPU) */
+@keyframes seasonalBulbGlowA {
+  0%, 100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes seasonalBulbGlowB {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+[data-seasonal-anim="bulb-a"] {
+  animation: seasonalBulbGlowA 2800ms ease-in-out infinite;
+  will-change: opacity;
+}
+
+[data-seasonal-anim="bulb-b"] {
+  animation: seasonalBulbGlowB 2800ms ease-in-out infinite;
+  will-change: opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-seasonal-anim] {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Evita zoom automático no iOS Safari/Mobile ao focar campos de texto */
+@media (max-width: 768px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+[data-swipe-carousel]::-webkit-scrollbar {
+  display: none;
+}
 `;
 
 export function CartoonAnimationStyles() {

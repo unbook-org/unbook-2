@@ -178,7 +178,7 @@ export function FaqSection() {
           <Text style={[styles.mainTitle, isMobile && styles.mainTitleMobile]}>
             Dúvidas Comuns
           </Text>
-          <Text style={styles.mainSubtitle}>
+          <Text style={[styles.mainSubtitle, isMobile && styles.mainSubtitleMobile]}>
             Estamos aqui para tornar sua experiência acadêmica mais simples. Se você não encontrar a resposta que procurava, ou se tiver sugestões para melhorar nossos serviços, não hesite em nos contatar!
           </Text>
 
@@ -260,7 +260,8 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   mainTitleMobile: {
-    fontSize: 26,
+    fontSize: 25,
+    lineHeight: 31,
   },
   mainSubtitle: {
     fontSize: 14,
@@ -269,6 +270,11 @@ const styles = StyleSheet.create({
     maxWidth: 620,
     lineHeight: 22,
     marginBottom: 36,
+  },
+  mainSubtitleMobile: {
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 24,
   },
   accordionList: {
     width: '100%',

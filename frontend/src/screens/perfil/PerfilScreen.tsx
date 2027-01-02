@@ -18,27 +18,31 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   Coins,
   Gift,
   LogOut,
   MessageSquareText,
   Pencil,
   RefreshCw,
+  Search,
   ShieldCheck,
   Sparkles,
   Star,
+  X,
 } from 'lucide-react-native';
 import { CartoonAnimationStyles } from '../../components/CartoonAnimationStyles';
 import { CartoonButton } from '../../components/CartoonButton';
 import { CubeTransition } from '../../components/CubeTransition';
 import { Footer } from '../../components/Footer';
+import { FluxogramaView } from '../../components/fluxograma';
 import { Navbar } from '../../components/Navbar';
 import { SkeletonBlock } from '../../components/SkeletonLoader';
 import { curva, curvaCss } from '../../constants/motion';
 import { theme } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
-import { ApiError } from '../../services/api';
+import { ApiError, listarCursosApi, type CursoResumo } from '../../services/api';
 import {
   buscarAtividadePerfilApi,
   type AtividadePerfil,
@@ -174,6 +178,7 @@ export interface PerfilScreenProps {
   onNavigateGrade?: () => void;
   onAbrirMateria?: (codigo: string, nivelRaw?: string | null) => void;
   onAbrirTurmaAvaliada?: (avaliacao: MinhaAvaliacao) => void;
+  onAbrirFluxogramaCatalogo?: () => void;
 }
 
 export function PerfilScreen({
@@ -183,6 +188,7 @@ export function PerfilScreen({
   onNavigateGrade,
   onAbrirMateria,
   onAbrirTurmaAvaliada,
+  onAbrirFluxogramaCatalogo,
 }: PerfilScreenProps) {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
@@ -193,6 +199,10 @@ export function PerfilScreen({
   const [ultimoId, setUltimoId] = useState<string | null>(null);
   const [apelido, setApelido] = useState('');
   const [curso, setCurso] = useState('');
+  const [cursoCodigo, setCursoCodigo] = useState<string | null>(null);
+  const [cursosOficiais, setCursosOficiais] = useState<CursoResumo[]>([]);
+  const [pickerCursoAberto, setPickerCursoAberto] = useState(false);
+  const [buscaCursoPerfil, setBuscaCursoPerfil] = useState('');
   const [semestreIngresso, setSemestreIngresso] = useState('');
   const [avatar, setAvatar] = useState('capivara_alfa');
   const [exibirCurso, setExibirCurso] = useState(true);
@@ -232,11 +242,22 @@ export function PerfilScreen({
     setUltimoId(usuario.id);
     setApelido(usuario.apelido_anonimo);
     setCurso(usuario.curso_nome);
+    setCursoCodigo(usuario.curso_codigo ?? null);
     setSemestreIngresso(usuario.semestre_ingresso);
     setAvatar(usuario.sticker_avatar || 'capivara_alfa');
     setExibirCurso(usuario.exibir_curso_avaliacoes ?? true);
     setPerfilPrivado(usuario.perfil_privado ?? false);
   }
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listarCursosApi({}, controller.signal)
+      .then((lista) => setCursosOficiais(lista))
+      .catch(() => {
+        // Silencioso: fallback mantém curso_nome atual
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (!autenticado || !token) return;
@@ -276,6 +297,7 @@ export function PerfilScreen({
     usuario &&
       (apelido !== usuario.apelido_anonimo ||
         curso !== usuario.curso_nome ||
+        (cursoCodigo ?? null) !== (usuario.curso_codigo ?? null) ||
         semestreIngresso !== usuario.semestre_ingresso ||
         avatar !== (usuario.sticker_avatar || 'capivara_alfa') ||
         exibirCurso !== (usuario.exibir_curso_avaliacoes ?? true) ||
@@ -286,10 +308,12 @@ export function PerfilScreen({
     if (!usuario) return;
     setApelido(usuario.apelido_anonimo);
     setCurso(usuario.curso_nome);
+    setCursoCodigo(usuario.curso_codigo ?? null);
     setSemestreIngresso(usuario.semestre_ingresso);
     setAvatar(usuario.sticker_avatar || 'capivara_alfa');
     setExibirCurso(usuario.exibir_curso_avaliacoes ?? true);
     setPerfilPrivado(usuario.perfil_privado ?? false);
+    setPickerCursoAberto(false);
     setErroSalvar(null);
     setSucessoSalvar(false);
   }, [usuario]);
@@ -307,11 +331,13 @@ export function PerfilScreen({
       await atualizarPerfil({
         apelido_anonimo: apelido.trim(),
         curso_nome: curso.trim(),
+        curso_codigo: cursoCodigo,
         semestre_ingresso: semestreIngresso.trim(),
         sticker_avatar: avatar,
         exibir_curso_avaliacoes: exibirCurso,
         perfil_privado: perfilPrivado,
       });
+      setPickerCursoAberto(false);
       setSucessoSalvar(true);
     } catch (erro) {
       setErroSalvar(
@@ -688,17 +714,98 @@ export function PerfilScreen({
 
                       <View style={[styles.twoFieldsRow, isMobile && styles.twoFieldsStack]}>
                         <View style={[styles.fieldGroup, isMobile ? styles.colFullWidth : styles.flexGrow]}>
-                          <Text style={styles.fieldLabel}>Curso</Text>
-                          <TextInput
-                            value={curso}
-                            onChangeText={(txt) => {
-                              setCurso(txt);
-                              setSucessoSalvar(false);
-                            }}
-                            placeholder="Ex.: Engenharia de Software"
-                            placeholderTextColor="#9CA3AF"
-                            style={styles.input}
-                          />
+                          <Text style={styles.fieldLabel}>Curso oficial da UnB</Text>
+                          <Pressable
+                            onPress={() => setPickerCursoAberto((prev) => !prev)}
+                            accessibilityRole="button"
+                            style={[styles.input, styles.cursoSelectorTrigger]}
+                          >
+                            <Text
+                              style={
+                                curso.trim()
+                                  ? styles.cursoSelectorTxt
+                                  : styles.cursoSelectorPlaceholder
+                              }
+                              numberOfLines={1}
+                            >
+                              {curso.trim() || 'Selecione seu curso da UnB'}
+                            </Text>
+                            <ChevronDown size={16} color={theme.colors.dark} strokeWidth={2.4} />
+                          </Pressable>
+
+                          {pickerCursoAberto ? (
+                            <View style={styles.cursoDropdownPerfil}>
+                              <View style={styles.cursoSearchRowPerfil}>
+                                <Search size={14} color={theme.colors.dark} strokeWidth={2.3} />
+                                <TextInput
+                                  value={buscaCursoPerfil}
+                                  onChangeText={setBuscaCursoPerfil}
+                                  placeholder="Buscar curso ou código..."
+                                  placeholderTextColor="#9CA3AF"
+                                  style={styles.cursoSearchInputPerfil}
+                                  autoCorrect={false}
+                                />
+                                {buscaCursoPerfil ? (
+                                  <Pressable onPress={() => setBuscaCursoPerfil('')}>
+                                    <X size={14} color="#6B7280" />
+                                  </Pressable>
+                                ) : null}
+                              </View>
+                              <ScrollView
+                                style={styles.cursoDropdownScroll}
+                                nestedScrollEnabled
+                                showsVerticalScrollIndicator
+                              >
+                                {cursosOficiais
+                                  .filter((item) => {
+                                    const t = buscaCursoPerfil
+                                      .normalize('NFD')
+                                      .replace(/[\u0300-\u036f]/g, '')
+                                      .toLowerCase()
+                                      .trim();
+                                    if (!t) return true;
+                                    const alvo = `${item.codigo} ${item.nome} ${item.departamento?.codigo || ''}`
+                                      .normalize('NFD')
+                                      .replace(/[\u0300-\u036f]/g, '')
+                                      .toLowerCase();
+                                    return alvo.includes(t);
+                                  })
+                                  .slice(0, 40)
+                                  .map((item) => {
+                                    const ativo = cursoCodigo === item.codigo;
+                                    return (
+                                      <Pressable
+                                        key={item.id}
+                                        onPress={() => {
+                                          setCurso(item.nome);
+                                          setCursoCodigo(item.codigo);
+                                          setPickerCursoAberto(false);
+                                          setBuscaCursoPerfil('');
+                                          setSucessoSalvar(false);
+                                        }}
+                                        style={[
+                                          styles.cursoDropdownItem,
+                                          ativo && styles.cursoDropdownItemAtivo,
+                                        ]}
+                                      >
+                                        <Text
+                                          style={[
+                                            styles.cursoDropdownItemTxt,
+                                            ativo && styles.cursoDropdownItemTxtAtivo,
+                                          ]}
+                                          numberOfLines={1}
+                                        >
+                                          {item.nome}
+                                        </Text>
+                                        <Text style={styles.cursoDropdownItemMeta}>
+                                          {item.codigo} · {item.departamento?.codigo || 'UnB'}
+                                        </Text>
+                                      </Pressable>
+                                    );
+                                  })}
+                              </ScrollView>
+                            </View>
+                          ) : null}
                         </View>
 
                         <View style={[styles.fieldGroup, !isMobile && styles.semestreCol]}>
@@ -761,17 +868,54 @@ export function PerfilScreen({
 
             <CubeTransition
               color={theme.colors.white}
-              targetBgColor={theme.colors.primary}
+              targetBgColor="#FAF9F5"
               direction="down"
               flipX={false}
             />
 
-            {/* BANDA 2: Minhas Avaliações (fundo azul UnBook) */}
+            {/* BANDA 2: Meu Fluxograma (somente o curso selecionado pelo estudante) */}
+            <View style={[styles.faixaFluxograma, isMobile && styles.faixaMobile]}>
+              <View style={[styles.container, isMobile && styles.containerMobile]}>
+                <View style={styles.secaoHeaderQuadrado}>
+                  <View style={styles.secaoTagVerde}>
+                    <Text style={styles.secaoTagVerdeTxt}>02 / MEU FLUXOGRAMA</Text>
+                  </View>
+                  <Text
+                    style={[styles.secaoTituloEscuro, isMobile && styles.secaoTituloMobile]}
+                    accessibilityRole="header"
+                  >
+                    Fluxograma do meu curso
+                  </Text>
+                  <Text style={styles.secaoSubEscuro}>
+                    Acompanhe obrigatórias, optativas e pré-requisitos do curso salvo no seu perfil.
+                  </Text>
+                </View>
+
+                <FluxogramaView
+                  modo="perfil"
+                  cursoInicialCodigo={usuario.curso_codigo}
+                  cursoInicialNome={usuario.curso_nome}
+                  onSelectMateria={(codigo, nivel) => onAbrirMateria?.(codigo, nivel)}
+                  onNavigateLogin={onIrParaLogin}
+                  onExplorarOutrosCursos={onAbrirFluxogramaCatalogo}
+                  onIrSelecionarCursoPerfil={() => setPickerCursoAberto(true)}
+                />
+              </View>
+            </View>
+
+            <CubeTransition
+              color="#FAF9F5"
+              targetBgColor={theme.colors.primary}
+              direction="down"
+              flipX={true}
+            />
+
+            {/* BANDA 3: Minhas Avaliações (fundo azul UnBook) */}
             <View style={[styles.faixaAvaliacoes, isMobile && styles.faixaMobile]}>
               <View style={[styles.container, isMobile && styles.containerMobile]}>
                 <View style={styles.secaoHeaderQuadrado}>
                   <View style={styles.secaoTagAmarela}>
-                    <Text style={styles.secaoTagAmarelaTxt}>02 / MINHAS AVALIAÇÕES</Text>
+                    <Text style={styles.secaoTagAmarelaTxt}>03 / MINHAS AVALIAÇÕES</Text>
                   </View>
                   <Text
                     style={[styles.secaoTituloBranco, isMobile && styles.secaoTituloMobile]}
@@ -938,12 +1082,12 @@ export function PerfilScreen({
               flipX={true}
             />
 
-            {/* BANDA 3: Extrato de UnBookins (fundo amarelo UnBook) */}
+            {/* BANDA 4: Extrato de UnBookins (fundo amarelo UnBook) */}
             <View style={[styles.faixaUnbookins, isMobile && styles.faixaMobile]}>
               <View style={[styles.container, isMobile && styles.containerMobile]}>
                 <View style={styles.secaoHeaderQuadrado}>
                   <View style={styles.secaoTagPreta}>
-                    <Text style={styles.secaoTagPretaTxt}>03 / UNBOOKINS</Text>
+                    <Text style={styles.secaoTagPretaTxt}>04 / UNBOOKINS</Text>
                   </View>
                   <Text
                     style={[styles.secaoTituloEscuro, isMobile && styles.secaoTituloMobile]}
@@ -2208,5 +2352,94 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '900',
     color: theme.colors.primary,
+  },
+  faixaFluxograma: {
+    width: '100%',
+    backgroundColor: '#FAF9F5',
+    paddingVertical: 56,
+  },
+  secaoTagVerde: {
+    alignSelf: 'flex-start',
+    backgroundColor: theme.colors.secondary,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: 8,
+  },
+  secaoTagVerdeTxt: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: theme.colors.white,
+    letterSpacing: 0.8,
+  },
+  cursoSelectorTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  cursoSelectorTxt: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '700',
+    color: theme.colors.dark,
+  },
+  cursoSelectorPlaceholder: {
+    flex: 1,
+    fontSize: 14,
+    color: '#9CA3AF',
+  },
+  cursoDropdownPerfil: {
+    marginTop: 6,
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    borderRadius: 3,
+    backgroundColor: theme.colors.white,
+    overflow: 'hidden',
+    ...sombra(3),
+  },
+  cursoSearchRowPerfil: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderBottomWidth: 1.5,
+    borderBottomColor: theme.colors.dark,
+    backgroundColor: theme.colors.surface.cardWarm,
+  },
+  cursoSearchInputPerfil: {
+    flex: 1,
+    fontSize: 13,
+    color: theme.colors.dark,
+    paddingVertical: 2,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}),
+  },
+  cursoDropdownScroll: {
+    maxHeight: 220,
+  },
+  cursoDropdownItem: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(31,31,31,0.08)',
+  },
+  cursoDropdownItemAtivo: {
+    backgroundColor: '#DBEAFE',
+  },
+  cursoDropdownItemTxt: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
+  cursoDropdownItemTxtAtivo: {
+    color: theme.colors.primary,
+  },
+  cursoDropdownItemMeta: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#6B7280',
   },
 });

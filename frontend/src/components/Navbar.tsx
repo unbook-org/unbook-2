@@ -14,12 +14,14 @@ import {
 } from 'react-native';
 import {
   AlertTriangle,
+  ArrowLeft,
   Award,
   BadgeCheck,
   BarChart3,
   BookOpen,
   CalendarDays,
   ChevronDown,
+  ChevronRight,
   Coins,
   Compass,
   Heart,
@@ -95,8 +97,9 @@ const NAV_TAB_SECTIONS: Record<AbaNav, NavTabSectionConfig> = {
   catalogo: {
     route: '/catalogo',
     items: [
-      { id: 'catalogo-busca', label: 'Filtrar Disciplinas', icon: 'search' },
-      { id: 'catalogo-lista', label: 'Lista de Matérias', icon: 'book' },
+      { id: 'catalogo-estantes', label: 'Estantes BCE', icon: 'book' },
+      { id: 'catalogo-cursos', label: 'Cursos & Fluxogramas', icon: 'layers' },
+      { id: 'catalogo-busca', label: 'Busca Completa', icon: 'search' },
     ],
   },
   grade: {
@@ -173,7 +176,12 @@ function lerAbaAtivaWeb(): AbaNav | null {
   }
   const path = window.location.pathname.toLowerCase();
   if (path === '/' || path.startsWith('/busca')) return 'explorar';
-  if (path.startsWith('/catalogo') || path.startsWith('/materias') || path.startsWith('/professor')) {
+  if (
+    path.startsWith('/catalogo') ||
+    path.startsWith('/curso') ||
+    path.startsWith('/materias') ||
+    path.startsWith('/professor')
+  ) {
     return 'catalogo';
   }
   if (path.startsWith('/grade')) return 'grade';
@@ -242,8 +250,9 @@ export function Navbar({
   const [drawerAnim] = useState(() => new Animated.Value(0));
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [a11yOpen, setA11yOpen] = useState(false);
-  const [mobileA11yOpen, setMobileA11yOpen] = useState(false);
-  const [mobileExpandedTab, setMobileExpandedTab] = useState<AbaNav | null>(null);
+  const [mobileSubPanel, setMobileSubPanel] = useState<AbaNav | 'a11y' | null>(null);
+  const [mobileSubPanelVisible, setMobileSubPanelVisible] = useState<AbaNav | 'a11y' | null>(null);
+  const [subPanelAnim] = useState(() => new Animated.Value(0));
   const [openNavTab, setOpenNavTab] = useState<AbaNav | null>(null);
   const [navDropdownClosing, setNavDropdownClosing] = useState(false);
   const [hoveredSectionId, setHoveredSectionId] = useState<string | null>(null);
@@ -276,13 +285,55 @@ export function Navbar({
     setA11yOpen(false);
     setMobileMenuOpen(false);
     setMobileDrawerMounted(false);
+    setMobileSubPanel(null);
+    setMobileSubPanelVisible(null);
     drawerAnim.setValue(0);
-  }, [drawerAnim]);
+    subPanelAnim.setValue(0);
+  }, [drawerAnim, subPanelAnim]);
+
+  const abrirMobileSubPanel = useCallback(
+    (target: AbaNav | 'a11y') => {
+      setMobileSubPanel(target);
+      setMobileSubPanelVisible(target);
+      if (reducedMotion) {
+        subPanelAnim.setValue(1);
+        return;
+      }
+      subPanelAnim.setValue(0);
+      Animated.timing(subPanelAnim, {
+        toValue: 1,
+        duration: 220,
+        easing: curva.saida,
+        useNativeDriver: Platform.OS !== 'web',
+      }).start();
+    },
+    [reducedMotion, subPanelAnim],
+  );
+
+  const voltarMobileSubPanel = useCallback(() => {
+    setMobileSubPanel(null);
+    if (reducedMotion) {
+      subPanelAnim.setValue(0);
+      setMobileSubPanelVisible(null);
+      return;
+    }
+    Animated.timing(subPanelAnim, {
+      toValue: 0,
+      duration: 200,
+      easing: curva.saida,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start(() => {
+      setMobileSubPanelVisible(null);
+    });
+  }, [reducedMotion, subPanelAnim]);
 
   const abrirMobileMenu = useCallback(() => {
     setProfileMenuOpen(false);
     setA11yOpen(false);
     setOpenNavTab(null);
+    setMobileSubPanel(null);
+    setMobileSubPanelVisible(null);
+    subPanelAnim.setValue(0);
     setMobileDrawerMounted(true);
     setMobileMenuOpen(true);
     if (reducedMotion) {
@@ -296,11 +347,14 @@ export function Navbar({
       easing: curva.saida,
       useNativeDriver: Platform.OS !== 'web',
     }).start();
-  }, [drawerAnim, reducedMotion]);
+  }, [drawerAnim, reducedMotion, subPanelAnim]);
 
   const fecharMobileMenu = useCallback(() => {
     if (reducedMotion) {
       drawerAnim.setValue(0);
+      subPanelAnim.setValue(0);
+      setMobileSubPanel(null);
+      setMobileSubPanelVisible(null);
       setMobileMenuOpen(false);
       setMobileDrawerMounted(false);
       return;
@@ -311,10 +365,13 @@ export function Navbar({
       easing: curva.padrao,
       useNativeDriver: Platform.OS !== 'web',
     }).start(() => {
+      subPanelAnim.setValue(0);
+      setMobileSubPanel(null);
+      setMobileSubPanelVisible(null);
       setMobileMenuOpen(false);
       setMobileDrawerMounted(false);
     });
-  }, [drawerAnim, reducedMotion]);
+  }, [drawerAnim, reducedMotion, subPanelAnim]);
 
   const abrirNavDropdown = useCallback((tab: AbaNav) => {
     if (!NAV_TAB_SECTIONS[tab]) return;
@@ -1166,14 +1223,10 @@ export function Navbar({
               </Pressable>
             </View>
 
-            {/* Corpo rolável com links e acessibilidade */}
-            <ScrollView
-              style={styles.mobileDrawerScroll}
-              contentContainerStyle={styles.mobileDrawerScrollContent}
-              showsVerticalScrollIndicator={false}
-            >
-              <View style={styles.mobileLinksList}>
-                {[
+            {/* Corpo lateral em 2 níveis: lista principal ↔ subpainel */}
+            <View style={styles.mobileDrawerViewport}>
+              {(() => {
+                const mobileNavItems = [
                   {
                     tab: 'explorar' as AbaNav,
                     label: 'Explorar',
@@ -1204,112 +1257,217 @@ export function Navbar({
                     onOpen: handleOpenDonate,
                     renderIcon: (color: string) => <Heart size={20} color={color} strokeWidth={2.2} />,
                   },
-                ].map(({ tab, label, onOpen, renderIcon }) => {
-                  const themeTab = TAB_THEMES[tab];
-                  const isExpanded = mobileExpandedTab === tab;
-                  const sectionConfig = NAV_TAB_SECTIONS[tab];
-                  return (
-                    <View key={tab}>
-                      <Pressable
-                        style={({ pressed }) => [
-                          styles.mobileLinkItem,
-                          abaAtiva === tab && {
-                            backgroundColor: themeTab.bg,
-                            borderColor: theme.colors.dark,
-                          },
-                          pressed && styles.mobileLinkItemPressed,
-                        ]}
-                        onPress={() => setMobileExpandedTab((prev) => (prev === tab ? null : tab))}
+                ];
+
+                const subItem =
+                  mobileSubPanelVisible && mobileSubPanelVisible !== 'a11y'
+                    ? mobileNavItems.find((i) => i.tab === mobileSubPanelVisible) ?? null
+                    : null;
+                const subTheme = subItem ? TAB_THEMES[subItem.tab] : null;
+                const subConfig = subItem ? NAV_TAB_SECTIONS[subItem.tab] : null;
+
+                return (
+                  <>
+                    {/* Nível 1: abas principais */}
+                    <Animated.View
+                      pointerEvents={mobileSubPanel ? 'none' : 'auto'}
+                      style={[
+                        styles.mobileDrawerLevel,
+                        {
+                          transform: [
+                            {
+                              translateX: subPanelAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [0, -drawerWidth],
+                              }),
+                            },
+                          ],
+                        },
+                      ]}
+                    >
+                      <ScrollView
+                        style={styles.mobileDrawerScroll}
+                        contentContainerStyle={styles.mobileDrawerScrollContent}
+                        showsVerticalScrollIndicator={false}
                       >
-                        {renderIcon(abaAtiva === tab ? themeTab.icon : '#272725')}
-                        <Text
-                          style={[
-                            styles.mobileLinkText,
-                            styles.mobileLinkTextFlex,
-                            abaAtiva === tab && { color: themeTab.text },
-                          ]}
-                        >
-                          {label}
-                        </Text>
-                        <ChevronDown
-                          size={18}
-                          color={abaAtiva === tab ? themeTab.icon : '#4B5563'}
-                          strokeWidth={2.4}
-                          style={isExpanded ? styles.chevronWrapOpen : undefined}
-                        />
-                      </Pressable>
-                      {isExpanded ? (
-                        <View style={styles.mobileSubList}>
+                        <View style={styles.mobileLinksList}>
+                          {mobileNavItems.map(({ tab, label, renderIcon }) => {
+                            const themeTab = TAB_THEMES[tab];
+                            const ativo = abaAtiva === tab;
+                            return (
+                              <Pressable
+                                key={tab}
+                                accessibilityRole="button"
+                                style={({ pressed }) => [
+                                  styles.mobileLinkItem,
+                                  ativo && {
+                                    backgroundColor: themeTab.bg,
+                                    borderColor: theme.colors.dark,
+                                  },
+                                  pressed && styles.mobileLinkItemPressed,
+                                ]}
+                                onPress={() => abrirMobileSubPanel(tab)}
+                              >
+                                {renderIcon(ativo ? themeTab.icon : '#272725')}
+                                <Text
+                                  style={[
+                                    styles.mobileLinkText,
+                                    styles.mobileLinkTextFlex,
+                                    ativo && { color: themeTab.text },
+                                  ]}
+                                >
+                                  {label}
+                                </Text>
+                                <ChevronRight
+                                  size={18}
+                                  color={ativo ? themeTab.icon : '#4B5563'}
+                                  strokeWidth={2.5}
+                                />
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+
+                        <View style={styles.mobileA11ySection}>
                           <Pressable
+                            accessibilityRole="button"
+                            onPress={() => abrirMobileSubPanel('a11y')}
                             style={({ pressed }) => [
-                              styles.mobileSubItem,
+                              styles.mobileLinkItem,
                               pressed && styles.mobileLinkItemPressed,
                             ]}
-                            onPress={() => {
-                              setMobileExpandedTab(null);
-                              onOpen();
-                            }}
                           >
-                            <Compass size={15} color={themeTab.icon} strokeWidth={2.3} />
-                            <Text style={[styles.mobileSubLabel, { color: themeTab.text, fontWeight: '900' }]}>
-                              Abrir página
+                            <Settings size={20} color={theme.colors.dark} strokeWidth={2.2} />
+                            <Text style={[styles.mobileLinkText, styles.mobileLinkTextFlex]}>
+                              Configurações e Acessibilidade
                             </Text>
+                            <ChevronRight size={18} color="#4B5563" strokeWidth={2.5} />
                           </Pressable>
-                          {sectionConfig.items.map((item) => (
+                        </View>
+                      </ScrollView>
+                    </Animated.View>
+
+                    {/* Nível 2: subpainel lateral deslizante */}
+                    <Animated.View
+                      pointerEvents={mobileSubPanel ? 'auto' : 'none'}
+                      style={[
+                        styles.mobileDrawerLevel,
+                        {
+                          transform: [
+                            {
+                              translateX: subPanelAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [drawerWidth, 0],
+                              }),
+                            },
+                          ],
+                        },
+                      ]}
+                    >
+                      <View style={styles.mobileSubHeaderBar}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Voltar para o menu principal"
+                          onPress={voltarMobileSubPanel}
+                          style={({ pressed }) => [
+                            styles.mobileBackBtn,
+                            pressed && styles.mobileMenuButtonPressed,
+                          ]}
+                        >
+                          <ArrowLeft size={16} color={theme.colors.dark} strokeWidth={2.6} />
+                          <Text style={styles.mobileBackBtnTxt}>Voltar</Text>
+                        </Pressable>
+
+                        <View
+                          style={[
+                            styles.mobileSubTitlePill,
+                            subTheme ? { backgroundColor: subTheme.bg } : null,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.mobileSubTitleTxt,
+                              subTheme ? { color: subTheme.text } : null,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {mobileSubPanelVisible === 'a11y'
+                              ? 'Acessibilidade'
+                              : subItem?.label ?? ''}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <ScrollView
+                        style={styles.mobileDrawerScroll}
+                        contentContainerStyle={styles.mobileDrawerScrollContent}
+                        showsVerticalScrollIndicator={false}
+                      >
+                        {mobileSubPanelVisible === 'a11y' ? (
+                          <View style={styles.mobileA11yBody}>
+                            <AccessibilityControlsInline />
+                          </View>
+                        ) : subItem && subTheme && subConfig ? (
+                          <View style={styles.mobileLinksList}>
                             <Pressable
-                              key={item.id}
+                              accessibilityRole="button"
                               style={({ pressed }) => [
-                                styles.mobileSubItem,
+                                styles.mobileOpenPageBtn,
+                                { backgroundColor: subTheme.bg },
                                 pressed && styles.mobileLinkItemPressed,
                               ]}
                               onPress={() => {
-                                setMobileExpandedTab(null);
-                                handleSelectSection(tab, item.id);
+                                setMobileSubPanel(null);
+                                setMobileSubPanelVisible(null);
+                                subItem.onOpen();
                               }}
                             >
-                              <View
+                              {subItem.renderIcon(subTheme.icon)}
+                              <Text
                                 style={[
-                                  styles.mobileSubIconBox,
-                                  { backgroundColor: themeTab.bg },
+                                  styles.mobileOpenPageTxt,
+                                  { color: subTheme.text },
                                 ]}
                               >
-                                {renderSectionIcon(item.icon, themeTab.icon)}
-                              </View>
-                              <Text style={styles.mobileSubLabel}>{item.label}</Text>
+                                Abrir página
+                              </Text>
+                              <ChevronRight size={18} color={subTheme.icon} strokeWidth={2.5} />
                             </Pressable>
-                          ))}
-                        </View>
-                      ) : null}
-                    </View>
-                  );
-                })}
-              </View>
 
-              <View style={styles.mobileA11ySection}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: mobileA11yOpen }}
-                  onPress={() => setMobileA11yOpen((prev) => !prev)}
-                  style={styles.mobileA11yHeader}
-                >
-                  <View style={styles.mobileA11yTitleRow}>
-                    <Settings size={17} color={theme.colors.dark} strokeWidth={2.3} />
-                    <Text style={styles.mobileA11yTitle}>Configurações e Acessibilidade</Text>
-                  </View>
-                  <ChevronDown
-                    size={17}
-                    color={theme.colors.dark}
-                    strokeWidth={2.4}
-                    style={mobileA11yOpen ? styles.chevronWrapOpen : undefined}
-                  />
-                </Pressable>
-                {mobileA11yOpen ? (
-                  <View style={styles.mobileA11yBody}>
-                    <AccessibilityControlsInline />
-                  </View>
-                ) : null}
-              </View>
-            </ScrollView>
+                            {subConfig.items.map((item) => (
+                              <Pressable
+                                key={item.id}
+                                accessibilityRole="button"
+                                style={({ pressed }) => [
+                                  styles.mobileSubItem,
+                                  pressed && styles.mobileLinkItemPressed,
+                                ]}
+                                onPress={() => {
+                                  setMobileSubPanel(null);
+                                  setMobileSubPanelVisible(null);
+                                  handleSelectSection(subItem.tab, item.id);
+                                }}
+                              >
+                                <View
+                                  style={[
+                                    styles.mobileSubIconBox,
+                                    { backgroundColor: subTheme.bg },
+                                  ]}
+                                >
+                                  {renderSectionIcon(item.icon, subTheme.icon)}
+                                </View>
+                                <Text style={styles.mobileSubLabel}>{item.label}</Text>
+                                <ChevronRight size={16} color="#9CA3AF" strokeWidth={2.4} />
+                              </Pressable>
+                            ))}
+                          </View>
+                        ) : null}
+                      </ScrollView>
+                    </Animated.View>
+                  </>
+                );
+              })()}
+            </View>
 
             {/* Rodapé fixo do drawer com autenticação */}
             <View style={styles.mobileDrawerFooter}>
@@ -1646,16 +1804,18 @@ const styles = StyleSheet.create({
   mobileSubItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    minHeight: 42,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    gap: 12,
+    minHeight: 48,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
   mobileSubIconBox: {
-    width: 24,
-    height: 24,
-    borderRadius: 2,
+    width: 32,
+    height: 32,
+    borderRadius: 3,
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
     alignItems: 'center',
@@ -1663,9 +1823,81 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   mobileSubLabel: {
-    fontSize: 13.5,
+    flex: 1,
+    fontSize: 15,
     fontWeight: '700',
-    color: '#374151',
+    color: theme.colors.darkCharcoal,
+  },
+  mobileDrawerViewport: {
+    flex: 1,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  mobileDrawerLevel: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    backgroundColor: '#FFFFFF',
+  },
+  mobileSubHeaderBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#E5E7EB',
+    backgroundColor: '#FAF9F5',
+  },
+  mobileBackBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: 10,
+    backgroundColor: theme.colors.white,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 4,
+    ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
+  },
+  mobileBackBtnTxt: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: theme.colors.dark,
+  },
+  mobileSubTitlePill: {
+    flexShrink: 1,
+    backgroundColor: '#EFECE4',
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    borderRadius: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  mobileSubTitleTxt: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: theme.colors.dark,
+  },
+  mobileOpenPageBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 50,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: theme.colors.dark,
+    marginBottom: 6,
+  },
+  mobileOpenPageTxt: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '900',
   },
   linkItemPressed: {
     transform: [{ scale: 0.97 }],
@@ -1684,29 +1916,12 @@ const styles = StyleSheet.create({
   },
   mobileA11ySection: {
     borderTopWidth: 1.5,
-    borderBottomWidth: 1.5,
     borderColor: '#E5E7EB',
-    marginTop: 8,
-    paddingVertical: 12,
-  },
-  mobileA11yHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 4,
-  },
-  mobileA11yTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  mobileA11yTitle: {
-    fontSize: 13.5,
-    fontWeight: '800',
-    color: theme.colors.dark,
+    marginTop: 10,
+    paddingTop: 10,
   },
   mobileA11yBody: {
-    paddingTop: 12,
+    paddingTop: 4,
   },
   rightActions: {
     flexDirection: 'row',

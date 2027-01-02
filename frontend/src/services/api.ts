@@ -262,3 +262,109 @@ export function buscarGeral(
   return requisitar<RespostaBuscaGeral>(`/catalog/busca-geral?${parametros}`, sinal);
 }
 
+// ---------------------------------------------------------------------------
+// Cursos de Graduação e Fluxograma Curricular
+// ---------------------------------------------------------------------------
+
+export interface CursoResumo {
+  id: string;
+  codigo: string;
+  nome: string;
+  grau: string;
+  turno: string;
+  modalidade: string;
+  periodo_entrada_vigor: string;
+  departamento: { codigo: string; nome: string } | null;
+  campus_sigla: string | null;
+  total_creditos_obrigatorios: number;
+  total_creditos_optativos: number;
+  ch_total_minima: number;
+  ch_obrigatoria: number;
+  ch_optativa_minima: number;
+  ch_complementar_minima: number;
+  prazo_minimo: number;
+  prazo_medio: number;
+  prazo_maximo: number;
+  total_obrigatorias: number;
+  total_optativas: number;
+}
+
+export interface FluxogramaMateria {
+  id: string;
+  codigo_materia: string;
+  nome: string;
+  slug: string;
+  creditos: number;
+  carga_horaria: number;
+  nivel_de_ensino: string | null;
+  departamento_codigo: string | null;
+  semestre_ideal: number;
+  natureza: 'obrigatoria' | 'optativa' | string;
+  pre_requisitos: { codigo: string; nome: string | null }[];
+  co_requisitos: { codigo: string; nome: string | null }[];
+  equivalencias: { codigo: string; nome: string | null }[];
+  pre_requisito_arvore: any;
+  co_requisito_arvore: any;
+  desbloqueia: string[];
+}
+
+export interface FluxogramaSemestre {
+  semestre: number;
+  total_creditos: number;
+  total_ch: number;
+  materias: FluxogramaMateria[];
+}
+
+export interface FluxogramaCurso {
+  curso: CursoResumo;
+  semestres: FluxogramaSemestre[];
+  optativas: FluxogramaMateria[];
+}
+
+export function listarCursosApi(
+  {
+    q,
+    campus,
+    grau,
+    turno,
+  }: {
+    q?: string | null;
+    campus?: string | null;
+    grau?: string | null;
+    turno?: string | null;
+  } = {},
+  sinal?: AbortSignal,
+): Promise<CursoResumo[]> {
+  const parametros = new URLSearchParams();
+  if (q && q.trim()) parametros.set('q', q.trim());
+  if (campus && campus !== 'TODOS') parametros.set('campus', campus);
+  if (grau && grau.trim()) parametros.set('grau', grau.trim());
+  if (turno && turno.trim()) parametros.set('turno', turno.trim());
+  const qs = parametros.toString();
+  return requisitar<CursoResumo[]>(`/catalog/cursos${qs ? `?${qs}` : ''}`, sinal);
+}
+
+export function buscarFluxogramaCursoApi(
+  {
+    id,
+    codigo,
+    nome,
+  }: {
+    id?: string | null;
+    codigo?: string | null;
+    nome?: string | null;
+  },
+  sinal?: AbortSignal,
+): Promise<FluxogramaCurso> {
+  if (id && id.trim()) {
+    return requisitar<FluxogramaCurso>(
+      `/catalog/cursos/${encodeURIComponent(id.trim())}/fluxograma`,
+      sinal,
+    );
+  }
+  const parametros = new URLSearchParams();
+  if (codigo && codigo.trim()) parametros.set('codigo', codigo.trim());
+  if (nome && nome.trim()) parametros.set('nome', nome.trim());
+  return requisitar<FluxogramaCurso>(`/catalog/cursos/fluxograma?${parametros}`, sinal);
+}
+

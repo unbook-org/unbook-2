@@ -14,6 +14,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, User } from 'lucide-react-nati
 import { CartoonButton } from '../../../components/CartoonButton';
 import { CircularRevealModal } from '../../../components/CircularRevealModal';
 import { SkeletonBlock } from '../../../components/SkeletonLoader';
+import { SwipeSnapCarousel } from '../../../components/SwipeSnapCarousel';
 import { theme } from '../../../constants/theme';
 import { getProfessor } from '../../../services/api';
 import type { Turma } from '../../../types/materia';
@@ -162,10 +163,18 @@ export function DocentesSection({
     };
   }, [turmasDoSemestre]);
 
-  const totalPaginas = Math.max(1, Math.ceil(gruposDocentes.length / DOCENTES_POR_PAGINA));
+  const docentesPorPagina = isMobile ? 2 : DOCENTES_POR_PAGINA;
+  const totalPaginas = Math.max(1, Math.ceil(gruposDocentes.length / docentesPorPagina));
   const paginaSegura = Math.min(pagina, totalPaginas - 1);
-  const inicio = paginaSegura * DOCENTES_POR_PAGINA;
-  const docentesPagina = gruposDocentes.slice(inicio, inicio + DOCENTES_POR_PAGINA);
+  const inicio = paginaSegura * docentesPorPagina;
+  const docentesPagina = gruposDocentes.slice(inicio, inicio + docentesPorPagina);
+  const paginasGrupos = useMemo(() => {
+    const chunks: DocenteGrupo[][] = [];
+    for (let i = 0; i < gruposDocentes.length; i += docentesPorPagina) {
+      chunks.push(gruposDocentes.slice(i, i + docentesPorPagina));
+    }
+    return chunks;
+  }, [gruposDocentes, docentesPorPagina]);
 
   const docenteSelecionado = useMemo(
     () => docentes.find((d) => d.slug === docenteSelecionadoSlug) ?? null,
@@ -277,6 +286,107 @@ export function DocentesSection({
               Nenhum docente foi vinculado às turmas desta matéria no SIGAA até agora.
             </Text>
           </View>
+        ) : isMobile ? (
+          <>
+            <SwipeSnapCarousel
+              count={totalPaginas}
+              activeIndex={paginaSegura}
+              onIndexChange={setPagina}
+              renderSlide={(pageIdx) => {
+                const startIdx = pageIdx * docentesPorPagina;
+                const slice = paginasGrupos[pageIdx] ?? [];
+                return (
+                  <View style={styles.gradeDocentesMobile}>
+                    {slice.map((grupo, idx) =>
+                      grupo.membros.length === 1 ? (
+                        <BolaDocente
+                          key={grupo.key}
+                          docente={grupo.membros[0]}
+                          indice={startIdx + idx}
+                          selecionado={docenteSelecionadoSlug === grupo.membros[0].slug}
+                          onPressPerfil={() =>
+                            abrirOuFecharPreview(grupo.membros[0].slug, startIdx + idx)
+                          }
+                          onPressTurmas={
+                            onSelecionarTurmasDocente
+                              ? () => onSelecionarTurmasDocente(grupo.membros[0].nome)
+                              : undefined
+                          }
+                        />
+                      ) : (
+                        <BolaGrupoDocentes
+                          key={grupo.key}
+                          grupo={grupo}
+                          indice={startIdx + idx}
+                          slugSelecionado={docenteSelecionadoSlug}
+                          onPressDocente={(slug, indiceMembro) =>
+                            abrirOuFecharPreview(slug, indiceMembro)
+                          }
+                          onPressTurmas={
+                            onSelecionarTurmasDocente
+                              ? () => onSelecionarTurmasDocente(grupo.membros[0].nome)
+                              : undefined
+                          }
+                        />
+                      ),
+                    )}
+                  </View>
+                );
+              }}
+            />
+
+            {totalPaginas > 1 ? (
+              <View style={styles.mobileControlsRow}>
+                <Pressable
+                  disabled={paginaSegura === 0}
+                  onPress={() => setPagina(Math.max(0, paginaSegura - 1))}
+                  style={({ pressed }) => [
+                    styles.botaoSeta,
+                    styles.botaoSetaMobile,
+                    paginaSegura === 0 && styles.botaoPaginaDesabilitado,
+                    pressed && styles.botaoSetaPressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Docentes anteriores"
+                >
+                  <ChevronLeft size={18} color={theme.colors.dark} strokeWidth={2.6} />
+                </Pressable>
+
+                <View style={styles.mobileDotsWrap}>
+                  {paginasGrupos.map((_, i) => (
+                    <Pressable
+                      key={`doc-dot-${i}`}
+                      onPress={() => setPagina(i)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Ir para página ${i + 1} de ${totalPaginas}`}
+                      style={[
+                        styles.mobileDot,
+                        i === paginaSegura && styles.mobileDotAtivo,
+                      ]}
+                    />
+                  ))}
+                  <Text style={styles.indicadorPaginaMobile}>
+                    {paginaSegura + 1} / {totalPaginas}
+                  </Text>
+                </View>
+
+                <Pressable
+                  disabled={paginaSegura >= totalPaginas - 1}
+                  onPress={() => setPagina(Math.min(totalPaginas - 1, paginaSegura + 1))}
+                  style={({ pressed }) => [
+                    styles.botaoSeta,
+                    styles.botaoSetaMobile,
+                    paginaSegura >= totalPaginas - 1 && styles.botaoPaginaDesabilitado,
+                    pressed && styles.botaoSetaPressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Próximos docentes"
+                >
+                  <ChevronRight size={18} color={theme.colors.dark} strokeWidth={2.6} />
+                </Pressable>
+              </View>
+            ) : null}
+          </>
         ) : (
           <>
             <View style={styles.carrosselLinha}>
@@ -1008,6 +1118,46 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 28,
     paddingVertical: 10,
+  },
+  gradeDocentesMobile: {
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    gap: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+  },
+  mobileControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginTop: 10,
+    paddingHorizontal: 4,
+  },
+  mobileDotsWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  mobileDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: theme.colors.dark,
+    backgroundColor: theme.colors.white,
+  },
+  mobileDotAtivo: {
+    width: 18,
+    backgroundColor: theme.colors.dark,
+  },
+  indicadorPaginaMobile: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: theme.colors.dark,
+    marginLeft: 4,
   },
   bolaWrapper: {
     width: 164,

@@ -334,21 +334,21 @@ export function PreviewMateriaDocenteModal({
             style={({ pressed }) => [
               styles.bigChoiceBtn,
               !isMobile && styles.bigChoiceBtnDesktop,
-              styles.bigChoiceBlue,
+              styles.bigChoiceWhite,
               isMobile && styles.bigChoiceBtnMobile,
               hoverMateria && styles.bigChoiceHover,
               pressed && styles.bigChoicePressed,
             ]}
           >
             <View style={styles.choiceTopRow}>
-              <View style={[styles.choiceIconBox, styles.choiceIconYellow]}>
+              <View style={[styles.choiceIconBox, styles.choiceIconCream]}>
                 <BookOpen size={20} color={theme.colors.dark} strokeWidth={2.5} />
               </View>
-              <ArrowRight size={20} color={theme.colors.white} strokeWidth={2.6} />
+              <ArrowRight size={20} color={theme.colors.dark} strokeWidth={2.6} />
             </View>
             <View style={styles.choiceTextBlock}>
-              <Text style={styles.choiceTitle}>Ver página da matéria</Text>
-              <Text style={styles.choiceSubtitle} numberOfLines={2}>
+              <Text style={[styles.choiceTitle, styles.choiceTitleDark]}>Ver página da matéria</Text>
+              <Text style={[styles.choiceSubtitle, styles.choiceSubtitleDark]} numberOfLines={2}>
                 Ementa, pré-requisitos e todas as turmas
               </Text>
             </View>
@@ -365,7 +365,7 @@ export function PreviewMateriaDocenteModal({
             style={({ pressed }) => [
               styles.bigChoiceBtn,
               !isMobile && styles.bigChoiceBtnDesktop,
-              styles.bigChoiceGreen,
+              styles.bigChoiceDark,
               isMobile && styles.bigChoiceBtnMobile,
               hoverTurmas && styles.bigChoiceHover,
               pressed && styles.bigChoicePressed,
@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   codigoTxt: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '900',
     color: theme.colors.white,
     letterSpacing: 0.4,
@@ -434,7 +434,7 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   metaPillTxt: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '800',
     color: theme.colors.dark,
   },
@@ -452,7 +452,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#EDE9FE',
   },
   naturezaTxt: {
-    fontSize: 10,
+    fontSize: 11.5,
     fontWeight: '900',
     color: theme.colors.dark,
     letterSpacing: 0.4,
@@ -471,7 +471,7 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.dark,
   },
   statusVerdeTxt: {
-    fontSize: 10.5,
+    fontSize: 11.5,
     fontWeight: '900',
     color: '#065F46',
   },
@@ -480,7 +480,7 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.dark,
   },
   statusVermelhoTxt: {
-    fontSize: 10.5,
+    fontSize: 11.5,
     fontWeight: '900',
     color: '#991B1B',
   },
@@ -489,7 +489,7 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.dark,
   },
   statusAmareloTxt: {
-    fontSize: 10.5,
+    fontSize: 11.5,
     fontWeight: '900',
     color: '#92400E',
   },
@@ -628,14 +628,14 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#009A5E',
     borderRadius: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    minWidth: 62,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    minWidth: 66,
     alignItems: 'center',
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
   prereqBtnOkTxt: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '900',
     color: '#065F46',
   },
@@ -644,17 +644,17 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: theme.colors.dark,
     borderRadius: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
   prereqBtnAvaliarTxt: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '900',
     color: theme.colors.dark,
   },
   prereqOkLabel: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '900',
     color: '#065F46',
   },
@@ -693,7 +693,7 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as object) : {}),
   },
   loginLinkTxt: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '900',
     color: theme.colors.dark,
   },
@@ -732,11 +732,11 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 12,
   },
-  bigChoiceBlue: {
-    backgroundColor: theme.colors.primary,
+  bigChoiceWhite: {
+    backgroundColor: theme.colors.white,
   },
-  bigChoiceGreen: {
-    backgroundColor: theme.colors.secondary,
+  bigChoiceDark: {
+    backgroundColor: theme.colors.dark,
   },
   bigChoiceHover: {
     transform: [{ translateY: -3 }],
@@ -761,8 +761,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  choiceIconYellow: {
-    backgroundColor: theme.colors.warning,
+  choiceIconCream: {
+    backgroundColor: '#FAF9F5',
   },
   choiceIconWhite: {
     backgroundColor: theme.colors.white,
@@ -781,24 +781,30 @@ const styles = StyleSheet.create({
     paddingVertical: 2.5,
   },
   recomendadoTxt: {
-    fontSize: 9.5,
+    fontSize: 11.5,
     fontWeight: '900',
     color: theme.colors.dark,
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   choiceTextBlock: {
     gap: 4,
   },
   choiceTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '900',
     color: theme.colors.white,
   },
+  choiceTitleDark: {
+    color: theme.colors.dark,
+  },
   choiceSubtitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.9)',
-    lineHeight: 18,
+    color: 'rgba(255, 255, 255, 0.88)',
+    lineHeight: 19,
+  },
+  choiceSubtitleDark: {
+    color: '#4B5563',
   },
   pressScale: {
     transform: [{ scale: 0.96 }],
