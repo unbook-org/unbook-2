@@ -7,17 +7,21 @@ import unicodedata
 from uuid import UUID
 import uuid
 
-from catalog.models import Departamento, Materia, Professor, Turma
+from catalog.models import CursoGraduacao, Departamento, Materia, MatrizCurricular, Professor, Turma
 from django.db.models import Avg, Case, Count, IntegerField, Q, QuerySet, Value, When
 from django.db.models.functions import Lower
 from review.models import Avaliacao, ResumoIADocente
 
 from apps.catalog.schemas import (
     CampusOut,
+    CursoResumoOut,
     DepartamentoOpcaoOut,
     DepartamentoOut,
     DepartamentoResumoOut,
     DepartamentoSimpleOut,
+    FluxogramaCursoOut,
+    FluxogramaMateriaOut,
+    FluxogramaSemestreOut,
     MateriaBuscaOut,
     MateriaDetalheOut,
     MateriaSimpleOut,
@@ -687,4 +691,270 @@ def get_professor_profile(identifier: str) -> ProfessorProfileOut:
         turmas=turmas_data,
         resumo_didatica=resumo_didatica_data,
         resumo_ia=resumo_ia_data,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Serviços de Cursos de Graduação e Fluxograma Curricular
+# ---------------------------------------------------------------------------
+
+
+def _serializar_curso_resumo(
+    curso: CursoGraduacao,
+    total_obrigatorias: int = 0,
+    total_optativas: int = 0,
+) -> CursoResumoOut:
+    depto = curso.departamento
+    campus_sigla = depto.campus.sigla if (depto and depto.campus_id) else None
+    return CursoResumoOut(
+        id=curso.id,
+        codigo=curso.codigo,
+        nome=curso.nome,
+        grau=curso.grau or "",
+        turno=curso.turno or "",
+        modalidade=curso.modalidade or "",
+        periodo_entrada_vigor=curso.periodo_entrada_vigor or "",
+        departamento=(
+            DepartamentoResumoOut(codigo=depto.codigo, nome=depto.nome)
+            if depto
+            else None
+        ),
+        campus_sigla=campus_sigla,
+        total_creditos_obrigatorios=curso.total_creditos_obrigatorios or 0,
+        total_creditos_optativos=curso.total_creditos_optativos or 0,
+        ch_total_minima=curso.ch_total_minima or 0,
+        ch_obrigatoria=curso.ch_obrigatoria or 0,
+        ch_optativa_minima=curso.ch_optativa_minima or 0,
+        ch_complementar_minima=curso.ch_complementar_minima or 0,
+        prazo_minimo=curso.prazo_minimo or 0,
+        prazo_medio=curso.prazo_medio or 0,
+        prazo_maximo=curso.prazo_maximo or 0,
+        total_obrigatorias=total_obrigatorias,
+        total_optativas=total_optativas,
+    )
+
+
+def _aplicar_filtro_campus_curso(qs: QuerySet[CursoGraduacao], campus: str) -> QuerySet[CursoGraduacao]:
+    sigla = (campus or "").strip().upper()
+    if not sigla or sigla == "TODOS":
+        return qs
+    if sigla in ("FGA", "FCTE"):
+        return qs.filter(
+            Q(departamento__campus__sigla__in=["FGA", "FCTE"])
+            | Q(departamento__codigo__in=["FGA", "FCTE"])
+        )
+    if sigla in ("FCE", "FCTS"):
+        return qs.filter(
+            Q(departamento__campus__sigla__in=["FCE", "FCTS"])
+            | Q(departamento__codigo__in=["FCE", "FCTS"])
+        )
+    if sigla in ("FUP", "FAL"):
+        return qs.filter(
+            Q(departamento__campus__sigla__in=["FUP", "FAL"])
+            | Q(departamento__codigo__in=["FUP", "FAL"])
+        )
+    if sigla == "DARCY":
+        return qs.filter(
+            Q(departamento__campus__sigla__iexact="Darcy")
+            | Q(departamento__campus__sigla__iexact="DARCY")
+        ).exclude(departamento__codigo__in=["FGA", "FCTE", "FCE", "FCTS", "FUP", "FAL"])
+    return qs.filter(departamento__campus__sigla__iexact=sigla)
+
+
+def listar_cursos(
+    q: str | None = None,
+    campus: str | None = None,
+    grau: str | None = None,
+    turno: str | None = None,
+) -> list[CursoResumoOut]:
+    qs = (
+        CursoGraduacao.objects.select_related("departamento", "departamento__campus")
+        .annotate(
+            total_obrigatorias=Count(
+                "matriz_curricular",
+                filter=Q(matriz_curricular__natureza=MatrizCurricular.NaturezaMateria.OBRIGATORIA),
+            ),
+            total_optativas=Count(
+                "matriz_curricular",
+                filter=Q(matriz_curricular__natureza=MatrizCurricular.NaturezaMateria.OPTATIVA),
+            ),
+        )
+    )
+
+    if campus:
+        qs = _aplicar_filtro_campus_curso(qs, campus)
+    if grau:
+        qs = qs.filter(grau__icontains=grau.strip())
+    if turno:
+        qs = qs.filter(turno__icontains=turno.strip())
+
+    termo = (q or "").strip()
+    if termo:
+        termo_norm = _normalizar_texto(termo)
+        qs = qs.annotate(
+            nome_sa=SemAcento("nome"),
+            depto_nome_sa=SemAcento("departamento__nome"),
+        ).filter(
+            Q(nome_sa__icontains=termo_norm)
+            | Q(codigo__icontains=termo)
+            | Q(depto_nome_sa__icontains=termo_norm)
+            | Q(departamento__codigo__icontains=termo)
+        )
+
+    qs = qs.order_by("nome", "codigo")
+    return [
+        _serializar_curso_resumo(
+            curso,
+            total_obrigatorias=curso.total_obrigatorias,
+            total_optativas=curso.total_optativas,
+        )
+        for curso in qs
+    ]
+
+
+def _normalizar_texto(texto: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", texto or "") if not unicodedata.combining(c)
+    ).strip().lower()
+
+
+def resolver_curso_graduacao(
+    curso_id: UUID | None = None,
+    codigo: str | None = None,
+    nome: str | None = None,
+) -> CursoGraduacao | None:
+    qs = CursoGraduacao.objects.select_related("departamento", "departamento__campus")
+    if curso_id is not None:
+        return qs.filter(id=curso_id).first()
+
+    if codigo and codigo.strip():
+        curso = qs.filter(codigo__iexact=codigo.strip()).first()
+        if curso is not None:
+            return curso
+
+    if nome and nome.strip():
+        nome_limpo = nome.strip()
+        curso = qs.filter(nome__iexact=nome_limpo).first()
+        if curso is not None:
+            return curso
+
+        termo_norm = _normalizar_texto(nome_limpo)
+        candidatos = list(
+            qs.annotate(nome_sa=SemAcento("nome")).filter(nome_sa__icontains=termo_norm)
+        )
+        if candidatos:
+            candidatos.sort(
+                key=lambda c: (
+                    0 if _normalizar_texto(c.nome).startswith(termo_norm) else 1,
+                    0 if "bacharelado" in (c.grau or "").lower() else 1,
+                    0 if "diurno" in (c.turno or "").lower() else 1,
+                    len(c.nome),
+                )
+            )
+            return candidatos[0]
+
+    return None
+
+
+def obter_fluxograma_curso(
+    curso_id: UUID | None = None,
+    codigo: str | None = None,
+    nome: str | None = None,
+) -> FluxogramaCursoOut:
+    curso = resolver_curso_graduacao(curso_id=curso_id, codigo=codigo, nome=nome)
+    if curso is None:
+        raise NotFoundException("Curso de graduação não encontrado.")
+
+    itens = list(
+        MatrizCurricular.objects.filter(curso=curso)
+        .select_related("materia", "materia__departamento")
+        .order_by("semestre_ideal", "materia__codigo_materia")
+    )
+
+    todos_codigos_req: list[str] = []
+    codigos_por_item: dict[UUID, tuple[list[str], list[str], list[str]]] = {}
+    desbloqueia_map: dict[str, set[str]] = {}
+
+    for item in itens:
+        mat = item.materia
+        cod_mat = mat.codigo_materia.upper()
+        pre_cods = [c.upper() for c in extrair_codigos_requisito(mat.pre_requisito)]
+        co_cods = [c.upper() for c in extrair_codigos_requisito(mat.co_requisito)]
+        eq_cods = [c.upper() for c in extrair_codigos_requisito(mat.equivalencia)]
+        codigos_por_item[item.id] = (pre_cods, co_cods, eq_cods)
+        todos_codigos_req.extend(pre_cods)
+        todos_codigos_req.extend(co_cods)
+        todos_codigos_req.extend(eq_cods)
+        for p in pre_cods:
+            desbloqueia_map.setdefault(p, set()).add(cod_mat)
+
+    nomes_brutos = _buscar_nomes_por_codigo(
+        todos_codigos_req, nivel_preferido="GRADUAÇÃO"
+    )
+    nomes_por_codigo = {k.upper(): v for k, v in nomes_brutos.items()}
+
+    # Para matérias presentes na própria matriz, garante o nome mesmo se houver divergência de case
+    for item in itens:
+        cod_mat = item.materia.codigo_materia.upper()
+        if cod_mat not in nomes_por_codigo:
+            nomes_por_codigo[cod_mat] = item.materia.nome
+
+    semestres_dict: dict[int, list[FluxogramaMateriaOut]] = {}
+    optativas: list[FluxogramaMateriaOut] = []
+    total_obrig = 0
+    total_opt = 0
+
+    for item in itens:
+        mat = item.materia
+        cod_mat = mat.codigo_materia.upper()
+        pre_cods, co_cods, eq_cods = codigos_por_item[item.id]
+        dto = FluxogramaMateriaOut(
+            id=mat.id,
+            codigo_materia=cod_mat,
+            nome=mat.nome,
+            slug=mat.slug,
+            creditos=mat.creditos or 0,
+            carga_horaria=mat.carga_horaria or 0,
+            nivel_de_ensino=mat.nivel_de_ensino,
+            departamento_codigo=(
+                mat.departamento.codigo if mat.departamento_id else None
+            ),
+            semestre_ideal=item.semestre_ideal,
+            natureza=item.natureza,
+            pre_requisitos=_montar_requisitos(pre_cods, nomes_por_codigo),
+            co_requisitos=_montar_requisitos(co_cods, nomes_por_codigo),
+            equivalencias=_montar_requisitos(eq_cods, nomes_por_codigo),
+            pre_requisito_arvore=mat.pre_requisito,
+            co_requisito_arvore=mat.co_requisito,
+            desbloqueia=sorted(desbloqueia_map.get(cod_mat, set())),
+        )
+        if (
+            item.natureza == MatrizCurricular.NaturezaMateria.OBRIGATORIA
+            and item.semestre_ideal > 0
+        ):
+            total_obrig += 1
+            semestres_dict.setdefault(item.semestre_ideal, []).append(dto)
+        else:
+            total_opt += 1
+            optativas.append(dto)
+
+    semestres = [
+        FluxogramaSemestreOut(
+            semestre=sem,
+            total_creditos=sum(m.creditos for m in mats),
+            total_ch=sum(m.carga_horaria for m in mats),
+            materias=sorted(mats, key=lambda m: m.codigo_materia),
+        )
+        for sem, mats in sorted(semestres_dict.items())
+    ]
+    optativas.sort(key=lambda m: m.codigo_materia)
+
+    return FluxogramaCursoOut(
+        curso=_serializar_curso_resumo(
+            curso,
+            total_obrigatorias=total_obrig,
+            total_optativas=total_opt,
+        ),
+        semestres=semestres,
+        optativas=optativas,
     )

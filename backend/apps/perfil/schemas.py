@@ -9,6 +9,7 @@ class RegisterIn(Schema):
     email: str
     senha: str
     curso_nome: str | None = ""
+    curso_codigo: str | None = None
     semestre_ingresso: str | None = ""
 
 
@@ -20,6 +21,7 @@ class LoginIn(Schema):
 class AtualizarPerfilIn(Schema):
     apelido_anonimo: str | None = None
     curso_nome: str | None = None
+    curso_codigo: str | None = None
     semestre_ingresso: str | None = None
     sticker_avatar: str | None = None
     exibir_curso_avaliacoes: bool | None = None
@@ -31,6 +33,7 @@ class PerfilUsuarioOut(Schema):
     email: str
     apelido_anonimo: str
     curso_nome: str
+    curso_codigo: str | None = None
     sticker_avatar: str
     semestre_ingresso: str
     exibir_curso_avaliacoes: bool
@@ -103,6 +106,7 @@ class MateriaStatusAlunoOut(Schema):
 
 class ContextoAcademicoOut(Schema):
     curso_nome: str
+    curso_codigo: str | None = None
     avaliacoes: list[ContextoAvaliacaoOut]
     materias_status: list[MateriaStatusAlunoOut]
     naturezas_curso: dict[str, str]

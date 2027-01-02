@@ -2,8 +2,10 @@ import uuid
 
 from catalog.models import (
     Campus,
+    CursoGraduacao,
     Departamento,
     Materia,
+    MatrizCurricular,
     Professor,
     Turma,
 )
@@ -926,3 +928,146 @@ class MateriaNivelDistincaoTestCase(CatalogoBaseTestCase):
         self.assertEqual(resp_doc.status_code, 200)
         self.assertEqual(resp_doc.json()["fonte"], "postgres")
         self.assertEqual(resp_doc.json()["items"][0]["slug"], "prof-fallback")
+
+
+# ---------------------------------------------------------------------------
+# Testes de Cursos e Fluxograma Curricular
+# ---------------------------------------------------------------------------
+
+
+class CursoFluxogramaApiTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.campus_fga = Campus.objects.create(sigla="FGA", nome="Campus Gama")
+        self.campus_darcy = Campus.objects.create(sigla="DARCY", nome="Campus Darcy Ribeiro")
+
+        self.dep_fga = Departamento.objects.create(
+            campus=self.campus_fga,
+            codigo="FCTE",
+            nome="Faculdade de Ciências e Tecnologias em Engenharia",
+        )
+        self.dep_mat = Departamento.objects.create(
+            campus=self.campus_darcy,
+            codigo="MAT",
+            nome="Departamento de Matemática",
+        )
+
+        self.curso_es = CursoGraduacao.objects.create(
+            departamento=self.dep_fga,
+            codigo="6360/2",
+            nome="Engenharia de Software - Bacharelado (Diurno)",
+            grau="Bacharelado",
+            turno="DIURNO",
+            modalidade="Presencial",
+            periodo_entrada_vigor="2024.2",
+            ch_total_minima=3525,
+            ch_obrigatoria=2985,
+            ch_optativa_minima=540,
+            prazo_minimo=8,
+            prazo_medio=10,
+            prazo_maximo=16,
+            total_creditos_obrigatorios=199,
+            total_creditos_optativos=36,
+        )
+        self.curso_mat = CursoGraduacao.objects.create(
+            departamento=self.dep_mat,
+            codigo="1341/2",
+            nome="Matemática - Bacharelado (Diurno)",
+            grau="Bacharelado",
+            turno="DIURNO",
+            modalidade="Presencial",
+            periodo_entrada_vigor="2024.2",
+            total_creditos_obrigatorios=117,
+            total_creditos_optativos=51,
+        )
+
+        self.m_calc1 = Materia.objects.create(
+            departamento=self.dep_mat,
+            codigo_materia="MAT0025",
+            nome="Cálculo 1",
+            slug="calculo-1",
+            creditos=6,
+            carga_horaria=90,
+            nivel_de_ensino="GRADUAÇÃO",
+        )
+        self.m_calc2 = Materia.objects.create(
+            departamento=self.dep_mat,
+            codigo_materia="MAT0026",
+            nome="Cálculo 2",
+            slug="calculo-2",
+            creditos=6,
+            carga_horaria=90,
+            nivel_de_ensino="GRADUAÇÃO",
+            pre_requisito={"codigo": "MAT0025"},
+        )
+        self.m_opt = Materia.objects.create(
+            departamento=self.dep_fga,
+            codigo_materia="FGA0999",
+            nome="Tópicos em Software",
+            slug="topicos-em-software",
+            creditos=4,
+            carga_horaria=60,
+            nivel_de_ensino="GRADUAÇÃO",
+            pre_requisito={"relação": "AND", "condicao": [{"codigo": "MAT0025"}]},
+        )
+
+        MatrizCurricular.objects.create(
+            curso=self.curso_es,
+            materia=self.m_calc1,
+            semestre_ideal=1,
+            natureza=MatrizCurricular.NaturezaMateria.OBRIGATORIA,
+        )
+        MatrizCurricular.objects.create(
+            curso=self.curso_es,
+            materia=self.m_calc2,
+            semestre_ideal=2,
+            natureza=MatrizCurricular.NaturezaMateria.OBRIGATORIA,
+        )
+        MatrizCurricular.objects.create(
+            curso=self.curso_es,
+            materia=self.m_opt,
+            semestre_ideal=0,
+            natureza=MatrizCurricular.NaturezaMateria.OPTATIVA,
+        )
+
+    def test_listar_cursos_e_filtros(self):
+        resp = self.client.get("/api/catalog/cursos")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(resp.json()), 2)
+
+        resp_q = self.client.get("/api/catalog/cursos?q=matematica")
+        self.assertEqual(resp_q.status_code, 200)
+        self.assertEqual([c["codigo"] for c in resp_q.json()], ["1341/2"])
+
+        resp_campus = self.client.get("/api/catalog/cursos?campus=FGA")
+        self.assertEqual(resp_campus.status_code, 200)
+        self.assertEqual([c["codigo"] for c in resp_campus.json()], ["6360/2"])
+
+    def test_fluxograma_por_codigo_e_id(self):
+        resp = self.client.get("/api/catalog/cursos/fluxograma?codigo=6360/2")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["curso"]["codigo"], "6360/2")
+        self.assertEqual(data["curso"]["prazo_medio"], 10)
+        self.assertEqual(len(data["semestres"]), 2)
+        self.assertEqual(len(data["optativas"]), 1)
+
+        calc1 = data["semestres"][0]["materias"][0]
+        self.assertEqual(calc1["codigo_materia"], "MAT0025")
+        self.assertEqual(sorted(calc1["desbloqueia"]), ["FGA0999", "MAT0026"])
+
+        calc2 = data["semestres"][1]["materias"][0]
+        self.assertEqual(calc2["pre_requisitos"][0]["codigo"], "MAT0025")
+        self.assertEqual(calc2["pre_requisitos"][0]["nome"], "Cálculo 1")
+
+        opt = data["optativas"][0]
+        self.assertEqual(opt["codigo_materia"], "FGA0999")
+        self.assertEqual(opt["pre_requisitos"][0]["codigo"], "MAT0025")
+
+        resp_id = self.client.get(f"/api/catalog/cursos/{self.curso_es.id}/fluxograma")
+        self.assertEqual(resp_id.status_code, 200)
+        self.assertEqual(resp_id.json()["curso"]["id"], str(self.curso_es.id))
+
+    def test_fluxograma_nao_encontrado(self):
+        resp = self.client.get("/api/catalog/cursos/fluxograma?codigo=9999/9")
+        self.assertEqual(resp.status_code, 404)

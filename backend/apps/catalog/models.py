@@ -35,8 +35,21 @@ class Departamento(models.Model):
 class CursoGraduacao(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     departamento = models.ForeignKey(Departamento, on_delete=models.CASCADE, related_name="cursos")
-    codigo = models.CharField(max_length=20, unique=True)  # ENCSOFT, CC
+    codigo = models.CharField(max_length=20, unique=True)  # ENCSOFT, CC, 6360/2
     nome = models.CharField(max_length=150)
+    sigaa_curso_id = models.CharField(max_length=20, blank=True, default="", db_index=True)
+    grau = models.CharField(max_length=60, blank=True, default="")
+    turno = models.CharField(max_length=30, blank=True, default="")
+    modalidade = models.CharField(max_length=40, blank=True, default="")
+    matriz_curricular_nome = models.CharField(max_length=200, blank=True, default="")
+    periodo_entrada_vigor = models.CharField(max_length=15, blank=True, default="")
+    ch_total_minima = models.PositiveIntegerField(default=0)
+    ch_obrigatoria = models.PositiveIntegerField(default=0)
+    ch_optativa_minima = models.PositiveIntegerField(default=0)
+    ch_complementar_minima = models.PositiveIntegerField(default=0)
+    prazo_minimo = models.PositiveSmallIntegerField(default=0)
+    prazo_medio = models.PositiveSmallIntegerField(default=0)
+    prazo_maximo = models.PositiveSmallIntegerField(default=0)
     total_creditos_obrigatorios = models.PositiveIntegerField(default=0)
     total_creditos_optativos = models.PositiveIntegerField(default=0)
 

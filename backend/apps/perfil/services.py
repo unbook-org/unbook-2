@@ -66,6 +66,15 @@ def _garantir_perfil_e_carteira(user) -> tuple[PerfilEstudante, CarteiraUsuario]
     return perfil, carteira
 
 
+def _resolver_curso_graduacao(
+    curso_codigo: str | None = None,
+    curso_nome: str | None = None,
+):
+    from apps.catalog.services import resolver_curso_graduacao
+
+    return resolver_curso_graduacao(codigo=curso_codigo, nome=curso_nome)
+
+
 def _serializar_perfil(user, perfil: PerfilEstudante, carteira: CarteiraUsuario) -> PerfilUsuarioOut:
     from review.models import Avaliacao
 
@@ -74,11 +83,16 @@ def _serializar_perfil(user, perfil: PerfilEstudante, carteira: CarteiraUsuario)
     materias_count = ListaMateriasAluno.objects.filter(perfil_estudante=perfil).count()
     hash_anon = gerar_hash_estudante(perfil.usuario_id)
     avaliacoes_count = Avaliacao.objects.filter(hash_anonimo=hash_anon).count()
+    curso_codigo = perfil.curso.codigo if perfil.curso_id else None
+    if not curso_codigo and (perfil.curso_nome or "").strip():
+        curso_resolvido = _resolver_curso_graduacao(curso_nome=perfil.curso_nome)
+        curso_codigo = curso_resolvido.codigo if curso_resolvido else None
     return PerfilUsuarioOut(
         id=perfil.id,
         email=user.email,
         apelido_anonimo=perfil.apelido_anonimo,
         curso_nome=perfil.curso_nome or "",
+        curso_codigo=curso_codigo,
         sticker_avatar=perfil.sticker_avatar or "capivara_alfa",
         semestre_ingresso=perfil.semestre_ingresso or "",
         exibir_curso_avaliacoes=bool(perfil.exibir_curso_avaliacoes),
@@ -108,7 +122,13 @@ def registrar_estudante(payload: RegisterIn) -> AuthResponseOut:
     ).exists():
         raise UnBookException("Já existe uma conta cadastrada com este e-mail.", status_code=409)
 
+    curso_obj = _resolver_curso_graduacao(
+        curso_codigo=payload.curso_codigo,
+        curso_nome=payload.curso_nome,
+    )
     curso_nome = (payload.curso_nome or "").strip()[:120]
+    if curso_obj and not curso_nome:
+        curso_nome = curso_obj.nome[:120]
     semestre_ingresso = (payload.semestre_ingresso or "").strip()[:10]
 
     with transaction.atomic():
@@ -122,6 +142,7 @@ def registrar_estudante(payload: RegisterIn) -> AuthResponseOut:
             user=user,
             usuario_id=uuid.uuid4(),
             apelido_anonimo=nome[:60],
+            curso=curso_obj,
             curso_nome=curso_nome,
             sticker_avatar="capivara_alfa",
             semestre_ingresso=semestre_ingresso,
@@ -173,9 +194,26 @@ def atualizar_perfil_usuario(user, payload: AtualizarPerfilIn) -> PerfilUsuarioO
         perfil.apelido_anonimo = apelido[:60]
         campos_atualizar.append("apelido_anonimo")
 
-    if payload.curso_nome is not None:
-        perfil.curso_nome = payload.curso_nome.strip()[:120]
-        campos_atualizar.append("curso_nome")
+    if payload.curso_codigo is not None or payload.curso_nome is not None:
+        codigo_in = (payload.curso_codigo or "").strip() if payload.curso_codigo is not None else None
+        nome_in = payload.curso_nome.strip()[:120] if payload.curso_nome is not None else None
+        if codigo_in == "" and (nome_in is None or nome_in == ""):
+            perfil.curso = None
+            perfil.curso_nome = ""
+            campos_atualizar.extend(["curso", "curso_nome"])
+        else:
+            curso_obj = _resolver_curso_graduacao(
+                curso_codigo=codigo_in or None,
+                curso_nome=nome_in or None,
+            )
+            if curso_obj is not None:
+                perfil.curso = curso_obj
+                perfil.curso_nome = (nome_in or curso_obj.nome)[:120]
+                campos_atualizar.extend(["curso", "curso_nome"])
+            elif nome_in is not None:
+                perfil.curso = None
+                perfil.curso_nome = nome_in
+                campos_atualizar.extend(["curso", "curso_nome"])
 
     if payload.semestre_ingresso is not None:
         perfil.semestre_ingresso = payload.semestre_ingresso.strip()[:10]
@@ -295,9 +333,7 @@ def obter_contexto_academico_usuario(user) -> ContextoAcademicoOut:
 
     curso_obj = perfil.curso
     if curso_obj is None and (perfil.curso_nome or "").strip():
-        curso_obj = CursoGraduacao.objects.filter(
-            nome__iexact=perfil.curso_nome.strip()
-        ).first()
+        curso_obj = _resolver_curso_graduacao(curso_nome=perfil.curso_nome)
 
     naturezas_curso: dict[str, str] = {}
     if curso_obj is not None:
@@ -310,6 +346,7 @@ def obter_contexto_academico_usuario(user) -> ContextoAcademicoOut:
 
     return ContextoAcademicoOut(
         curso_nome=perfil.curso_nome or "",
+        curso_codigo=curso_obj.codigo if curso_obj is not None else None,
         avaliacoes=avaliacoes,
         materias_status=materias_status,
         naturezas_curso=naturezas_curso,
